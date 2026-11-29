@@ -1,0 +1,101 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/title_menu.gd" id="1_title_menu"]
+
+[node name="TitleMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_title_menu")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.025, 0.039, 0.052, 1)
+
+[node name="ScrollContainer" type="ScrollContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+follow_focus = true
+
+[node name="CenterContainer" type="CenterContainer" parent="ScrollContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="MenuPanel" type="PanelContainer" parent="ScrollContainer/CenterContainer"]
+custom_minimum_size = Vector2(760, 660)
+layout_mode = 2
+
+[node name="Margins" type="MarginContainer" parent="ScrollContainer/CenterContainer/MenuPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 38
+theme_override_constants/margin_top = 34
+theme_override_constants/margin_right = 38
+theme_override_constants/margin_bottom = 30
+
+[node name="Content" type="VBoxContainer" parent="ScrollContainer/CenterContainer/MenuPanel/Margins"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Kicker" type="Label" parent="ScrollContainer/CenterContainer/MenuPanel/Margins/Content"]
+layout_mode = 2
+text = "APRIL 11  /  MIAMI"
+horizontal_alignment = 1
+
+[node name="Title" type="Label" parent="ScrollContainer/CenterContainer/MenuPanel/Margins/Content"]
+layout_mode = 2
+text = "THE MIAMI SHOOTOUT"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="ScrollContainer/CenterContainer/MenuPanel/Margins/Content"]
+layout_mode = 2
+text = "Choose a historical perspective"
+horizontal_alignment = 1
+
+[node name="RoleSeparator" type="HSeparator" parent="ScrollContainer/CenterContainer/MenuPanel/Margins/Content"]
+layout_mode = 2
+
+[node name="AgentsHeading" type="Label" parent="ScrollContainer/CenterContainer/MenuPanel/Margins/Content"]
+layout_mode = 2
+text = "FEDERAL BUREAU OF INVESTIGATION"
+
+[node name="AgentRoleGrid" type="GridContainer" parent="ScrollContainer/CenterContainer/MenuPanel/Margins/Content"]
+layout_mode = 2
+columns = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 8
+
+[node name="SuspectsHeading" type="Label" parent="ScrollContainer/CenterContainer/MenuPanel/Margins/Content"]
+layout_mode = 2
+text = "SUBJECTS"
+
+[node name="SuspectRoleGrid" type="GridContainer" parent="ScrollContainer/CenterContainer/MenuPanel/Margins/Content"]
+layout_mode = 2
+columns = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 8
+
+[node name="HistoricalNote" type="Label" parent="ScrollContainer/CenterContainer/MenuPanel/Margins/Content"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Your selection is carried into the reconstruction. The crash playback remains a sourced, scripted sequence."
+autowrap_mode = 3
+horizontal_alignment = 1
+
+[node name="StatusLabel" type="Label" parent="ScrollContainer/CenterContainer/MenuPanel/Margins/Content"]
+layout_mode = 2
+visible = false
+horizontal_alignment = 1
