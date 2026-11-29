@@ -21,6 +21,9 @@ var vehicle: Node3D
 var path: CrashPath
 var speed_profile: CrashSpeedProfile
 var spec: CrashVehicleSpec
+var follow_driver: CrashVehicleDriver
+var follow_start_time: float = INF
+var follow_lateral_offset: float = 0.0
 
 var _current_time: float = 0.0
 var _current_distance: float = 0.0
@@ -53,6 +56,12 @@ func apply_at_time(time: float) -> void:
 	if vehicle == null or not path.is_valid():
 		return
 	_current_time = time
+	vehicle.visible = time >= speed_profile.get_start_time()
+	if follow_driver != null and time >= follow_start_time:
+		var lead_transform: Transform3D = follow_driver.transform_at_time(time)
+		vehicle.position = lead_transform.origin - lead_transform.basis.x * follow_lateral_offset
+		vehicle.rotation.y = lead_transform.basis.get_euler().y
+		return
 	_current_distance = speed_profile.distance_at(time)
 	var position: Vector3 = path.sample_position(_current_distance)
 	var yaw: float = path.sample_yaw(_current_distance)
@@ -63,6 +72,10 @@ func apply_at_time(time: float) -> void:
 ## The world transform of the vehicle at the given sequence time, without
 ## mutating the vehicle. Used by the camera director and the seat anchors.
 func transform_at_time(time: float) -> Transform3D:
+	if follow_driver != null and time >= follow_start_time:
+		var lead_transform: Transform3D = follow_driver.transform_at_time(time)
+		lead_transform.origin -= lead_transform.basis.x * follow_lateral_offset
+		return lead_transform
 	var distance: float = speed_profile.distance_at(time)
 	var basis: Basis = Basis(Vector3.UP, path.sample_yaw(distance))
 	return Transform3D(basis, path.sample_position(distance))
@@ -80,6 +93,8 @@ func get_slip_degrees() -> float:
 func get_speed() -> float:
 	if speed_profile == null:
 		return 0.0
+	if follow_driver != null and _current_time >= follow_start_time:
+		return follow_driver.get_speed()
 	return speed_profile.speed_at(_current_time)
 
 
@@ -92,8 +107,9 @@ func is_finished() -> bool:
 
 ## Reset to the opening state.
 func reset() -> void:
-	_current_time = speed_profile.get_start_time() if speed_profile != null else 0.0
+	_current_time = 0.0
 	_current_distance = 0.0
 	if vehicle != null and path != null and path.is_valid():
+		vehicle.visible = speed_profile == null or speed_profile.get_start_time() <= 0.0
 		vehicle.position = path.sample_position(0.0)
 		vehicle.rotation.y = path.sample_yaw(0.0)

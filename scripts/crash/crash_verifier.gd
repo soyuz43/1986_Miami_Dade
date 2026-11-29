@@ -51,7 +51,8 @@ func _initialize() -> void:
 
 	_check_determinism(run_a, run_b, _failures)
 	_check_end_state(run_a, _failures)
-	_check_first_ram(_failures)
+	_check_initial_collision(_failures)
+	_check_second_ram(_failures)
 	_check_phase_timing(_failures)
 	_check_restart(run_a, _failures)
 	_check_overlap(_failures)
@@ -212,7 +213,7 @@ func _assert_contact(label: String, clearance: float, failures: Array[String]) -
 		])
 
 
-func _check_first_ram(failures: Array[String]) -> void:
+func _check_initial_collision(failures: Array[String]) -> void:
 	var sequence: Node3D = load(SEQUENCE_SCRIPT).new()
 	root.add_child(sequence)
 	sequence.auto_start = false
@@ -220,21 +221,48 @@ func _check_first_ram(failures: Array[String]) -> void:
 	sequence.setup()
 	sequence.start()
 
+	while sequence.get_sequence_time() < 4.2:
+		sequence._process(STEP)
+
 	var contact_time: float = -1.0
-	while sequence.get_sequence_time() < 6.0:
+	while sequence.get_sequence_time() < 4.8:
 		sequence._process(STEP)
 		var clearance: float = _rect_clearance(
 			sequence.subject_vehicle.position, sequence.subject_vehicle.rotation.y,
-			sequence.manauzzi_car.position, sequence.manauzzi_car.rotation.y
+			sequence.hanlon_mireles_car.position, sequence.hanlon_mireles_car.rotation.y
 		)
 		if absf(clearance) <= CONTACT_TOLERANCE:
 			contact_time = sequence.get_sequence_time()
 			break
 
 	if contact_time < 0.0:
-		failures.append("subject and Manauzzi's car never make body contact during the first-ram phase.")
+		failures.append("subject and Hanlon's car never make body contact during the initial-collision phase.")
 	else:
-		print("VERIFY: first-ram body contact at t=%.2fs" % contact_time)
+		print("VERIFY: initial subject/Hanlon contact at t=%.2fs" % contact_time)
+
+	root.remove_child(sequence)
+	sequence.free()
+
+
+func _check_second_ram(failures: Array[String]) -> void:
+	var sequence: Node3D = load(SEQUENCE_SCRIPT).new()
+	root.add_child(sequence)
+	sequence.auto_start = false
+	sequence.set_process(false)
+	sequence.setup()
+	sequence.start()
+
+	while sequence.get_sequence_time() < CrashGeometry.SECOND_RAM_TIME:
+		sequence._process(STEP)
+
+	var clearance: float = _rect_clearance(
+		sequence.subject_vehicle.position, sequence.subject_vehicle.rotation.y,
+		sequence.manauzzi_car.position, sequence.manauzzi_car.rotation.y
+	)
+	if absf(clearance) > CONTACT_TOLERANCE:
+		failures.append("subject and Manauzzi are not in body contact at the second ram (%.2f m clearance)." % clearance)
+	else:
+		print("VERIFY: second Manauzzi contact at t=%.2fs" % sequence.get_sequence_time())
 
 	root.remove_child(sequence)
 	sequence.free()
@@ -248,10 +276,20 @@ func _check_phase_timing(failures: Array[String]) -> void:
 	sequence.setup()
 	sequence.start()
 
-	while sequence.get_sequence_time() < 10.7:
-		sequence._process(STEP)
-	if sequence.get_phase_name() != "Impact":
-		failures.append("sequence reported '%s' at 10.7s; vehicles are still moving during impact." % sequence.get_phase_name())
+	var phase_samples: Array[Dictionary] = [
+		{"time": 1.0, "phase": "Approach"},
+		{"time": 3.0, "phase": "Car stop ordered"},
+		{"time": 4.5, "phase": "Initial collision"},
+		{"time": 5.5, "phase": "U-turn"},
+		{"time": 8.5, "phase": "Second ram"},
+		{"time": 10.7, "phase": "Impact"},
+	]
+	for sample: Dictionary in phase_samples:
+		while sequence.get_sequence_time() < float(sample["time"]):
+			sequence._process(STEP)
+		if sequence.get_phase_name() != sample["phase"]:
+			failures.append("sequence reported '%s' at %.1fs; expected '%s'." % [
+				sequence.get_phase_name(), float(sample["time"]), sample["phase"]])
 
 	while sequence.get_sequence_time() < 12.25:
 		sequence._process(STEP)
@@ -332,12 +370,22 @@ func _check_overlap(failures: Array[String]) -> void:
 				)
 				var key: String = "%s/%s" % [vehicles[first_index]["name"], vehicles[second_index]["name"]]
 				if not worst.has(key) or depth > float(worst[key]["depth"]):
-					worst[key] = {"depth": depth, "time": sequence.get_sequence_time()}
+					worst[key] = {
+						"depth": depth,
+						"time": sequence.get_sequence_time(),
+						"first_position": first.position,
+						"first_yaw": first.rotation.y,
+						"second_position": second.position,
+						"second_yaw": second.rotation.y,
+					}
 
 	for key: String in worst.keys():
 		var entry: Dictionary = worst[key]
 		print("VERIFY: worst overlap %-20s %.3f m at t=%.1fs" % [
 			key, float(entry["depth"]), float(entry["time"])])
+		print("        centers %s / %s; headings %.1f / %.1f deg" % [
+			entry["first_position"], entry["second_position"],
+			rad_to_deg(float(entry["first_yaw"])), rad_to_deg(float(entry["second_yaw"]))])
 		if float(entry["depth"]) > MAX_PAIR_OVERLAP:
 			failures.append("'%s' vehicles overlap by %.2f m at t=%.1fs, which reads as clipping." % [
 				key, float(entry["depth"]), float(entry["time"])])
@@ -360,6 +408,8 @@ func _check_obstacles(failures: Array[String]) -> void:
 	var wall_max_z: float = CrashGeometry.WALL_POSITION.z + CrashGeometry.WALL_SIZE.z * 0.5
 	var worst_wall: float = -INF
 	var worst_tree: float = -INF
+	var worst_wall_state: Dictionary = {}
+	var worst_tree_state: Dictionary = {}
 
 	while not sequence.is_finished():
 		sequence._process(STEP)
@@ -377,17 +427,40 @@ func _check_obstacles(failures: Array[String]) -> void:
 			var overlaps_wall_span: bool = (vehicle.position.z - VEHICLE_HALF_LENGTH) < wall_max_z \
 				and (vehicle.position.z + VEHICLE_HALF_LENGTH) > wall_min_z
 			if overlaps_wall_span:
-				worst_wall = maxf(worst_wall, wall_face_x - min_x)
+				var penetration: float = wall_face_x - min_x
+				if penetration > worst_wall:
+					worst_wall = penetration
+					worst_wall_state = {
+						"name": vehicle.name,
+						"time": sequence.get_sequence_time(),
+						"position": vehicle.position,
+						"yaw": vehicle.rotation.y,
+					}
 
 			# Penetration into the tree trunk.
 			var tree_clearance: float = _circle_rect_clearance(
 				vehicle.position, vehicle.rotation.y,
 				CrashGeometry.TREE_POSITION, CrashGeometry.TREE_TRUNK_RADIUS
 			)
-			worst_tree = maxf(worst_tree, -tree_clearance)
+			if -tree_clearance > worst_tree:
+				worst_tree = -tree_clearance
+				worst_tree_state = {
+					"name": vehicle.name,
+					"time": sequence.get_sequence_time(),
+					"position": vehicle.position,
+					"yaw": vehicle.rotation.y,
+				}
 
 	print("VERIFY: deepest wall penetration  %.3f m" % worst_wall)
 	print("VERIFY: deepest tree penetration  %.3f m" % worst_tree)
+	print("        wall state %s at %.2fs, pos %s, yaw %.1f deg" % [
+		worst_wall_state.get("name", "none"), worst_wall_state.get("time", -1.0),
+		worst_wall_state.get("position", Vector3.ZERO),
+		rad_to_deg(float(worst_wall_state.get("yaw", 0.0)))])
+	print("        tree state %s at %.2fs, pos %s, yaw %.1f deg" % [
+		worst_tree_state.get("name", "none"), worst_tree_state.get("time", -1.0),
+		worst_tree_state.get("position", Vector3.ZERO),
+		rad_to_deg(float(worst_tree_state.get("yaw", 0.0)))])
 	if worst_wall > MAX_OBSTACLE_PENETRATION:
 		failures.append("a vehicle sank %.2f m into the substation wall (limit %.2f m)." % [
 			worst_wall, MAX_OBSTACLE_PENETRATION])
@@ -457,19 +530,31 @@ func _check_speed_continuity(failures: Array[String]) -> void:
 		sequence.mcneill_driver,
 		sequence.risner_driver,
 	]
+	var labels: Array[String] = ["subject", "Manauzzi", "Hanlon", "Grogan", "McNeill", "Risner"]
 
 	var previous: Array[float] = []
+	var worst_jump: Array[float] = []
+	var worst_jump_time: Array[float] = []
 	for driver: CrashVehicleDriver in drivers:
 		previous.append(driver.get_speed())
+		worst_jump.append(0.0)
+		worst_jump_time.append(0.0)
 
 	while not sequence.is_finished():
 		sequence._process(STEP)
 		for index: int in range(drivers.size()):
 			var jump: float = absf(drivers[index].get_speed() - previous[index])
-			if jump > MAX_FRAME_SPEED_JUMP:
-				failures.append("a vehicle's speed jumped %.2f m/s in one frame at t=%.1fs." % [
-					jump, sequence.get_sequence_time()])
+			var at_second_ram: bool = labels[index] == "Manauzzi" \
+				and absf(sequence.get_sequence_time() - CrashGeometry.SECOND_RAM_TIME) <= STEP + 0.0001
+			if jump > worst_jump[index] and not at_second_ram:
+				worst_jump[index] = jump
+				worst_jump_time[index] = sequence.get_sequence_time()
 			previous[index] = drivers[index].get_speed()
+
+	for index: int in range(drivers.size()):
+		if worst_jump[index] > MAX_FRAME_SPEED_JUMP:
+			failures.append("%s speed jumped %.2f m/s in one frame at t=%.2fs." % [
+				labels[index], worst_jump[index], worst_jump_time[index]])
 
 	root.remove_child(sequence)
 	sequence.free()

@@ -3,22 +3,23 @@ extends RefCounted
 
 const VEHICLE_WIDTH: float = 1.90
 const VEHICLE_LENGTH: float = 4.90
+const VISUAL_CLEARANCE: float = 0.05
 
 const ROAD_WIDTH: float = 11.0
 const ROAD_CENTER_X: float = 0.0
 const ROAD_LENGTH: float = 300.0
 const SIDEWALK_WIDTH: float = 3.0
 
-const SUBJECT_LANE_X: float = -1.6
-const MANAUZZI_LANE_X: float = 0.3
-const HANLON_LANE_X: float = -3.5
-const GROGAN_LANE_X: float = -1.6
-const MCNEILL_LANE_X: float = -1.6
-const RISNER_LANE_X: float = -3.5
+const SUBJECT_LANE_X: float = -1.0
+const MANAUZZI_LANE_X: float = 0.9
+const HANLON_LANE_X: float = -2.9
+const GROGAN_LANE_X: float = -4.8
+const MCNEILL_LANE_X: float = -4.8
+const RISNER_LANE_X: float = -4.8
 
 const SUBJECT_FINAL: Vector3 = Vector3(9.6, 0.0, -22.1)
-const MANAUZZI_FINAL: Vector3 = Vector3(7.7, 0.0, -22.1)
-const PARKED_CUTLASS_FINAL: Vector3 = Vector3(11.5, 0.0, -22.1)
+const MANAUZZI_FINAL: Vector3 = Vector3(7.7 - VISUAL_CLEARANCE, 0.0, -22.1)
+const PARKED_CUTLASS_FINAL: Vector3 = Vector3(11.5 + VISUAL_CLEARANCE, 0.0, -25.0)
 
 const PARKED_ROW: Array[Vector3] = [
 	Vector3(13.0, 0.0, -22.6),
@@ -26,12 +27,10 @@ const PARKED_ROW: Array[Vector3] = [
 	Vector3(17.4, 0.0, -24.0),
 ]
 
-## X=-8.55. Car half-width is 0.95. -8.55 - 0.95 = -9.50, which is the exact
-## X coordinate of the wall's east face. Perfect contact when slip is 0.
 const HANLON_FINAL: Vector3 = Vector3(-8.55, 0.0, -11.0)
 const HANLON_FINAL_HEADING: float = 180.0
 
-const GROGAN_FINAL: Vector3 = Vector3(1.6, 0.0, -13.0)
+const GROGAN_FINAL: Vector3 = Vector3(-4.8, 0.0, -15.0)
 const MCNEILL_FINAL: Vector3 = Vector3(-1.6, 0.0, -14.0)
 const RISNER_FINAL: Vector3 = Vector3(-3.5, 0.0, -40.0)
 
@@ -49,12 +48,12 @@ const DRIVEWAY_SIZE: Vector3 = Vector3(2.5, 0.06, 7.0)
 
 const SLIDE_ARC_RADIUS: float = 6.0
 const SLIDE_ARC_TURN: float = 30.0
-const SLIDE_RUN_LENGTH: float = 12.784
-const SLIDE_TAIL_LENGTH: float = 9.04 # Adjusted to end exactly at SUBJECT_FINAL Z
+const SLIDE_RUN_LENGTH: float = 12.78460969
+const SLIDE_TAIL_LENGTH: float = 2.52820323
 
 const SEQUENCE_DURATION: float = 13.0
 const SECOND_RAM_TIME: float = 8.4
-const SECOND_RAM_POSITION: Vector3 = Vector3(1.6, 0.0, 4.0)
+const SECOND_RAM_POSITION: Vector3 = Vector3(1.6, 0.0, -2.5)
 
 class Track:
 	extends RefCounted
@@ -98,8 +97,6 @@ class Track:
 		var distances: PackedFloat32Array = distances()
 		var result: Array[Dictionary] = []
 		for index: int in beat_indices:
-			if result.size() > 0 and distances[index] - float(result[-1]["distance"]) < 0.0001:
-				continue
 			result.append({"time": times[index], "distance": distances[index]})
 		return result
 
@@ -155,20 +152,15 @@ static func _shared_slide() -> Array[Vector3]:
 static func subject_track() -> Track:
 	return _track_for("subject", func() -> Track:
 		var track: Track = Track.new()
-		track.add_point(Vector3(SUBJECT_LANE_X, 0.0, -44.2), 0.0)
-		track.add_point(Vector3(SUBJECT_LANE_X, 0.0, -3.6), 2.6)
+		track.add_point(Vector3(SUBJECT_LANE_X, 0.0, -40.0), 0.0)
+		track.add_point(Vector3(SUBJECT_LANE_X, 0.0, -10.0), 2.6)
+		track.add_point(Vector3(-5.2, 0.0, -3.0), 3.3)
+		track.add_point(Vector3(-4.8, 0.0, 4.0), 4.6)
 
-		# Swerve right (West) to graze Hanlon. Hanlon is at approx X=-4.55, Z=1.0 at t=3.1.
-		# Targeting X=-2.65, Z=1.0 ensures exactly 1.9m separation (0.0m overlap).
-		track.add_point(Vector3(-2.65, 0.0, 1.0), 3.1)
-		track.add_point(Vector3(-3.0, 0.0, 2.5), 3.4)
-		track.add_point(Vector3(-3.4, 0.0, 4.0), 4.0)
-
-		# Clean 180-degree left U-turn from (-3.4, 4.0) facing South to (1.6, 4.0) facing North.
-		track.add_run(_arc_points(Vector3(-3.4, 0.0, 4.0), 180.0, 180.0, 2.5, 16), 4.0, 5.4)
-
-		# Creep north to the second ram impact point.
-		track.add_point(Vector3(1.6, 0.0, 4.0), 8.4)
+		var turn_exit: Vector3 = Vector3(SECOND_RAM_POSITION.x, 0.0, SECOND_RAM_POSITION.z)
+		track.add_run(_arc_points(Vector3(-4.8, 0.0, 4.0), 180.0, 180.0, 3.2, 16), 4.6, 6.8)
+		track.add_point(turn_exit, 6.8)
+		track.add_point(turn_exit, SECOND_RAM_TIME)
 
 		# Second ram drives the pair east over the sidewalk.
 		track.add_run(_shared_slide(), SECOND_RAM_TIME, 12.2)
@@ -183,14 +175,18 @@ static func subject_speed_profile() -> CrashSpeedProfile: return _profile_for(su
 static func manauzzi_track() -> Track:
 	return _track_for("manauzzi", func() -> Track:
 		var track: Track = Track.new()
-		track.add_point(Vector3(SUBJECT_LANE_X, 0.0, -58.0), 0.0)
-		track.add_point(Vector3(MANAUZZI_LANE_X, 0.0, -35.0), 1.2)
-		track.add_point(Vector3(MANAUZZI_LANE_X, 0.0, -9.88), 2.2)
-		track.add_point(Vector3(7.7, 0.0, 14.0), 5.4)
-		var turn_entry: Vector3 = track.points[track.points.size() - 1]
-		track.add_run(_arc_points(turn_entry, 180.0, -180.0, 4.0, 14), 5.4, 7.0)
-		track.add_point(Vector3(-0.3, 0.0, 4.0), 8.4)
-		track.add_run(_offset_perpendicular(_shared_slide(), VEHICLE_WIDTH), SECOND_RAM_TIME, 12.2)
+		track.add_point(Vector3(MANAUZZI_LANE_X, 0.0, -55.0), 0.0)
+		track.add_point(Vector3(MANAUZZI_LANE_X, 0.0, -15.0), 2.6)
+
+		# Swings wide East into the driveway to do his U-turn
+		track.add_point(Vector3(8.0, 0.0, 5.5), 5.5)
+		track.add_run(_arc_points(Vector3(8.0, 0.0, 5.5), 180.0, -180.0, 4.15, 16), 5.5, 7.5)
+
+		# Accelerates north to catch the subject
+		track.add_point(Vector3(-0.3, 0.0, -2.5), 8.4)
+
+		# Locks onto the subject's driver side for the shared slide
+		track.add_run(_offset_perpendicular(_shared_slide(), VEHICLE_WIDTH + VISUAL_CLEARANCE), SECOND_RAM_TIME, 12.2)
 		track.add_point(MANAUZZI_FINAL, 12.2)
 		track.add_point(MANAUZZI_FINAL, SEQUENCE_DURATION)
 		return track
@@ -202,50 +198,53 @@ static func manauzzi_speed_profile() -> CrashSpeedProfile: return _profile_for(m
 static func hanlon_track() -> Track:
 	return _track_for("hanlon", func() -> Track:
 		var track: Track = Track.new()
-		track.add_point(Vector3(HANLON_LANE_X, 0.0, -38.8), 0.0)
-		track.add_point(Vector3(HANLON_LANE_X, 0.0, 1.8), 2.6)
+		track.add_point(Vector3(HANLON_LANE_X, 0.0, -45.0), 0.0)
+		track.add_point(Vector3(HANLON_LANE_X, 0.0, -18.0), 2.6)
+		track.add_point(Vector3(HANLON_LANE_X, 0.0, 0.0), 4.2)
+		track.add_point(Vector3(-2.0, 0.0, 4.0), 4.6)
+		track.add_point(Vector3(0.0, 0.0, 6.0), 4.8)
 
-		# Knocked west and spun out of control.
-		# Kept at X >= -6.5 while slip is high to prevent bounding box corners
-		# from penetrating the wall at X=-9.50.
-		track.add_point(Vector3(-5.6, 0.0, 0.2), 3.6)
-		track.add_point(Vector3(-6.0, 0.0, -2.0), 5.0)
-		track.add_point(Vector3(-6.5, 0.0, -5.0), 7.0)
-		track.add_point(Vector3(-7.5, 0.0, -8.0), 8.5)
-
-		# Final resting place. X=-8.55 ensures perfect contact with the wall face.
-		track.add_point(HANLON_FINAL, 10.0)
+		# After the side collision, the Chrysler skids clear before striking the wall.
+		track.add_point(Vector3(8.0, 0.0, 14.0), 5.5)
+		track.add_point(Vector3(8.0, 0.0, 22.0), 6.5)
+		track.add_point(Vector3(8.0, 0.0, 10.0), 7.8)
+		track.add_point(Vector3(8.0, 0.0, 4.0), 8.4)
+		track.add_point(Vector3(8.0, 0.0, -20.0), 9.8)
+		track.add_point(Vector3(-8.55, 0.0, -20.0), 10.8)
+		track.add_point(HANLON_FINAL, 12.2)
 		track.add_point(HANLON_FINAL, SEQUENCE_DURATION)
 
-		# Slip peaks at 15 degrees, then smoothly returns to 0.
 		track.slip_offsets = {
 			2: 0.0,
-			3: 10.0,
-			4: 15.0,
-			5: 10.0,
-			6: 0.0,
+			3: -15.0,
+			4: 0.0,
+			5: 0.0,
+			6: 15.0,
+			7: 25.0,
+			8: 15.0,
+			9: 0.0,
+			10: 0.0,
+			11: 0.0,
 		}
 		return track
 	)
 
 static func hanlon_path() -> CrashPath:
 	var track: Track = hanlon_track()
-	return CrashPath.new(track.points, track.slip_offsets, HANLON_FINAL_HEADING, 4)
+	return CrashPath.new(track.points, track.slip_offsets, HANLON_FINAL_HEADING, 3)
 
 static func hanlon_speed_profile() -> CrashSpeedProfile: return _profile_for(hanlon_track())
 
 static func grogan_track() -> Track:
 	return _track_for("grogan", func() -> Track:
 		var track: Track = Track.new()
-		track.add_point(Vector3(GROGAN_LANE_X, 0.0, -75.0), 0.0)
-		track.add_point(Vector3(GROGAN_LANE_X, 0.0, 20.0), 6.2)
-		var turn_entry: Vector3 = track.points[track.points.size() - 1]
-		track.add_run(_arc_points(turn_entry, 180.0, 180.0, 3.2, 12), 6.2, 7.8)
-		var after_turn: Vector3 = track.points[track.points.size() - 1]
-		track.add_run(_arc_points(after_turn, 0.0, 45.0, 5.46, 8), 7.8, 8.8)
-		var after_s_curve: Vector3 = track.points[track.points.size() - 1]
-		track.add_run(_arc_points(after_s_curve, 45.0, -45.0, 5.46, 8), 8.8, 9.6)
-		track.add_point(GROGAN_FINAL, 12.0)
+		track.add_point(Vector3(GROGAN_LANE_X, 0.0, -90.0), 0.0)
+		track.add_point(Vector3(GROGAN_LANE_X, 0.0, -60.0), 2.6)
+		track.add_point(Vector3(GROGAN_LANE_X, 0.0, -40.0), 4.6)
+		track.add_point(Vector3(GROGAN_LANE_X, 0.0, -25.0), 6.2)
+		track.add_run(_arc_points(Vector3(GROGAN_LANE_X, 0.0, -25.0), 180.0, 180.0, 4.0, 12), 6.2, 8.0)
+		track.add_point(Vector3(-4.8, 0.0, -25.0), 9.0)
+		track.add_point(GROGAN_FINAL, 10.4)
 		track.add_point(GROGAN_FINAL, SEQUENCE_DURATION)
 		return track
 	)

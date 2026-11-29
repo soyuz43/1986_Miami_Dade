@@ -4,14 +4,15 @@ extends RefCounted
 ## The documented beats of the crash, in order.
 ##
 ## This is the narrative layer. It sits between the research
-## (docs/RESEARCH_crash.md) and the animation, and it records which source
-## supports each beat. Nothing here is invented: every entry cites the
-## incident report, the case synopsis, or the Herald reconstruction.
+## (docs/RESEARCH_crash.md) and the animation, and it records the source for
+## each beat.
 ##
 ## The choreography drives two things:
 ##   - the phase state the HUD reports, and
 ##   - the camera director's framing.
 ##
+## Phase times are playback timings, not source-reported elapsed times. Disputes
+## are attributed to their sources rather than presented as settled facts.
 ## It deliberately does NOT specify vehicle paths. Those live in
 ## CrashPath, keyed to the same time base, so that a change to the geometry
 ## does not silently invalidate the narrative.
@@ -19,7 +20,7 @@ extends RefCounted
 ## Phase identifiers, in order.
 const PHASE_APPROACH: int = 0
 const PHASE_CAR_STOP: int = 1
-const PHASE_FIRST_RAM: int = 2
+const PHASE_INITIAL_COLLISION: int = 2
 const PHASE_U_TURN: int = 3
 const PHASE_SECOND_RAM: int = 4
 const PHASE_IMPACT: int = 5
@@ -58,7 +59,7 @@ class Beat:
 const PHASE_NAMES: Array[String] = [
 	"Approach",
 	"Car stop ordered",
-	"First ram",
+	"Initial collision",
 	"U-turn",
 	"Second ram",
 	"Impact",
@@ -78,7 +79,7 @@ static func build_beats() -> Array[Beat]:
 	))
 
 	beats.append(Beat.new(
-		PHASE_CAR_STOP, 2.6, 4.0,
+		PHASE_CAR_STOP, 2.6, 4.2,
 		"Car stop ordered",
 		"FBI-2, MH-1",
 		"Grogan orders the felony car stop and engages lights and siren. The "
@@ -86,18 +87,17 @@ static func build_beats() -> Array[Beat]:
 	))
 
 	beats.append(Beat.new(
-		PHASE_FIRST_RAM, 4.0, 6.0,
-		"First ram",
-		"FBI-2 (disputed by MH-1)",
-		"Manauzzi's unit, coming from behind, rams the Monte Carlo to "
-		+ "incapacitate the occupants. FBI-2 places Manauzzi's ram before "
-		+ "Hanlon's; MH-1 instead describes Hanlon pulling alongside and being "
-		+ "struck. The animation follows the FBI account and does not claim the "
-		+ "order is settled."
+		PHASE_INITIAL_COLLISION, 4.2, 4.8,
+		"Initial collision",
+		"FBI-2, MH-1 (accounts differ)",
+		"The subject car clips Hanlon's unit as it moves alongside, sending the "
+		+ "Chrysler off road toward the substation wall. The accounts differ on "
+		+ "whether Manauzzi's first ram precedes this contact; this blockout does "
+		+ "not claim that disputed ordering as settled."
 	))
 
 	beats.append(Beat.new(
-		PHASE_U_TURN, 6.0, 7.6,
+		PHASE_U_TURN, 4.8, 7.6,
 		"U-turn",
 		"FBI-2, MH-1",
 		"The subjects negotiate a high-speed U-turn to head back north on "
@@ -109,8 +109,8 @@ static func build_beats() -> Array[Beat]:
 		PHASE_SECOND_RAM, 7.6, 8.8,
 		"Second ram",
 		"FBI-1, FBI-2, MH-1",
-		"Manauzzi, momentarily stopped by the earlier impact, observes the "
-		+ "subject vehicle returning in his direction and rams it a second time, "
+		"After turning around in a driveway, Manauzzi meets the northbound "
+		+ "subject vehicle and rams its driver side, "
 		+ "terminating the vehicle stop effort."
 	))
 
@@ -120,7 +120,7 @@ static func build_beats() -> Array[Beat]:
 		"FBI-1, FBI-2, MH-1",
 		"Manauzzi's unit hits the driver's side and the two cars go over the "
 		+ "sidewalk into the yard, locked together. Platt swerves into Hanlon's "
-		+ "Chrysid; the Chrysler strikes a post, a melaleuca, and the wall of "
+		+ "Chrysler; the Chrysler strikes a post, a melaleuca, and the wall of "
 		+ "the Florida Power and Light substation. The Monte Carlo uproots a "
 		+ "melaleuca and comes to rest against the bottlebrush tree and the "
 		+ "parked Cutlass."

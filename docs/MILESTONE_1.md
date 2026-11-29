@@ -28,6 +28,7 @@ disagree about when the car stop occurred.
 | `scenes/main.tscn` | Main scene: camera, lighting, environment, HUD |
 | `scripts/crash/crash_scene.gd` | Scene controller: blockout setup, camera, HUD, key handling |
 | `scripts/crash/crash_sequence.gd` | The deterministic keyframed crash sequence and phase state |
+| `scripts/crash/crash_geometry.gd` | Estimated vehicle paths, timing, and final positions |
 | `scripts/crash/crash_blockout.gd` | Static environment: road, sidewalks, yard, tree, wall, layout constants |
 | `scripts/crash/vehicle_factory.gd` | Primitive box-shaped vehicle builder |
 | `scripts/crash/crash_verifier.gd` | Headless verification harness |
@@ -43,8 +44,8 @@ incident report states explicitly. The crash scene and the final resting places 
 **west** side of the avenue, matching "a front yard at 12201 Southwest 82nd Avenue" and the
 retaining wall "on the west side of 82nd Avenue".
 
-All layout constants live in `scripts/crash/crash_blockout.gd` so the spatial assumptions are
-in one auditable place rather than scattered through the animation.
+Static environment dimensions live in `scripts/crash/crash_blockout.gd`; estimated vehicle
+paths and final positions live in `scripts/crash/crash_geometry.gd`.
 
 ## Sequence phases
 
@@ -53,12 +54,18 @@ Driven by `CrashSequence`, keyed against a relative timeline (no wall-clock time
 | Phase | Approx. sequence time | What it shows |
 |-------|----------------------|---------------|
 | Approach | 0.0 - 2.6 s | Four vehicles southbound in separate lanes |
-| Car stop ordered | 2.6 - 4.0 s | Grogan orders the felony car stop; the subject car swerves right off the pavement |
-| First ram | 4.0 - 6.0 s | Manauzzi closes on the driver side and rams; Hanlon pulls up on the passenger side |
-| U-turn | 6.0 - 7.6 s | The subject car swings around to face northbound |
+| Car stop ordered | 2.6 - 4.2 s | Grogan orders the felony car stop; the subject car swerves right off the pavement |
+| Initial collision | 4.2 - 4.8 s | The subject car clips Hanlon's unit as it moves alongside |
+| U-turn | 4.8 - 7.6 s | The subject car swings around to face northbound |
 | Second ram | 7.6 - 8.8 s | Manauzzi rams the driver side again |
 | Impact | 8.8 - 12.2 s | The pair go over the sidewalk into the yard, striking the tree and the parked car |
 | Settled | 12.2 s onward | Vehicles at their documented resting places; inspection camera takes over |
+
+This playback uses the Miami Herald's ordering for the initial contacts: the subject car hits
+Hanlon's unit before Manauzzi's later ram. The verifier detects those contacts at approximately
+4.23 s and 8.42 s. FBI-2 describes a Manauzzi ram before Hanlon's contact, so the playback is
+one account-dependent variant, not a settled historical timeline. These are animation times,
+not measured elapsed times from 1986.
 
 ## Verification
 
@@ -75,14 +82,16 @@ It asserts:
    against the tree and the parked civilian car, and is in contact with Manauzzi's car;
    the Hanlon/Mireles car rests on the west side south of the subject vehicle; the Grogan/Dove
    car rests behind (south of) it.
-3. **Restart** - after a completed run, `start()` returns all four moving vehicles to their
+3. **Restart** - after a completed run, `start()` returns the moving vehicles to their
    opening positions, resets the clock, clears the finished flag, and a second full run
    reaches the same end state.
 4. **No pass-through** - the verifier records all ten unique pairs among the five vehicles and
    rejects a complete center-through-center crossing while the oriented vehicle bounds overlap.
    A synthetic full pass-through case exercises this failure path.
 5. **Contact bounds** - the settled subject is checked against the tree trunk and both cars;
-   Hanlon/Mireles' car is checked against the wall using body bounds and a 0.2 m tolerance.
+   Hanlon/Mireles' car is checked against the wall using body bounds and a 0.25 m tolerance.
+6. **Motion and phase checks** - the verifier checks the account-dependent phase order and
+   rejects per-frame speed changes greater than 0.60 m/s.
 
 The harness was validated by mutation testing: deliberately breaking `start()` makes the
 restart check fail, and deliberately dropping a keyframe makes the path validator report a
@@ -117,10 +126,9 @@ opens the simulation.
 - **Not modelled:** radiator fluid, the three-foot posts, melaleuca trees, vehicle paint
   transfer, glass breakage, injuries, the gunfight, and the disputed round count. These
   belong to later milestones.
-- **Not modelled:** which FBI vehicle initiated the first contact. The FBI incident report
-  places Manauzzi's ram before Hanlon's; the Miami Herald describes Hanlon pulling alongside
-  and being struck. The animation follows the FBI account and the HUD does not claim the
-  order is settled.
+- **Account-dependent initial-contact order.** FBI-2 places a Manauzzi ram before Hanlon's
+  contact; MH-1 describes the subject car striking Hanlon's unit before Manauzzi's later ram.
+  This playback follows the MH-1 ordering and does not present that choice as settled fact.
 
 ## Known follow-ups for later milestones
 

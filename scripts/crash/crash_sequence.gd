@@ -1,8 +1,8 @@
 class_name CrashSequence
 extends Node3D
 
-## Drives the deterministic crash opening: approach, felony car stop, first
-## ram, U-turn, second ram, impact and settle.
+## Drives the deterministic crash opening: approach, felony car stop, initial
+## collision, U-turn, second ram, impact and settle.
 
 signal phase_changed(phase_name: String, phase_index: int)
 signal sequence_finished
@@ -11,7 +11,7 @@ const SEQUENCE_DURATION: float = 13.0
 
 const PHASE_APPROACH: int = 0
 const PHASE_CAR_STOP: int = 1
-const PHASE_FIRST_RAM: int = 2
+const PHASE_INITIAL_COLLISION: int = 2
 const PHASE_U_TURN: int = 3
 const PHASE_SECOND_RAM: int = 4
 const PHASE_IMPACT: int = 5
@@ -181,6 +181,9 @@ func _build_drivers() -> void:
 		CrashGeometry.mcneill_path(), CrashGeometry.mcneill_speed_profile())
 	risner_driver = _make_driver(risner_orrantia_car, CrashRoster.VEHICLE_RISNER_ORRANTIA,
 		CrashGeometry.risner_path(), CrashGeometry.risner_speed_profile())
+	manauzzi_driver.follow_driver = subject_driver
+	manauzzi_driver.follow_start_time = CrashGeometry.SECOND_RAM_TIME
+	manauzzi_driver.follow_lateral_offset = CrashGeometry.VEHICLE_WIDTH + CrashGeometry.VISUAL_CLEARANCE
 
 
 func _make_driver(vehicle: Node3D, vehicle_id: String, path: CrashPath, speed: CrashSpeedProfile) -> CrashVehicleDriver:
