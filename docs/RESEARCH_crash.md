@@ -172,14 +172,19 @@ These are the **only** spatial facts with reasonable support. Everything else �
 driveway depth, which side of the street the front yard is on — is an estimate.
 
 ### Animation structure (Milestone 1)
-Deterministic, keyframed, no physics. Phases:
-1. **Approach** — all four vehicles southbound on 82nd Avenue at ~35 mph (MH-1).
-2. **First ram** — Manauzzi's car contacts the Monte Carlo's driver side.
-3. **U-turn** — the Monte Carlo swings around to face northbound.
-4. **Second ram** — Manauzzi's car hits the driver's side again; the pair go over the sidewalk
-   and strike the tree and the parked civilian car.
-5. **Settle** — vehicles come to rest in the documented final arrangement; the Hanlon/Mireles
-   car slides to the wall; Grogan/Dove swings around behind.
+Deterministic, keyframed, no physics. The playback uses the **MH-1 ordering** for the initial
+contacts; it is an account-dependent variant, not a claim that the historical order is settled.
+The times below are animation times, not source-reported elapsed times:
+1. **Approach (0.0–2.6 s)** — four vehicles travel south on 82nd Avenue (MH-1 gives ~35 mph).
+2. **Car stop ordered (2.6–4.2 s)** — Grogan orders the stop; the subject car swerves right
+   and leaves the pavement.
+3. **Initial collision (4.2–4.8 s)** — the subject car clips Hanlon's unit as it moves alongside
+   (MH-1). The FBI-2 narrative instead places a Manauzzi ram before Hanlon's contact.
+4. **U-turn (4.8–7.6 s)** — the subject car turns to head northbound.
+5. **Second ram (7.6–8.8 s)** — Manauzzi rams the northbound subject car (FBI-1, FBI-2, MH-1).
+6. **Impact (8.8–12.2 s)** — the pair cross the sidewalk into the yard and the vehicles reach
+   their final arrangement; Hanlon's unit slides to the wall.
+7. **Settled (12.2 s onward)** — vehicles hold their final positions.
 
 ### Labeling requirements
 - The HUD must state that the scene is a **blockout reconstruction** and that spatial layout is
