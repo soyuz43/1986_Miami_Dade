@@ -8,8 +8,10 @@
 
 ## What runs
 
-Pressing Play opens `scenes/main.tscn` directly into the crash. There is no menu and no setup
-screen. The sequence is a scripted, keyframed animation, not a physics simulation.
+Pressing Play opens a role-selection menu. Choosing any of the eight FBI agents or either
+subject loads `scenes/main.tscn` and carries that roster identity into the crash HUD. The
+crash remains a scripted, keyframed animation, not a physics simulation; role
+selection does not change the historical playback or yet provide first-person control.
 
 | Control | Action |
 |---------|--------|
@@ -25,7 +27,11 @@ disagree about when the car stop occurred.
 
 | File | Role |
 |------|------|
+| `scenes/title_menu.tscn` | Startup screen for selecting a historical character |
 | `scenes/main.tscn` | Main scene: camera, lighting, environment, HUD |
+| `scripts/core/game_session.gd` | Roster-backed selected-character state across scene changes |
+| `scripts/ui/title_menu.gd` | Builds role buttons and starts the crash scene |
+| `scripts/ui/title_menu_verifier.gd` | Headless menu-flow verifier |
 | `scripts/crash/crash_scene.gd` | Scene controller: blockout setup, camera, HUD, key handling |
 | `scripts/crash/crash_sequence.gd` | The deterministic keyframed crash sequence and phase state |
 | `scripts/crash/crash_geometry.gd` | Estimated vehicle paths, timing, and final positions |
@@ -72,6 +78,7 @@ not measured elapsed times from 1986.
 Run the headless harness:
 
 ```
+godot --headless --path . res://scenes/title_menu_verifier.tscn
 godot --headless --path . --script res://scripts/crash/crash_verifier.gd
 ```
 

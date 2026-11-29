@@ -26,7 +26,7 @@ The project already has a useful code foundation:
 - A `SimulationManager` autoload and a small test timeline.
 - Three weapon resources and two actor profile resources.
 
-Milestone 1 now provides a runnable main scene, scripted crash opening, blockout environment, and overview interface. The reconstruction is a graybox based on written sources, not validated vehicle physics; the existing simulation systems are prototypes, not historically validated models.
+Milestone 1 now provides a role-selection startup menu, runnable crash scene, scripted opening, blockout environment, and overview interface. The reconstruction is a graybox based on written sources, not validated vehicle physics; the existing simulation systems are prototypes, not historically validated models.
 
 ### Known Gaps to Address Before Relying on Replay
 
@@ -39,9 +39,9 @@ Milestone 1 now provides a runnable main scene, scripted crash opening, blockout
 
 ## Roadmap
 
-### Milestone 1 — Launch Directly Into a Graybox Crash (COMPLETE)
+### Milestone 1 — Launch Into a Graybox Crash (COMPLETE)
 
-**Goal:** Pressing Play opens the crash sequence without a menu or setup screen.
+**Goal:** Pressing Play opens the crash sequence through a lightweight role-selection menu.
 
 - Create a minimal `scenes/main.tscn` and a crash/blockout scene.
 - Use simple road geometry and box-shaped vehicles; choose a camera viewpoint that is clear and consistent with the intended first-person experience.
@@ -49,11 +49,13 @@ Milestone 1 now provides a runnable main scene, scripted crash opening, blockout
 - Let the player inspect or control the scene after the vehicles settle. Initially, a fixed camera is acceptable; full actor possession can come later.
 - Add a reliable restart so the opening can be repeated.
 
-**Done when:** Running the project immediately shows the same understandable crash sequence, ends in the same positions, and can be restarted. Primitive shapes are sufficient. The camera is a visualization choice, not evidence that an actual camera view existed.
+**Done when:** Pressing Play opens a role-selection menu; choosing any rostered agent or subject loads the same understandable crash sequence, ends in the same positions, and can be restarted. Primitive shapes are sufficient. The camera is a visualization choice, not evidence that an actual camera view existed.
 
-**Status:** Complete. Pressing Play opens the crash sequence directly. The opening is a
-deterministic, keyframed animation of the pursuit and crash on Southwest 82nd Avenue, built
-from the sources documented in `docs/RESEARCH_crash.md`. `R` restarts the opening and `C`
+**Status:** Complete. Pressing Play opens a role-selection menu before the crash sequence. The
+opening is a deterministic, keyframed animation of the pursuit and crash on Southwest 82nd
+Avenue, built from the sources documented in `docs/RESEARCH_crash.md`. Selecting any of the
+eight FBI agents or either subject sets the character shown in the crash HUD; it does not yet
+provide first-person control or alter the scripted playback. `R` restarts the opening and `C`
 toggles the camera. See `docs/MILESTONE_1.md` for the implementation notes, the assumptions
 made, and how to verify it.
 

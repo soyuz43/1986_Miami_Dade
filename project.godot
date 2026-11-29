@@ -10,13 +10,14 @@ config_version=5
 
 [application]
 
-config/name="New Game Project"
-run/main_scene="res://scenes/main.tscn"
+config/name="Miami Shootout Simulation Prototype"
+run/main_scene="res://scenes/title_menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"
 
 [autoload]
 
+GameSession="*res://scripts/core/game_session.gd"
 SimulationManager="*res://scripts/core/simulation_manager.gd"
 
 [display]

@@ -3,15 +3,16 @@ extends Node3D
 
 ## Main controller for the crash opening (Milestone 1).
 ##
-## Launches straight into the crash opening with no menu. Runs the scripted
-## blockout, then hands the viewer an inspectable camera over the settled
-## vehicles. Restart replays the identical sequence from the beginning.
+## Runs the selected character's scripted crash opening, then hands the viewer
+## an inspectable camera over the settled vehicles. Restart replays the same
+## sequence without changing the selected character.
 
 const SOURCE_NOTE: String = "Layout estimated from written sources, not from the official Exhibit A diagram."
 
 @onready var camera: Camera3D = $Camera3D
 @onready var status_label: Label = $CanvasLayer/StatusLabel
 @onready var source_label: Label = $CanvasLayer/SourceLabel
+@onready var perspective_label: Label = $CanvasLayer/PerspectiveLabel
 @onready var help_label: Label = $CanvasLayer/HelpLabel
 @onready var crash_sequence: CrashSequence = $CrashSequence
 
@@ -101,6 +102,12 @@ func _on_sequence_finished() -> void:
 func _update_labels() -> void:
 	if crash_sequence == null:
 		return
+
+	var selected_role: SceneOccupant = GameSession.get_selected_role()
+	if selected_role == null:
+		perspective_label.text = "No character selected"
+	else:
+		perspective_label.text = "Selected character: %s" % selected_role.display_name
 
 	if crash_sequence.is_finished():
 		status_label.text = "Crash settled  |  Press R to replay  |  Press C for camera toggle"
