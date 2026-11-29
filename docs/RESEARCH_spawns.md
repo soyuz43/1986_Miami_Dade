@@ -1,0 +1,93 @@
+# Historical Opening Positions
+
+This note records the source basis for the first-person spawn slice added after the
+Milestone 1 crash cinematic. It intentionally distinguishes documented positions from
+estimated grayout coordinates.
+
+## Two opening phases
+
+### Pursuit and car-stop start
+
+The pursuit opening is the assignment of each participant to a vehicle and seat. These
+assignments are already represented by `CrashRoster` and `CrashLayout`:
+
+| Participant | Vehicle | Seat | Confidence / basis |
+|---|---|---|---|
+| Michael Platt | Subject Monte Carlo | Driver | Documented; FBI-1/FBI-2 |
+| William Matix | Subject Monte Carlo | Front passenger | Documented; FBI-1/FBI-2 |
+| Benjamin Grogan | Grogan/Dove Buick | Driver | Documented; FBI-1/FBI-2 |
+| Jerry Dove | Grogan/Dove Buick | Front passenger | Passenger seat is an explicit project assumption |
+| John Hanlon | Hanlon/Mireles Chrysler | Driver | Driver pairing documented; FBI-1/FBI-2 |
+| Edmundo Mireles | Hanlon/Mireles Chrysler | Front passenger | Passenger seat is an explicit project assumption |
+| Richard Manauzzi | Manauzzi Buick | Driver | Documented; FBI-1/FBI-2 |
+| Gordon McNeill | McNeill Buick | Driver | Documented; McNeill rode alone |
+| Gilbert Orrantia | Risner/Orrantia Buick | Driver | Documented; FBI-1 records Orrantia in the driver's seat |
+| Ronald Risner | Risner/Orrantia Buick | Front passenger | Passenger seat is an explicit project assumption |
+
+### Gunfight opening
+
+The FBI narrative describes the first exchange of fire as the vehicles stopped. The
+gunfight-opening phase therefore uses the settled vehicle arrangement and documented
+on-foot movements:
+
+| Participant | Opening position | Confidence / basis |
+|---|---|---|
+| Michael Platt | Driver of the subject vehicle | Documented; FBI-1/FBI-2 |
+| William Matix | Front passenger of the subject vehicle | Documented; FBI-1/FBI-2 |
+| Benjamin Grogan | Driver's side of the Grogan/Dove vehicle | Documented; FBI-1/FBI-2 |
+| Jerry Dove | Passenger side of the Grogan/Dove vehicle | Vehicle pairing documented; exact seat geometry remains an assumption |
+| Richard Manauzzi | Exiting beside his vehicle, then moving toward the west-side wall after being struck | Documented movement; world coordinate estimated |
+| John Hanlon | Crossing from the west-side wall toward the scene with his backup revolver | Documented movement; world coordinate estimated |
+| Edmundo Mireles | Crossing from the west-side wall toward the scene with the Remington 870 | Documented movement; world coordinate estimated |
+| Gordon McNeill | On foot, firing across the hood of Manauzzi's vehicle | Documented; world coordinate estimated |
+| Gilbert Orrantia | Driver's seat of the Risner/Orrantia vehicle, firing across the street | Documented; FBI-1/FBI-2 |
+| Ronald Risner | In the Risner/Orrantia vehicle, using it as cover | Vehicle documented; exact seat remains an assumption |
+
+## Estimated coordinates
+
+The project coordinate system is `X = east`, `Z = south`, with `-Z = north`. The current
+on-foot grayout estimates are:
+
+| Participant | Position | Facing | Basis |
+|---|---|---|---|
+| Richard Manauzzi | `(6.35, 0, -22.1)` | West, `90°` | Beside the driver's side of Manauzzi's vehicle, moving toward the wall |
+| John Hanlon | `(-6.70, 0, -11.8)` | East, `-90°` | Crossing from the west-side wall area toward the subject vehicle |
+| Edmundo Mireles | `(-7.35, 0, -13.0)` | East, `-90°` | Crossing from the west-side wall area toward McNeill's vehicle |
+| Gordon McNeill | `(7.20, 0, -24.90)` | East, `-90°` | Just beyond Manauzzi's vehicle hood, facing the subject vehicle |
+
+These values are not surveyed coordinates. They are scenario-layout estimates used to make
+the documented relationships legible in 3D. The HUD continues to state that the overall
+layout is a blockout reconstruction rather than a photographic or exhibit-derived survey.
+
+## Weapon records
+
+The implementation reuses the existing `Ruger Mini-14`, `Smith & Wesson Model 459`, and
+`Remington 870` resources. It adds only weapons named in the FBI narrative or the
+documented 1986 equipment list:
+
+- William Matix: Smith & Wesson Model 3000, 12-gauge shotgun.
+- Richard Manauzzi: Smith & Wesson .38 Special service revolver; model not established.
+- John Hanlon: Smith & Wesson Model 36 .38 Special backup revolver.
+- Edmundo Mireles: Remington 870 and Smith & Wesson Model 686 backup revolver.
+- Gordon McNeill: Smith & Wesson Model 19 .357 Magnum revolver.
+- Gilbert Orrantia: Smith & Wesson .357 Magnum service revolver; model not established.
+- Ronald Risner: Smith & Wesson Model 459 and Model 60 backup revolver.
+- Michael Platt: Ruger Mini-14 and Model 586 backup revolver.
+
+The Mini-14 attribution remains disputed. FBI ballistics identify Platt; the Miami Herald
+reported that agents at the scene identified Matix. The implementation follows the FBI
+attribution for the starting weapon while preserving the dispute in the source notes.
+
+## Sources
+
+- **FBI-1** — FBI, *Shooting Incident, 4/11/86 Miami, FL*, Report of Inspector, June 5,
+  1986. BUFile 62-121996. FBI Vault, Part 1 of 4.
+  <https://vault.fbi.gov/FBI%20Miami%20Shooting%204-11-86%20/Miami%20Shooting%204-11-86%20Part%2001/view>
+- **FBI-2** — FBI, *William Russell Matix, et al.*, Part 08 (case synopsis and exhibits).
+- **MH-1** — *The Miami Herald*, April 20, 1986, The FBI Shoot-Out: A Reconstruction.
+  <https://archive.org/stream/MiamiShootingIncident/shooting1c_djvu.txt>
+- **MH-2** — *The Miami Herald*, April 12, 1986, Worst shootings in Miami, Florida.
+  <https://www.miamiherald.com/news/local/crime/article247748275.html>
+  <https://www.fbi.gov/news/stories/fatal-firefight-in-miami>
+- **OCR transcript** — Internet Archive copy of the FBI incident report.
+  <https://archive.org/stream/MiamiShootingIncident/shooting1a_djvu.txt>

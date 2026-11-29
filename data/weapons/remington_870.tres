@@ -10,3 +10,4 @@ caliber = "12ga"
 magazine_size = 6
 penetration_power = 70.0
 damage_base = 95.0
+source_note = "Mireles's 12-gauge shotgun, which fired during the gunfight."

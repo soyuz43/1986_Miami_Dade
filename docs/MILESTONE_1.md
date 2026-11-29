@@ -126,8 +126,8 @@ opens the simulation.
   derived from written descriptions. The relative arrangement is the sourced part; the
   metres are not.
 - **No wall-clock time is shown.** The FBI incident report puts the car stop near 9:32 a.m.
-  and the Miami Herald reconstruction puts it near 9:19 a.m. That discrepancy is unresolved
-  and is surfaced in the HUD rather than hidden.
+  and the April 20 Miami Herald reconstruction puts it near 9:19 a.m. A separate April 12
+  Herald report places the shooting near 9:35 a.m. The discrepancy is surfaced rather than hidden.
 - **The camera is a visualization choice.** There was no camera at the actual event. The
   tracking camera during playback and the inspection overview are presentational.
 - **Not modelled:** radiator fluid, the three-foot posts, melaleuca trees, vehicle paint
@@ -142,20 +142,18 @@ opens the simulation.
 - The old prototype `scripts/core/simulation_driver.gd` and its scene wiring are no longer
   used by `main.tscn`; the `data/` resources and `SimulationManager` autoload remain in place
   for Milestone 2.
-- `SimulationManager` still has the event-dispatch and seed-reset gaps listed in the roadmap.
-  The crash opening does not depend on them, because it is a presentation sequence rather
-  than a timeline replay.
-- The source attribution is currently attached to the whole opening. Milestone 3 introduces
-  event-level provenance, and the crash sequence should be folded into that structure so
-  individual events carry their own source and uncertainty flags.
+- `SimulationManager` now provides replay-safe event dispatch, coordinated seed resets,
+  actor-state restoration, relative seek, and an event log. See `docs/RESEARCH_timeline.md`.
+- Event-level provenance now exists for the first relative gunfight timeline. The crash
+  sequence itself remains a separate keyframed presentation and should eventually be
+  folded into the timeline structure.
 
 ## Sources
 
 - **FBI-1** - FBI, *Shooting Incident, 4/11/86 Miami, FL*, Report of Inspector, June 5, 1986.
   BUFile 62-121996. (FBI Vault, Part 1 of 4)
 - **FBI-2** - FBI, *William Russell Matix, et al.*, Part 08 (case synopsis and exhibits)
-- **MH-1** - *The Miami Herald*, April 12, 1986, "A Reconstruction: The Bloodiest Day in FBI
-  History"
-
+- **MH-1** - *The Miami Herald*, April 20, 1986, The FBI Shoot-Out: A Reconstruction
+- **MH-2** - *The Miami Herald*, April 12, 1986, Worst shootings in Miami, Florida
 See `docs/RESEARCH_crash.md` for the full extraction, the disagreement table, and the
 per-source vehicle-role mapping.

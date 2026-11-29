@@ -24,6 +24,7 @@ var current_weapon: WeaponData = null
 var current_ammo: int = 0
 var bleed_timer: float = 0.0
 var motor_degradation: float = 0.0
+var simulation_clock_controlled: bool = false
 
 func _ready() -> void:
 	if profile == null:
@@ -40,12 +41,42 @@ func _ready() -> void:
 		current_state = ActorState.DEAD
 
 func _process(delta: float) -> void:
+	if simulation_clock_controlled:
+		return
+	advance_simulation(delta)
+
+func advance_simulation(delta: float) -> void:
 	if current_state != ActorState.WOUNDED:
 		return
 
 	bleed_timer = maxf(bleed_timer - maxf(delta, 0.0), 0.0)
 	if bleed_timer <= 0.0:
 		current_state = ActorState.INCAPACITATED
+
+func capture_state_snapshot() -> Dictionary:
+	return {
+		"global_position": global_position,
+		"current_state": current_state,
+		"current_health": current_health,
+		"current_weapon": current_weapon,
+		"current_ammo": current_ammo,
+		"bleed_timer": bleed_timer,
+		"motor_degradation": motor_degradation,
+	}
+
+func restore_state_snapshot(snapshot: Dictionary) -> void:
+	if snapshot.is_empty():
+		return
+	var position_value: Variant = snapshot.get("global_position", global_position)
+	if position_value is Vector3:
+		global_position = position_value
+	current_state = int(snapshot.get("current_state", current_state))
+	current_health = float(snapshot.get("current_health", current_health))
+	var weapon_value: Variant = snapshot.get("current_weapon", current_weapon)
+	current_weapon = weapon_value as WeaponData
+	current_ammo = int(snapshot.get("current_ammo", current_ammo))
+	bleed_timer = float(snapshot.get("bleed_timer", bleed_timer))
+	motor_degradation = float(snapshot.get("motor_degradation", motor_degradation))
 
 func take_damage(damage: float, hit_location: String) -> void:
 	var actor_name: String = _get_display_name()
@@ -59,7 +90,7 @@ func take_damage(damage: float, hit_location: String) -> void:
 
 	var applied_damage: float = maxf(damage, 0.0)
 	if current_state == ActorState.DEAD:
-		print("[T:%.2f] %s takes no damage; already dead. Health remains %.1f." % [SimulationManager.current_time, actor_name, current_health])
+		print("[T:%.2f] %s takes no damage; already dead. Health remains %.1f." % [_get_simulation_time(), actor_name, current_health])
 		return
 
 	var wound_result: WoundResult = WoundCalculator.apply_wound(
@@ -76,7 +107,7 @@ func take_damage(damage: float, hit_location: String) -> void:
 		motor_degradation = clampf(wound_result.motor_degradation, 0.0, 1.0)
 
 	print("[T:%.2f] %s takes %.1f damage to %s. Health: %.1f -> %.1f (%s)." % [
-		SimulationManager.current_time,
+		_get_simulation_time(),
 		actor_name,
 		applied_damage,
 		hit_location,
@@ -126,27 +157,27 @@ func transition_weapon(weapon_slot: String) -> bool:
 func fire_weapon(target: Node3D) -> bool:
 	var actor_name: String = _get_display_name()
 	if target == null:
-		print("[T:%.2f] %s cannot fire: no target was provided." % [SimulationManager.current_time, actor_name])
+		print("[T:%.2f] %s cannot fire: no target was provided." % [_get_simulation_time(), actor_name])
 		return false
 	if profile == null:
-		print("[T:%.2f] %s cannot fire: no actor profile is assigned." % [SimulationManager.current_time, actor_name])
+		print("[T:%.2f] %s cannot fire: no actor profile is assigned." % [_get_simulation_time(), actor_name])
 		return false
 	if current_ammo <= 0:
-		print("[T:%.2f] %s cannot fire: no ammunition remains." % [SimulationManager.current_time, actor_name])
+		print("[T:%.2f] %s cannot fire: no ammunition remains." % [_get_simulation_time(), actor_name])
 		return false
 	if current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD or current_state == ActorState.RELOADING:
-		print("[T:%.2f] %s cannot fire while %s." % [SimulationManager.current_time, actor_name, _get_state_name(current_state)])
+		print("[T:%.2f] %s cannot fire while %s." % [_get_simulation_time(), actor_name, _get_state_name(current_state)])
 		return false
 
 	var weapon: WeaponData = current_weapon
 	if weapon == null:
-		print("[T:%.2f] %s cannot fire: no weapon is equipped." % [SimulationManager.current_time, actor_name])
+		print("[T:%.2f] %s cannot fire: no weapon is equipped." % [_get_simulation_time(), actor_name])
 		return false
 	var target_name: String = target.name
 	if target is Actor:
 		target_name = (target as Actor)._get_display_name()
 	print("[T:%.2f] %s attempts to fire %s at %s." % [
-		SimulationManager.current_time,
+		_get_simulation_time(),
 		actor_name,
 		weapon.display_name,
 		target_name,
@@ -194,6 +225,12 @@ func _get_display_name() -> String:
 	if profile != null and not profile.display_name.is_empty():
 		return profile.display_name
 	return name
+
+func _get_simulation_time() -> float:
+	var manager: Node = get_tree().root.get_node_or_null("SimulationManager")
+	if manager == null:
+		return 0.0
+	return float(manager.get("current_time"))
 
 func _get_state_name(state: ActorState) -> String:
 	match state:

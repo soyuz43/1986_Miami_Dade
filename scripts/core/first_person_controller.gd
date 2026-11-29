@@ -1,0 +1,94 @@
+class_name FirstPersonController
+extends Node
+
+## Minimal first-person possession controller for the selected actor.
+## It intentionally uses physical key polling so the prototype does not need
+## a larger input-map and UI pass before the spawn system can be exercised.
+
+const WALK_SPEED: float = 3.2
+const MOUSE_SENSITIVITY: float = 0.0022
+const WORLD_BOUNDS: Rect2 = Rect2(-18.0, -62.0, 48.0, 70.0)
+
+var actor: Node3D = null
+var camera: Camera3D = null
+var active: bool = false
+var eye_height: float = 1.62
+
+var _yaw: float = 0.0
+var _pitch: float = 0.0
+
+
+func configure(player_actor: Node3D, player_camera: Camera3D, camera_height: float) -> void:
+	actor = player_actor
+	camera = player_camera
+	eye_height = camera_height
+	if actor != null:
+		_yaw = actor.rotation.y
+	_update_camera()
+
+
+func set_active(value: bool) -> void:
+	active = value
+	if active:
+		_yaw = actor.rotation.y if actor != null else 0.0
+		_pitch = 0.0
+		_update_camera()
+
+
+func set_mouse_captured(captured: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
+
+
+func _exit_tree() -> void:
+	set_mouse_captured(false)
+
+
+func _process(delta: float) -> void:
+	if not active or actor == null or camera == null:
+		return
+
+	var forward_amount: float = _key_axis(KEY_W, KEY_S)
+	var strafe_amount: float = _key_axis(KEY_D, KEY_A)
+	if not is_zero_approx(forward_amount) or not is_zero_approx(strafe_amount):
+		var forward: Vector3 = Vector3(-sin(_yaw), 0.0, -cos(_yaw))
+		var right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
+		var movement: Vector3 = forward * forward_amount + right * strafe_amount
+		actor.global_position += movement.normalized() * WALK_SPEED * delta
+		actor.global_position.x = clampf(actor.global_position.x, WORLD_BOUNDS.position.x, WORLD_BOUNDS.end.x)
+		actor.global_position.z = clampf(actor.global_position.z, WORLD_BOUNDS.position.y, WORLD_BOUNDS.end.y)
+
+	actor.rotation.y = _yaw
+	_update_camera()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not active:
+		return
+	if event is InputEventMouseButton and event.pressed:
+		set_mouse_captured(true)
+		return
+	if not (event is InputEventMouseMotion):
+		return
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	var mouse_motion: InputEventMouseMotion = event as InputEventMouseMotion
+	_yaw = wrapf(_yaw - mouse_motion.relative.x * MOUSE_SENSITIVITY, -PI, PI)
+	_pitch = clampf(_pitch - mouse_motion.relative.y * MOUSE_SENSITIVITY, -1.35, 1.35)
+
+
+func _key_axis(positive_key: Key, negative_key: Key) -> float:
+	var amount: float = 0.0
+	if Input.is_physical_key_pressed(positive_key):
+		amount += 1.0
+	if Input.is_physical_key_pressed(negative_key):
+		amount -= 1.0
+	return amount
+
+
+func _update_camera() -> void:
+	if actor == null or camera == null:
+		return
+	camera.global_position = actor.global_position + Vector3(0.0, eye_height, 0.0)
+	camera.rotation = Vector3(_pitch, _yaw, 0.0)

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_weapon_data"]
+
+[resource]
+script = ExtResource("1_weapon_data")
+display_name = "Smith & Wesson .38 Special service revolver"
+weapon_class = 2
+caliber = ".38 Special"
+magazine_size = 6
+penetration_power = 42.0
+damage_base = 58.0
+source_note = "Manauzzi's revolver before it was lost during the collision. The documented equipment list does not establish a definitive model."

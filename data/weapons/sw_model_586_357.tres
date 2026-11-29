@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_weapon_data"]
+
+[resource]
+script = ExtResource("1_weapon_data")
+display_name = "Smith & Wesson Model 586 .357 Magnum"
+weapon_class = 2
+caliber = ".357 Magnum"
+magazine_size = 6
+penetration_power = 55.0
+damage_base = 70.0
+source_note = "Platt's revolver in the documented 1986 equipment list."

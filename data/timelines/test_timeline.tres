@@ -8,6 +8,11 @@ script = ExtResource("2_timeline_event")
 timestamp_seconds = 0.0
 actor_id = "michael_platt"
 event_type = 3
+event_id = "test_state_change"
+sequence = 1
+description = "Test timestamp-zero state event."
+source_account = "Prototype test data"
+timestamp_confidence = 0
 parameters = {"state": "IDLE"}
 
 [sub_resource type="Resource" id="TimelineEvent_MoveTo"]
@@ -15,6 +20,11 @@ script = ExtResource("2_timeline_event")
 timestamp_seconds = 1.0
 actor_id = "michael_platt"
 event_type = 1
+event_id = "test_move_to"
+sequence = 2
+description = "Test movement event."
+source_account = "Prototype test data"
+timestamp_confidence = 0
 parameters = {"position": Vector3(1, 0, 0)}
 
 [sub_resource type="Resource" id="TimelineEvent_FireWeapon"]
@@ -22,10 +32,17 @@ script = ExtResource("2_timeline_event")
 timestamp_seconds = 2.0
 actor_id = "michael_platt"
 event_type = 0
+event_id = "test_fire_weapon"
+sequence = 3
+description = "Test weapon event."
+source_account = "Prototype test data"
+timestamp_confidence = 0
 target_actor_id = "jerry_dove"
 
 [resource]
 script = ExtResource("1_timeline_data")
 timeline_name = "Test Timeline"
 source_account = "Prototype test data"
+source_reference = "Local deterministic verifier fixture"
+source_notes = "Synthetic test data; not a historical account."
 events = Array[ExtResource("2_timeline_event")]([SubResource("TimelineEvent_StateChange"), SubResource("TimelineEvent_MoveTo"), SubResource("TimelineEvent_FireWeapon")])

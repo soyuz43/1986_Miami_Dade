@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ActorProfile" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/actor_profile.gd" id="1_actor_profile"]
+[ext_resource type="Resource" path="res://data/weapons/remington_870.tres" id="2_starting_weapon"]
+[ext_resource type="Resource" path="res://data/weapons/sw_model_686_357.tres" id="3_backup_weapon"]
+
+[resource]
+script = ExtResource("1_actor_profile")
+actor_id = "edmundo_mireles"
+display_name = "Edmundo Mireles Jr."
+faction = 0
+starting_weapon = ExtResource("2_starting_weapon")
+backup_weapon = ExtResource("3_backup_weapon")
+source_note = "Carried the Remington 870 shotgun and a .357 Magnum revolver during the gunfight."

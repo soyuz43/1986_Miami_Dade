@@ -7,6 +7,13 @@ enum EventType {
 	RELOAD,
 	STATE_CHANGE,
 	WEAPON_TRANSITION,
+	ANNOTATION,
+}
+
+enum TimestampConfidence {
+	HIGH,
+	MEDIUM,
+	LOW,
 }
 
 @export var timestamp_seconds: float = 0.0
@@ -14,3 +21,10 @@ enum EventType {
 @export var event_type: EventType = EventType.FIRE_WEAPON
 @export var target_actor_id: String = ""
 @export var parameters: Dictionary = {}
+@export var event_id: String = ""
+@export var sequence: int = 0
+@export var description: String = ""
+@export var source_account: String = ""
+@export var source_reference: String = ""
+@export var timestamp_confidence: TimestampConfidence = TimestampConfidence.MEDIUM
+@export var disputed: bool = false
