@@ -9,10 +9,10 @@ const COLOR_BUTTON: Color = Color(0.10, 0.14, 0.16)
 const COLOR_BUTTON_HOVER: Color = Color(0.14, 0.19, 0.20)
 const COLOR_BUTTON_PRESSED: Color = Color(0.08, 0.12, 0.14)
 
-@onready var panel: PanelContainer = $CenterContainer/MenuPanel
-@onready var agent_role_grid: GridContainer = $CenterContainer/MenuPanel/Margins/Content/AgentRoleGrid
-@onready var suspect_role_grid: GridContainer = $CenterContainer/MenuPanel/Margins/Content/SuspectRoleGrid
-@onready var status_label: Label = $CenterContainer/MenuPanel/Margins/Content/StatusLabel
+@onready var panel: PanelContainer = $ScrollContainer/CenterContainer/MenuPanel
+@onready var agent_role_grid: GridContainer = $ScrollContainer/CenterContainer/MenuPanel/Margins/Content/AgentRoleGrid
+@onready var suspect_role_grid: GridContainer = $ScrollContainer/CenterContainer/MenuPanel/Margins/Content/SuspectRoleGrid
+@onready var status_label: Label = $ScrollContainer/CenterContainer/MenuPanel/Margins/Content/StatusLabel
 
 
 func _ready() -> void:
@@ -75,27 +75,27 @@ func _apply_styles() -> void:
 	panel_style.set_corner_radius_all(8)
 	panel.add_theme_stylebox_override("panel", panel_style)
 
-	var title: Label = $CenterContainer/MenuPanel/Margins/Content/Title
+	var title: Label = $ScrollContainer/CenterContainer/MenuPanel/Margins/Content/Title
 	title.add_theme_color_override("font_color", COLOR_TEXT)
 	title.add_theme_font_size_override("font_size", 30)
 
-	var kicker: Label = $CenterContainer/MenuPanel/Margins/Content/Kicker
+	var kicker: Label = $ScrollContainer/CenterContainer/MenuPanel/Margins/Content/Kicker
 	kicker.add_theme_color_override("font_color", COLOR_ACCENT)
 	kicker.add_theme_font_size_override("font_size", 14)
 
-	var subtitle: Label = $CenterContainer/MenuPanel/Margins/Content/Subtitle
+	var subtitle: Label = $ScrollContainer/CenterContainer/MenuPanel/Margins/Content/Subtitle
 	subtitle.add_theme_color_override("font_color", COLOR_MUTED)
 	subtitle.add_theme_font_size_override("font_size", 16)
 
-	var agents_heading: Label = $CenterContainer/MenuPanel/Margins/Content/AgentsHeading
+	var agents_heading: Label = $ScrollContainer/CenterContainer/MenuPanel/Margins/Content/AgentsHeading
 	agents_heading.add_theme_color_override("font_color", COLOR_TEXT)
 	agents_heading.add_theme_font_size_override("font_size", 14)
 
-	var suspects_heading: Label = $CenterContainer/MenuPanel/Margins/Content/SuspectsHeading
+	var suspects_heading: Label = $ScrollContainer/CenterContainer/MenuPanel/Margins/Content/SuspectsHeading
 	suspects_heading.add_theme_color_override("font_color", COLOR_TEXT)
 	suspects_heading.add_theme_font_size_override("font_size", 14)
 
-	var historical_note: Label = $CenterContainer/MenuPanel/Margins/Content/HistoricalNote
+	var historical_note: Label = $ScrollContainer/CenterContainer/MenuPanel/Margins/Content/HistoricalNote
 	historical_note.add_theme_color_override("font_color", COLOR_MUTED)
 	historical_note.add_theme_font_size_override("font_size", 12)
 

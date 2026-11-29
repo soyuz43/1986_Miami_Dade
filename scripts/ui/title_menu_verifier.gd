@@ -2,11 +2,13 @@ extends Node
 
 const MENU_SCENE_PATH: String = "res://scenes/title_menu.tscn"
 const GAME_SCENE_PATH: String = "res://scenes/main.tscn"
-const AGENT_GRID_PATH: String = "CenterContainer/MenuPanel/Margins/Content/AgentRoleGrid"
-const SUSPECT_GRID_PATH: String = "CenterContainer/MenuPanel/Margins/Content/SuspectRoleGrid"
+const AGENT_GRID_PATH: String = "ScrollContainer/CenterContainer/MenuPanel/Margins/Content/AgentRoleGrid"
+const SUSPECT_GRID_PATH: String = "ScrollContainer/CenterContainer/MenuPanel/Margins/Content/SuspectRoleGrid"
 const ROLE_LABEL_PATH: String = "CanvasLayer/PerspectiveLabel"
+const SCENE_CHANGE_TIMEOUT_MSEC: int = 5000
 
 var _failures: Array[String] = []
+var _scene_change_observed: bool = false
 
 
 func _ready() -> void:
@@ -69,8 +71,15 @@ func _run() -> void:
 			"%s button uses the roster display name" % role_id
 		)
 
-		button.pressed.emit()
-		await scene_tree.scene_changed
+		var launch_result: Dictionary = await _run_and_wait_for_scene_change(
+			scene_tree,
+			_emit_button_pressed.bind(button)
+		)
+		var scene_changed: bool = launch_result["scene_changed"]
+		_check(scene_changed, "%s launches the crash scene" % role_id)
+		if not scene_changed:
+			_finish(scene_tree)
+			return
 
 		var active_scene: Node = scene_tree.current_scene
 		_check(
@@ -88,9 +97,17 @@ func _run() -> void:
 				)
 
 		if role_index < expected_roles.size() - 1:
-			var change_error: Error = scene_tree.change_scene_to_file(MENU_SCENE_PATH)
-			_check(change_error == OK, "menu can be reopened after selecting %s" % role_id)
-			await scene_tree.scene_changed
+			var reopen_result: Dictionary = await _run_and_wait_for_scene_change(
+				scene_tree,
+				_change_scene.bind(scene_tree, MENU_SCENE_PATH)
+			)
+			var change_error: Error = reopen_result["result"]
+			var menu_reopened: bool = reopen_result["scene_changed"]
+			_check(change_error == OK, "menu reopen request succeeds after selecting %s" % role_id)
+			_check(menu_reopened, "menu can be reopened after selecting %s" % role_id)
+			if change_error != OK or not menu_reopened:
+				_finish(scene_tree)
+				return
 			menu = scene_tree.current_scene as Control
 
 	if _failures.is_empty():
@@ -118,3 +135,35 @@ func _find_role_button(menu: Control, role: SceneOccupant) -> Button:
 func _check(condition: bool, description: String) -> void:
 	if not condition:
 		_failures.append(description)
+
+
+func _run_and_wait_for_scene_change(scene_tree: SceneTree, action: Callable) -> Dictionary:
+	_scene_change_observed = false
+	scene_tree.scene_changed.connect(_on_scene_changed)
+
+	var action_result: Variant = action.call()
+	if typeof(action_result) != TYPE_INT or action_result == OK:
+		var deadline: int = Time.get_ticks_msec() + SCENE_CHANGE_TIMEOUT_MSEC
+		while not _scene_change_observed and Time.get_ticks_msec() < deadline:
+			await scene_tree.process_frame
+
+	scene_tree.scene_changed.disconnect(_on_scene_changed)
+	return {"result": action_result, "scene_changed": _scene_change_observed}
+
+
+func _on_scene_changed() -> void:
+	_scene_change_observed = true
+
+
+func _emit_button_pressed(button: Button) -> void:
+	button.pressed.emit()
+
+
+func _change_scene(scene_tree: SceneTree, scene_path: String) -> Error:
+	return scene_tree.change_scene_to_file(scene_path)
+
+
+func _finish(scene_tree: SceneTree) -> void:
+	for failure: String in _failures:
+		printerr("VERIFY: FAIL - %s" % failure)
+	scene_tree.quit(1)
