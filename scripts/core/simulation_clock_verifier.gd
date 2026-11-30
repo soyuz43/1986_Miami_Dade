@@ -31,6 +31,8 @@ func _ready() -> void:
 		return
 
 	_test_timestamp_zero_and_large_step(manager, timeline, actor, target)
+	_test_timeline_endpoints(manager)
+	_test_skipped_action_results(manager, actor)
 	_test_pause_and_speed(manager, timeline, actor, target)
 	_test_reset_restores_actor_state(manager, timeline, actor, target)
 	_test_equal_timestamp_order(manager, actor)
@@ -48,12 +50,86 @@ func _test_timestamp_zero_and_large_step(manager: Node, timeline: TimelineData, 
 	_check(manager.event_log[0].event_id == "test_state_change", "timestamp-zero event is logged first")
 	manager.play()
 	manager.advance(10.0)
-	_check(manager.current_time == 10.0, "large timestep advances the clock")
+	_check(manager.current_time == 2.0, "large timestep stops at the final event when duration is unset")
+	_check(not manager.is_playing, "playback stops at the timeline endpoint")
 	_check(manager.event_log.size() == 3, "large timestep crosses every intervening event")
 	_check(manager.event_log[1].event_id == "test_move_to", "movement event is not skipped")
 	_check(manager.event_log[2].event_id == "test_fire_weapon", "fire event is not skipped")
 	_check(manager.event_log[1].simulation_time == 1.0, "event log preserves the event timestamp")
 	_check(manager.event_log[2].simulation_time == 2.0, "event log preserves the later event timestamp")
+
+
+func _test_timeline_endpoints(manager: Node) -> void:
+	var timeline: TimelineData = TimelineData.new()
+	timeline.duration_seconds = 3.0
+	timeline.events = [_annotation_event("endpoint_event", 1.0, 1)]
+	var wounded_actor: Actor = _create_actor("ronald_risner", Vector3(4.0, 0.0, 0.0))
+	wounded_actor.current_state = Actor.ActorState.WOUNDED
+	wounded_actor.bleed_timer = 2.5
+
+	manager.reset(timeline)
+	manager.play()
+	while manager.is_playing:
+		manager.advance(0.25)
+	var small_step_end_time: float = manager.current_time
+	var small_step_state: int = wounded_actor.current_state
+	var small_step_bleed_timer: float = wounded_actor.bleed_timer
+	_check(is_equal_approx(small_step_end_time, timeline.duration_seconds), "small steps advance past the final event to the declared duration")
+	_check(small_step_state == Actor.ActorState.INCAPACITATED, "small steps advance the wound timer through the declared duration")
+
+	manager.reset(timeline)
+	manager.play()
+	manager.advance(10.0)
+	_check(is_equal_approx(manager.current_time, small_step_end_time), "large steps stop at the same declared endpoint")
+	_check(wounded_actor.current_state == small_step_state, "large steps produce the same wound state as small steps")
+	_check(is_equal_approx(wounded_actor.bleed_timer, small_step_bleed_timer), "large steps produce the same wound timer as small steps")
+
+	manager.seek_to(timeline.duration_seconds)
+	_check(is_equal_approx(manager.current_time, small_step_end_time), "seeking stops at the same declared endpoint")
+	_check(wounded_actor.current_state == small_step_state, "seeking produces the same wound state as playback")
+	_check(is_equal_approx(wounded_actor.bleed_timer, small_step_bleed_timer), "seeking produces the same wound timer as playback")
+
+	var durationless_timeline: TimelineData = TimelineData.new()
+	durationless_timeline.events = [_annotation_event("durationless_event", 1.0, 1)]
+	manager.reset(durationless_timeline)
+	manager.play()
+	while manager.is_playing:
+		manager.advance(0.25)
+	var durationless_small_step_end: float = manager.current_time
+	_check(is_equal_approx(durationless_small_step_end, 1.0), "small steps stop at the last event when duration is unset")
+	manager.reset(durationless_timeline)
+	manager.play()
+	manager.advance(10.0)
+	_check(is_equal_approx(manager.current_time, durationless_small_step_end), "large and small steps agree on durationless timeline endpoints")
+	_check(not manager.is_playing, "durationless timeline playback stops consistently at its endpoint")
+
+
+func _test_skipped_action_results(manager: Node, actor: Actor) -> void:
+	var timeline: TimelineData = TimelineData.new()
+	var move_event: TimelineEvent = TimelineEvent.new()
+	move_event.event_id = "incapacitated_move"
+	move_event.timestamp_seconds = 1.0
+	move_event.actor_id = actor.profile.actor_id
+	move_event.event_type = TimelineEvent.EventType.MOVE_TO
+	move_event.parameters["position"] = Vector3(9.0, 0.0, 0.0)
+	var reload_event: TimelineEvent = TimelineEvent.new()
+	reload_event.event_id = "weaponless_reload"
+	reload_event.timestamp_seconds = 2.0
+	reload_event.actor_id = actor.profile.actor_id
+	reload_event.event_type = TimelineEvent.EventType.RELOAD
+	timeline.events = [move_event, reload_event]
+
+	manager.reset(timeline)
+	var initial_position: Vector3 = actor.global_position
+	actor.current_state = Actor.ActorState.INCAPACITATED
+	actor.current_weapon = null
+	manager.play()
+	manager.advance(2.0)
+	_check(manager.event_log.size() == 2, "skipped movement and reload events are logged")
+	if manager.event_log.size() == 2:
+		_check(manager.event_log[0].result == "MOVE_SKIPPED", "incapacitated movement records a skipped result")
+		_check(manager.event_log[1].result == "RELOAD_SKIPPED", "weaponless reload records a skipped result")
+	_check(actor.global_position.is_equal_approx(initial_position), "skipped movement leaves the actor in place")
 
 
 func _test_pause_and_speed(manager: Node, timeline: TimelineData, _actor: Actor, _target: Actor) -> void:

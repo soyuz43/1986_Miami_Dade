@@ -118,19 +118,21 @@ func take_damage(damage: float, hit_location: String) -> void:
 	if wound_result.new_state == WoundCalculator.ActorState.WOUNDED and current_state == ActorState.WOUNDED:
 		print("  -> WOUNDED. Bleed timer: %.1fs, motor degradation: %.2f." % [bleed_timer, motor_degradation])
 
-func move_to(destination: Vector3) -> void:
+func move_to(destination: Vector3) -> bool:
 	if current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
-		return
+		return false
 	global_position = destination
 	if current_state != ActorState.WOUNDED:
 		current_state = ActorState.IDLE
+	return true
 
-func reload_weapon() -> void:
+func reload_weapon() -> bool:
 	if current_weapon == null or current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
-		return
+		return false
 	current_ammo = maxi(current_weapon.magazine_size, 0)
 	if current_state == ActorState.RELOADING:
 		current_state = ActorState.IDLE
+	return true
 
 func set_actor_state(new_state: ActorState) -> void:
 	current_state = new_state

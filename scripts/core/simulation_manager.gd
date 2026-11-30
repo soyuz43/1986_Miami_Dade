@@ -46,12 +46,10 @@ func advance(delta: float) -> void:
 	if simulation_delta <= 0.0:
 		return
 	_advance_simulation_time(simulation_delta)
-	if _event_cursor >= _ordered_events.size():
-		is_playing = false
 
 
 func play() -> void:
-	if active_timeline == null or _event_cursor >= _ordered_events.size():
+	if active_timeline == null or current_time >= _get_timeline_end_time():
 		is_playing = false
 		return
 	is_playing = true
@@ -102,13 +100,15 @@ func execute_event(event: TimelineEvent) -> String:
 		TimelineEvent.EventType.MOVE_TO:
 			var destination: Variant = event.parameters.get("position")
 			if destination is Vector3:
-				actor.move_to(destination)
+				if not actor.move_to(destination):
+					return "MOVE_SKIPPED"
 				print("[T:%.2f] %s MOVE_TO -> %s." % [current_time, _actor_display_name(actor), actor.global_position])
 				return "MOVED"
 			push_warning("MOVE_TO event requires a Vector3 'position' parameter.")
 			return "INVALID_POSITION"
 		TimelineEvent.EventType.RELOAD:
-			actor.reload_weapon()
+			if not actor.reload_weapon():
+				return "RELOAD_SKIPPED"
 			return "RELOADED"
 		TimelineEvent.EventType.STATE_CHANGE:
 			var state_value: Variant = event.parameters.get("state", "")
@@ -127,8 +127,7 @@ func execute_event(event: TimelineEvent) -> String:
 
 func _advance_simulation_time(simulation_delta: float) -> void:
 	var target_time: float = current_time + simulation_delta
-	if active_timeline.duration_seconds > 0.0:
-		target_time = minf(target_time, active_timeline.duration_seconds)
+	target_time = minf(target_time, _get_timeline_end_time())
 	while _event_cursor < _ordered_events.size():
 		var event: TimelineEvent = _ordered_events[_event_cursor]
 		var event_time: float = maxf(event.timestamp_seconds, current_time)
@@ -141,8 +140,16 @@ func _advance_simulation_time(simulation_delta: float) -> void:
 	if target_time > current_time:
 		_advance_actors(target_time - current_time)
 		current_time = target_time
-	if active_timeline.duration_seconds > 0.0 and current_time >= active_timeline.duration_seconds:
+	if current_time >= _get_timeline_end_time():
 		is_playing = false
+
+
+func _get_timeline_end_time() -> float:
+	if active_timeline.duration_seconds > 0.0:
+		return active_timeline.duration_seconds
+	if _ordered_events.is_empty():
+		return 0.0
+	return _ordered_events.back().timestamp_seconds
 
 
 func _execute_ready_events() -> void:

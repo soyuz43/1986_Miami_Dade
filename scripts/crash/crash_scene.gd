@@ -176,12 +176,17 @@ func _update_labels() -> void:
 		status_label.text = "%s  |  Press R to replay  |  Press C for camera toggle" % crash_sequence.get_phase_name()
 		if beat != null and not beat.source.is_empty():
 			source_label.text = "%s: %s" % [beat.source, beat.description]
+		help_label.text = "Press C to toggle camera  |  Press R to replay"
 		return
 
 	if _player_active and _selected_spawn != null:
-		source_label.text = "%s: %s. %s" % [
+		var spawn_note: String = _selected_spawn.note
+		if spawn_note.is_empty():
+			spawn_note = "Placement is approximate."
+		source_label.text = "%s: %s. %s %s" % [
 			_selected_spawn.source,
 			_selected_spawn.cover_label,
+			spawn_note,
 			SOURCE_NOTE,
 		]
 		help_label.text = "WASD move  |  Mouse look  |  C historical overview  |  R replay  |  Esc release mouse"
