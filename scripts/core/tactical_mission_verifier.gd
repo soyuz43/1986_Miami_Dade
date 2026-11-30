@@ -324,8 +324,13 @@ func _test_real_controller_route() -> void:
 	cutlass.name = CrashRoster.VEHICLE_PARKED_CUTLASS
 	cutlass.position = CrashGeometry.PARKED_CUTLASS_FINAL
 	mission_root.add_child(cutlass)
+	_create_vehicle_at(mission_root, CrashRoster.VEHICLE_MANAUZZI, CrashGeometry.MANAUZZI_FINAL)
+	_create_vehicle_at(mission_root, CrashRoster.VEHICLE_HANLON_MIRELES, CrashGeometry.HANLON_FINAL)
 	_create_vehicle_at(mission_root, CrashRoster.VEHICLE_GROGAN_DOVE, CrashGeometry.GROGAN_FINAL)
 	_create_vehicle_at(mission_root, CrashRoster.VEHICLE_MCNEILL, CrashGeometry.MCNEILL_FINAL)
+	_create_vehicle_at(mission_root, CrashRoster.VEHICLE_RISNER_ORRANTIA, CrashGeometry.RISNER_FINAL)
+	for parked_position: Vector3 in CrashGeometry.PARKED_ROW:
+		_create_vehicle_at(mission_root, CrashRoster.VEHICLE_PARKED_TRANSAM, parked_position)
 	var platt: Actor = _create_actor("michael_platt", Vector3(10.9, 0.0, -21.55), mission_root)
 	platt.ensure_agent_collider()
 	var camera: Camera3D = Camera3D.new()
