@@ -48,6 +48,27 @@ func _run() -> void:
 			for roster_occupant: SceneOccupant in occupants:
 				_check_spawn(roster_occupant, spawns, sequence)
 		_check_handoff(crash_scene, occupant, "initial handoff")
+		if role_index == 0:
+			crash_scene._start_baseline_replay()
+			_check(crash_scene._run_mode == CrashScene.RunMode.BASELINE, "baseline action enters historical replay mode")
+			_check(SimulationManager.active_timeline != null and SimulationManager.is_playing, "baseline replay owns the source timeline clock")
+			crash_scene._start_tactical_run()
+			await get_tree().physics_frame
+			_check(crash_scene._run_mode == CrashScene.RunMode.TACTICAL, "tactical action enters a separate run mode")
+			_check(SimulationManager.active_timeline == null and not SimulationManager.is_playing, "tactical run pauses the canonical timeline")
+			_check(SimulationManager.event_log.is_empty(), "tactical actions do not enter the baseline event log")
+			_check(crash_scene._tactical_showcase.cover_body is StaticBody3D, "tactical run creates collision-backed cover")
+			_check(crash_scene._tactical_showcase.target_hitbox is Area3D, "tactical run creates a raycast target")
+			var first_tactical_log: String = await _exercise_tactical_run(crash_scene)
+			crash_scene._start_tactical_run()
+			await get_tree().physics_frame
+			var second_tactical_log: String = await _exercise_tactical_run(crash_scene)
+			_check(first_tactical_log == second_tactical_log, "tactical reset reproduces the same actions and outcomes")
+		else:
+			crash_scene._start_tactical_run()
+			await get_tree().physics_frame
+			_check(crash_scene._tactical_showcase.target_actor != null, "%s has an opposing tactical target" % occupant.occupant_id)
+			_check(crash_scene._selected_actor.current_weapon != null, "%s has a modeled tactical weapon" % occupant.occupant_id)
 
 		crash_scene._restart()
 		_check(sequence.is_running(), "%s restart begins the crash sequence" % occupant.occupant_id)
@@ -62,7 +83,7 @@ func _run() -> void:
 		await get_tree().process_frame
 
 	if _failures.is_empty():
-		print("VERIFY: PASS - all ten historical spawns and player handoff are valid.")
+		print("VERIFY: PASS - historical spawns, run split, and tactical interactions are valid.")
 		get_tree().quit(0)
 		return
 
@@ -74,7 +95,8 @@ func _run() -> void:
 func _check_handoff(scene: CrashScene, occupant: SceneOccupant, handoff_name: String) -> void:
 	var context: String = "%s %s" % [occupant.occupant_id, handoff_name]
 	var selected_actor: Actor = scene._selected_actor
-	_check(scene._player_active, "%s activates first-person possession" % context)
+	_check(scene._run_mode == CrashScene.RunMode.CHOOSING, "%s offers baseline and tactical choices" % context)
+	_check(not scene._player_active, "%s leaves the player unpossessed during mode selection" % context)
 	_check(selected_actor != null, "%s creates the selected actor" % context)
 	_check(_count_actors(scene) == CrashRoster.build_occupants().size(), "%s creates all historical participants" % context)
 	if selected_actor == null:
@@ -83,10 +105,9 @@ func _check_handoff(scene: CrashScene, occupant: SceneOccupant, handoff_name: St
 	if selected_actor.profile != null:
 		_check(selected_actor.profile.actor_id == occupant.occupant_id, "%s actor matches the selected role" % context)
 	_check(scene._first_person.actor == selected_actor, "%s controller possesses the selected actor" % context)
-	_check(scene._first_person.active, "%s enables the first-person controller" % context)
+	_check(not scene._first_person.active, "%s keeps first-person control inactive until tactical mode" % context)
 	_check(scene.camera.current, "%s keeps the player camera current" % context)
-	var expected_camera_position: Vector3 = selected_actor.global_position + Vector3(0.0, scene._first_person.eye_height, 0.0)
-	_check(scene.camera.global_position.is_equal_approx(expected_camera_position), "%s places the camera at the selected actor" % context)
+	_check(scene._run_mode_panel.visible, "%s presents both run choices" % context)
 	if scene._selected_spawn != null:
 		var expected_position: Vector3 = scene._selected_spawn.position
 		if scene._selected_spawn.kind == HistoricalSpawn.Kind.VEHICLE_SEAT:
@@ -100,6 +121,34 @@ func _check_handoff(scene: CrashScene, occupant: SceneOccupant, handoff_name: St
 	if occupant.occupant_id == "john_hanlon":
 		_check(selected_actor.current_weapon != null and selected_actor.current_weapon.magazine_size == 5, "%s equips Hanlon's five-shot backup revolver" % context)
 		_check(selected_actor.current_ammo == 5, "%s starts Hanlon with five backup rounds" % context)
+
+
+func _exercise_tactical_run(scene: CrashScene) -> String:
+	var selected_actor: Actor = scene._selected_actor
+	var tactical: TacticalShowcase = scene._tactical_showcase
+	var target: Actor = tactical.target_actor
+	if selected_actor == null or target == null:
+		return "unavailable"
+
+	var initial_ammo: int = selected_actor.current_ammo
+	var target_health: float = target.current_health
+	var blocked_position: Vector3 = tactical.cover_body.global_position
+	blocked_position.y = selected_actor.global_position.y
+	_check(not scene._first_person._can_occupy(blocked_position), "player capsule cannot move through tactical cover")
+	scene._on_fire_requested()
+	_check(selected_actor.current_ammo == initial_ammo - 1, "cover-blocked shot consumes one round")
+	_check(is_equal_approx(target.current_health, target_health), "cover blocks damage to the target")
+	_check(tactical.intervention_log.back().contains("BLOCKED by modeled cover"), "blocked shot appears in the separate intervention log")
+
+	var cover_side: Vector3 = tactical.cover_body.global_transform.basis.x
+	selected_actor.global_position += cover_side * 4.0
+	scene._first_person.look_at_world_position(target.global_position + Vector3.UP * 0.85)
+	await get_tree().physics_frame
+	var health_before_hit: float = target.current_health
+	scene._on_fire_requested()
+	_check(target.current_health < health_before_hit, "clear raycast applies modeled damage to the target (%s)" % tactical.intervention_log.back())
+	_check(SimulationManager.event_log.is_empty(), "player shots remain outside the canonical timeline log")
+	return str(tactical.intervention_log)
 
 
 func _check_spawn(

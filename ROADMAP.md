@@ -26,7 +26,7 @@ The project already has a useful code foundation:
 - A `SimulationManager` autoload and a small test timeline.
 - Three weapon resources and two actor profile resources.
 
-Milestone 1 now provides a role-selection startup menu, runnable crash scene, scripted opening, blockout environment, and overview interface. A historical-spawn slice now follows the crash cinematic: all ten participants have source-tagged vehicle-seat or on-foot opening positions, and the selected participant receives prototype first-person control. The reconstruction is a graybox based on written sources, not validated vehicle physics; the existing simulation systems are prototypes, not historically validated models.
+The project provides a role-selection startup menu, deterministic crash sequence, source-tagged opening positions for all ten participants, and a run choice after the crash. **Replay Baseline** runs the source-labeled timeline in overview mode. **Try Tactical Run** restores the same opening snapshot, disables the canonical timeline, and enables one actor with a separate intervention log. The tactical showcase has one stationary opposing target and one collision-backed modeled cover object; both are demonstration mechanics, not historical claims. The reconstruction is a graybox based on written sources, not validated vehicle physics, and simulation outputs are not historically validated models.
 
 The spawn slice distinguishes two historical phases. The pursuit/car-stop phase uses the vehicle and seat assignments already carried by `CrashLayout`. The gunfight-opening phase uses the settled crash arrangement because that is when the FBI narrative places the first exchange of fire. On-foot coordinates are grayout estimates derived from those descriptions and are labeled as such; they are not transcribed from Exhibit A.
 
@@ -91,9 +91,9 @@ replaying from zero. `scenes/simulation_clock_verifier.tscn` verifies these rule
 
 **Done when:** The selected passage plays in the graybox scene, its events are visible in the log, and a reviewer can tell which source or assumption supports each important event.
 
-**Status:** Complete. The settled crash handoff activates the source-labeled
-relative timeline (`data/timelines/miami_shootout_relative.tres`) and starts the
-simulation clock. The 16 events split into 13 executable actions (MOVE_TO,
+**Status:** Complete. After the settled crash, choosing **Replay Baseline** loads
+the source-labeled relative timeline (`data/timelines/miami_shootout_relative.tres`)
+and starts the simulation clock in overview mode. The 16 events split into 13 executable actions (MOVE_TO,
 WEAPON_TRANSITION, STATE_CHANGE) and 3 annotations kept for sourced outcomes the
 ballistic model cannot reproduce without fabricating results; `FIRE_WEAPON` stays
 out until shot outcomes are source-governed. The handoff HUD shows a live event
@@ -142,6 +142,8 @@ blockout refinement and coordinate-documentation bullets remain open.
 
 **Done when:** The user can take control of one actor, intervene, return to overview, and compare the resulting run with the untouched baseline.
 
+**Status:** A focused showcase slice is implemented. Tactical runs reset to the cached post-crash actor state and set the active timeline to `null`, so scripted events cannot race player movement. Other participants remain static. Movement checkpoints, shots, reloads, and modeled loadout overrides are recorded separately from the baseline event log. A physics raycast identifies the opposing target or temporary collision-backed cover; hits apply fixed weapon damage for deterministic demonstration. Returning to baseline restores the untouched opening snapshot. Full actor-vs-world collision, validated shot probability/penetration, and persistent side-by-side run comparison remain open.
+
 ### Milestone 7 — Compare Accounts and Counterfactuals
 
 **Goal:** Make differences between sources and user changes explicit.
@@ -157,11 +159,11 @@ blockout refinement and coordinate-documentation bullets remain open.
 
 Until the earlier milestones work, do not prioritize detailed character or weapon models, complex animations, full-scene art, sophisticated AI/perception, a complete historical event timeline, pellet-by-pellet ballistics, elaborate menus, or extensive UI. These may be useful later, but they do not prove that the core simulation works.
 
-## First Practical Steps
+## Next Practical Steps
 
-1. Create the minimal main scene and a graybox road with placeholder vehicles.
-2. Add the repeatable crash sequence and a restart action; verify it by running the project.
-3. Once the opening works, connect a short test timeline and make its event log deterministic before adding more historical events.
+1. Play the baseline and tactical branches in the editor and review camera framing and HUD readability.
+2. Replace the tactical fixed-damage shortcut with the shared weapon model only after scene raycasts and barrier semantics are defined.
+3. Add run export/comparison only when the intervention log schema is stable and source review supports it.
 
 ## Long-Term Success Criteria
 

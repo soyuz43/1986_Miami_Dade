@@ -1,6 +1,9 @@
 class_name FirstPersonController
 extends Node
 
+signal fire_requested
+signal actor_moved(position: Vector3)
+
 ## Minimal first-person possession controller for the selected actor.
 ## It intentionally uses physical key polling so the prototype does not need
 ## a larger input-map and UI pass before the spawn system can be exercised.
@@ -8,6 +11,8 @@ extends Node
 const WALK_SPEED: float = 3.2
 const MOUSE_SENSITIVITY: float = 0.0022
 const WORLD_BOUNDS: Rect2 = Rect2(-18.0, -62.0, 48.0, 70.0)
+const BODY_HEIGHT: float = 1.70
+const BODY_RADIUS: float = 0.30
 
 var actor: Node3D = null
 var camera: Camera3D = null
@@ -16,6 +21,13 @@ var eye_height: float = 1.62
 
 var _yaw: float = 0.0
 var _pitch: float = 0.0
+var _movement_shape: CapsuleShape3D
+
+
+func _ready() -> void:
+	_movement_shape = CapsuleShape3D.new()
+	_movement_shape.radius = BODY_RADIUS
+	_movement_shape.height = BODY_HEIGHT
 
 
 func configure(player_actor: Node3D, player_camera: Camera3D, camera_height: float) -> void:
@@ -49,17 +61,32 @@ func _process(delta: float) -> void:
 	if not active or actor == null or camera == null:
 		return
 
+	var position_before: Vector3 = actor.global_position
 	var forward_amount: float = _key_axis(KEY_W, KEY_S)
 	var strafe_amount: float = _key_axis(KEY_D, KEY_A)
 	if not is_zero_approx(forward_amount) or not is_zero_approx(strafe_amount):
 		var forward: Vector3 = Vector3(-sin(_yaw), 0.0, -cos(_yaw))
 		var right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
 		var movement: Vector3 = forward * forward_amount + right * strafe_amount
-		actor.global_position += movement.normalized() * WALK_SPEED * delta
-		actor.global_position.x = clampf(actor.global_position.x, WORLD_BOUNDS.position.x, WORLD_BOUNDS.end.x)
-		actor.global_position.z = clampf(actor.global_position.z, WORLD_BOUNDS.position.y, WORLD_BOUNDS.end.y)
+		var displacement: Vector3 = movement.normalized() * WALK_SPEED * delta
+		var candidate: Vector3 = actor.global_position + displacement
+		candidate.x = clampf(candidate.x, WORLD_BOUNDS.position.x, WORLD_BOUNDS.end.x)
+		candidate.z = clampf(candidate.z, WORLD_BOUNDS.position.y, WORLD_BOUNDS.end.y)
+		if _can_occupy(candidate):
+			actor.global_position = candidate
+		else:
+			var x_candidate: Vector3 = actor.global_position
+			x_candidate.x = clampf(x_candidate.x + displacement.x, WORLD_BOUNDS.position.x, WORLD_BOUNDS.end.x)
+			if _can_occupy(x_candidate):
+				actor.global_position.x = x_candidate.x
+			var z_candidate: Vector3 = actor.global_position
+			z_candidate.z = clampf(z_candidate.z + displacement.z, WORLD_BOUNDS.position.y, WORLD_BOUNDS.end.y)
+			if _can_occupy(z_candidate):
+				actor.global_position.z = z_candidate.z
 
 	actor.rotation.y = _yaw
+	if not actor.global_position.is_equal_approx(position_before):
+		actor_moved.emit(actor.global_position)
 	_update_camera()
 
 
@@ -67,7 +94,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return
 	if event is InputEventMouseButton and event.pressed:
-		set_mouse_captured(true)
+		var mouse_button: InputEventMouseButton = event as InputEventMouseButton
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			set_mouse_captured(true)
+			return
+		if mouse_button.button_index == MOUSE_BUTTON_LEFT:
+			fire_requested.emit()
 		return
 	if not (event is InputEventMouseMotion):
 		return
@@ -85,6 +117,34 @@ func _key_axis(positive_key: Key, negative_key: Key) -> float:
 	if Input.is_physical_key_pressed(negative_key):
 		amount -= 1.0
 	return amount
+
+
+func look_at_world_position(target_position: Vector3) -> void:
+	if actor == null or camera == null:
+		return
+	_update_camera()
+	var direction: Vector3 = target_position - camera.global_position
+	var horizontal_distance: float = Vector2(direction.x, direction.z).length()
+	_yaw = atan2(-direction.x, -direction.z)
+	_pitch = clampf(atan2(direction.y, horizontal_distance), -1.35, 1.35)
+	actor.rotation.y = _yaw
+	_update_camera()
+
+
+func _can_occupy(candidate_position: Vector3) -> bool:
+	if camera == null or camera.get_world_3d() == null or _movement_shape == null:
+		return true
+	var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+	query.shape = _movement_shape
+	query.transform = Transform3D(
+		Basis.IDENTITY,
+		candidate_position + Vector3.UP * BODY_HEIGHT * 0.5
+	)
+	query.collision_mask = 1
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	query.margin = 0.02
+	return camera.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
 func _update_camera() -> void:

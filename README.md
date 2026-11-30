@@ -2,34 +2,42 @@
 
 A first-person-capable, source-aware historical simulation prototype of the April 11, 1986 FBI Miami shootout. Built in Godot 4.7.
 
-The current build is a forensic visualization prototype: it offers a role-selection menu, a deterministic crash reconstruction, and a first-person historical-spawn slice. The selected participant is placed at a source-tagged opening position after the crash cinematic, then the source-labeled relative gunfight timeline plays on the simulation clock and its event log appears in the HUD.
+The current build is a forensic visualization prototype: it offers a role-selection menu, a deterministic crash reconstruction, and a source-labeled historical replay. After the crash, choose **Replay Baseline** to run the untouched relative timeline or **Try Tactical Run** to enter a separate, repeatable intervention branch from the same opening state.
 
 ---
 
-## Current Status: Milestones 1-3 Complete + Milestone 4 Movement
+## Current Status: Historical Replay + Tactical Showcase Slice
 
 **Press Play = role-selection menu.** Choose any of the eight FBI agents or either subject, Michael Lee Platt or William Russell Matix, to open the crash reconstruction.
 
 | Control | Action |
 |---------|--------|
 | Role buttons | Start as the selected character |
-| R | Restart the opening sequence and reset the simulation clock |
-| C | Toggle tracking camera <-> fixed inspection overview, or first-person <-> historical overview |
-| WASD | Move the selected participant after the crash handoff |
-| Mouse | Look around in first-person mode |
+| Replay Baseline / Try Tactical Run | Choose a run after the crash |
+| B | Start/replay the baseline, or return from the tactical branch |
+| T | Start/restart the tactical branch |
+| R | Restart the crash before the run; replay baseline or reload during a run |
+| C | Toggle tracking/fixed view during crash; overview/first-person in tactical mode |
+| WASD + mouse | Move and look during the tactical branch |
+| Left click | Fire a modeled raycast shot at the target or cover |
 | Esc | Release the captured mouse cursor |
 
-The sequence is a **keyframed animation**, not a physics simulation. It runs deterministically -- same seed, same result every time. After the handoff, `MOVE_TO` events interpolate actor positions over `distance / movement_speed` on the simulation clock, so movement is replay-safe rather than a teleport.
+The crash sequence is a **keyframed animation**, not a physics simulation. The baseline timeline is deterministic and source-labeled. Tactical mode restores the same post-crash actor snapshot, disables the historical timeline, and records player movement, shots, and reloads in a separate intervention log. Other participants remain static. The showcase uses one opposing target and temporary cover geometry explicitly labeled as modeled, not historical.
 
 ### What Runs Now
 - A graybox reconstruction of the pursuit and crash on Southwest 82nd Avenue
 - A grouped role-selection menu for all eight FBI agents and both subjects; the selected roster identity appears in the crash HUD
 - Ten participant profiles with source-supported weapon records and vehicle-seat assignments
 - Deterministic, repeatable keyframe animation across six phases: Approach -> Car Stop -> First Ram -> U-Turn -> Second Ram -> Impact/Settle
-- A first-person handoff after the crash, with the selected participant spawned at a documented vehicle-seat or on-foot cover position
+- A post-crash choice between the source-labeled baseline replay and a separate tactical branch
+- An overview-only historical baseline replay that leaves the canonical event log intact
+- A deterministic tactical reset to the cached gunfight opening state, with the canonical timeline paused
+- One controllable participant, one stationary opposing target, raycast fire, reload, and collision-backed modeled cover
+- A separate intervention log for movement checkpoints, shots, reloads, and any modeled loadout override
+- Fixed-damage tactical hits and explicit miss/cover-block outcomes; this is not yet the ballistic or multi-barrier model
 - Source labels and explicit estimates for approximate on-foot coordinates
 - Headless verification harness (crash_verifier.gd) asserting determinism, end-state geometry, restart behavior, and collision validity
-- A second headless harness asserting all ten historical spawns, profiles, weapon resources, and player handoff
+- A second headless harness asserting all ten historical spawns, profiles, weapon resources, and tactical role setup
 - A replay-safe simulation clock with large-step event dispatch, deterministic seed resets, actor-state restoration, relative seek, and a source-aware event log
 - A source-tagged relative Miami gunfight timeline with explicit confidence and disputed-claim flags
 - Thirteen executable timeline events (movement, weapon arming, wound state) plus three annotations kept for sourced outcomes the ballistic model cannot yet reproduce; no FIRE_WEAPON events until shot outcomes are source-governed

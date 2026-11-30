@@ -1,6 +1,13 @@
 class_name CrashScene
 extends Node3D
 
+enum RunMode {
+	CRASH,
+	CHOOSING,
+	BASELINE,
+	TACTICAL,
+}
+
 ## Main controller for the crash opening (Milestone 1).
 ##
 ## Runs the selected character's scripted crash opening, then hands the viewer
@@ -8,6 +15,7 @@ extends Node3D
 ## sequence without changing the selected character.
 
 const SOURCE_NOTE: String = "Layout estimated from written sources, not from the official Exhibit A diagram."
+const COORDINATE_NOTE: String = "Axes: east +X, north -Z  |  Scale: about 1 unit/m (unverified)"
 const HISTORICAL_TIMELINE_PATH: String = "res://data/timelines/miami_shootout_relative.tres"
 const EVENT_LOG_LINES: int = 6
 const EVENT_LOG_DESCRIPTION_LIMIT: int = 58
@@ -22,12 +30,18 @@ const EVENT_LOG_ID_LIMIT: int = 36
 @onready var crash_sequence: CrashSequence = $CrashSequence
 @onready var event_log_label: Label = _build_event_log_label()
 
+var _run_mode: RunMode = RunMode.CRASH
 var _inspect_mode: bool = false
 var _player_active: bool = false
 var _overview_mode: bool = false
 var _selected_actor: Actor = null
 var _selected_spawn: HistoricalSpawn = null
 var _first_person: FirstPersonController = null
+var _tactical_showcase: TacticalShowcase = null
+var _run_mode_panel: PanelContainer = null
+var _tactical_status_label: Label = null
+var _tactical_log_label: Label = null
+var _crosshair_label: Label = null
 var _rendered_log_size: int = -1
 
 
@@ -40,6 +54,11 @@ func _ready() -> void:
 	_first_person = FirstPersonController.new()
 	_first_person.name = "FirstPersonController"
 	add_child(_first_person)
+	_first_person.fire_requested.connect(_on_fire_requested)
+	_first_person.actor_moved.connect(_on_actor_moved)
+	_tactical_showcase = TacticalShowcase.new()
+	_build_run_mode_panel()
+	_build_tactical_hud()
 	_configure_camera()
 	_update_labels()
 
@@ -49,6 +68,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_render_event_log()
+	_render_tactical_hud()
 	if _inspect_mode or _player_active:
 		return
 	_follow_subject_vehicle()
@@ -60,14 +80,28 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 	match event.keycode:
 		KEY_R:
-			_restart()
+			match _run_mode:
+				RunMode.CRASH, RunMode.CHOOSING:
+					_restart()
+				RunMode.BASELINE:
+					_start_baseline_replay()
+				RunMode.TACTICAL:
+					_tactical_showcase.reload()
 		KEY_C:
 			_toggle_camera()
+		KEY_B:
+			if crash_sequence.is_finished():
+				_start_baseline_replay()
+		KEY_T:
+			if crash_sequence.is_finished():
+				_start_tactical_run()
 		KEY_ESCAPE:
 			_first_person.set_mouse_captured(false)
 
 
 func _restart() -> void:
+	_tactical_showcase.clear_scene_objects()
+	_run_mode = RunMode.CRASH
 	_inspect_mode = false
 	_player_active = false
 	_overview_mode = false
@@ -75,8 +109,14 @@ func _restart() -> void:
 	_selected_spawn = null
 	_first_person.set_active(false)
 	_first_person.set_mouse_captured(false)
+	_run_mode_panel.visible = false
+	_tactical_status_label.visible = false
+	_tactical_log_label.visible = false
+	_crosshair_label.visible = false
 	HistoricalSpawnSystem.clear_actors(self)
+	SimulationManager.active_timeline = null
 	SimulationManager.reset()
+	_rendered_log_size = -1
 	crash_sequence.start()
 	_configure_camera()
 	_update_labels()
@@ -134,11 +174,32 @@ func _on_phase_changed(_phase_name: String, _phase_index: int) -> void:
 func _on_sequence_finished() -> void:
 	_spawn_historical_actors()
 	if _selected_actor != null:
-		_start_historical_timeline()
+		_run_mode = RunMode.CHOOSING
+		_inspect_mode = true
+		_place_inspection_camera()
+		SimulationManager.active_timeline = null
+		SimulationManager.reset()
+		_run_mode_panel.visible = true
+		_rendered_log_size = -1
 	_update_labels()
 
 
-func _start_historical_timeline() -> void:
+func _start_baseline_replay() -> void:
+	if _selected_actor == null:
+		return
+	_tactical_showcase.clear_scene_objects()
+	_tactical_status_label.visible = false
+	_tactical_log_label.visible = false
+	_crosshair_label.visible = false
+	_run_mode_panel.visible = false
+	_first_person.set_active(false)
+	_first_person.set_mouse_captured(false)
+	_player_active = false
+	_overview_mode = false
+	_inspect_mode = true
+	_run_mode = RunMode.BASELINE
+	HistoricalSpawnSystem.add_actor_visual(_selected_actor)
+	_place_inspection_camera()
 	var timeline: TimelineData = load(HISTORICAL_TIMELINE_PATH) as TimelineData
 	if timeline == null:
 		push_error("CrashScene could not load the historical timeline at '%s'." % HISTORICAL_TIMELINE_PATH)
@@ -146,6 +207,143 @@ func _start_historical_timeline() -> void:
 	SimulationManager.active_timeline = timeline
 	SimulationManager.reset()
 	SimulationManager.play()
+	_rendered_log_size = -1
+	_update_labels()
+
+
+func _start_tactical_run() -> void:
+	if _selected_actor == null:
+		return
+	_run_mode_panel.visible = false
+	_run_mode = RunMode.TACTICAL
+	_inspect_mode = false
+	_overview_mode = false
+	HistoricalSpawnSystem.remove_actor_visual(_selected_actor)
+	SimulationManager.active_timeline = null
+	SimulationManager.reset()
+	_rendered_log_size = -1
+	var actors: Array[Actor] = _get_scene_actors()
+	if not _tactical_showcase.start(self, actors, _selected_actor):
+		push_error("Tactical showcase needs a selected actor and an opposing target.")
+		_run_mode = RunMode.CHOOSING
+		_inspect_mode = true
+		_run_mode_panel.visible = true
+		return
+	_first_person.configure(_selected_actor, camera, _get_selected_camera_height())
+	_first_person.set_active(true)
+	_first_person.look_at_world_position(_tactical_showcase.target_actor.global_position + Vector3.UP * 0.85)
+	_first_person.set_mouse_captured(true)
+	_player_active = true
+	_tactical_status_label.visible = true
+	_tactical_log_label.visible = true
+	_crosshair_label.visible = true
+	_update_labels()
+
+
+func _on_fire_requested() -> void:
+	if _run_mode != RunMode.TACTICAL or _overview_mode:
+		return
+	_tactical_showcase.fire(camera)
+
+
+func _on_actor_moved(position: Vector3) -> void:
+	if _run_mode == RunMode.TACTICAL:
+		_tactical_showcase.record_movement(position)
+
+
+func _get_scene_actors() -> Array[Actor]:
+	var actors: Array[Actor] = []
+	for child: Node in get_children():
+		if child is Actor:
+			actors.append(child as Actor)
+	return actors
+
+
+func _get_selected_camera_height() -> float:
+	if _selected_spawn != null and _selected_spawn.kind == HistoricalSpawn.Kind.VEHICLE_SEAT:
+		return 0.95
+	return 1.62
+
+
+func _build_run_mode_panel() -> void:
+	_run_mode_panel = PanelContainer.new()
+	_run_mode_panel.name = "RunModePanel"
+	_run_mode_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_run_mode_panel.offset_left = -250.0
+	_run_mode_panel.offset_top = 110.0
+	_run_mode_panel.offset_right = 250.0
+	_run_mode_panel.offset_bottom = 190.0
+	_run_mode_panel.visible = false
+	var panel_style: StyleBoxFlat = StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.055, 0.075, 0.087, 0.94)
+	panel_style.border_color = Color(0.35, 0.42, 0.42)
+	panel_style.set_border_width_all(1)
+	panel_style.set_content_margin_all(10.0)
+	_run_mode_panel.add_theme_stylebox_override("panel", panel_style)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	_run_mode_panel.add_child(row)
+	var baseline_button: Button = Button.new()
+	baseline_button.text = "Replay Baseline"
+	baseline_button.custom_minimum_size = Vector2(210.0, 56.0)
+	baseline_button.pressed.connect(_start_baseline_replay)
+	row.add_child(baseline_button)
+	var tactical_button: Button = Button.new()
+	tactical_button.text = "Try Tactical Run"
+	tactical_button.custom_minimum_size = Vector2(210.0, 56.0)
+	tactical_button.pressed.connect(_start_tactical_run)
+	row.add_child(tactical_button)
+	$CanvasLayer.add_child(_run_mode_panel)
+
+
+func _build_tactical_hud() -> void:
+	_tactical_status_label = Label.new()
+	_tactical_status_label.name = "TacticalStatusLabel"
+	_tactical_status_label.position = Vector2(24.0, 340.0)
+	_tactical_status_label.size = Vector2(900.0, 28.0)
+	_tactical_status_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.50))
+	_tactical_status_label.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.08, 1.0))
+	_tactical_status_label.add_theme_constant_override("outline_size", 6)
+	_tactical_status_label.add_theme_font_size_override("font_size", 16)
+	_tactical_status_label.visible = false
+	$CanvasLayer.add_child(_tactical_status_label)
+
+	_tactical_log_label = Label.new()
+	_tactical_log_label.name = "TacticalInterventionLog"
+	_tactical_log_label.position = Vector2(24.0, 374.0)
+	_tactical_log_label.size = Vector2(1100.0, 150.0)
+	_tactical_log_label.add_theme_color_override("font_color", Color(0.84, 0.88, 0.86, 1.0))
+	_tactical_log_label.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.08, 1.0))
+	_tactical_log_label.add_theme_constant_override("outline_size", 5)
+	_tactical_log_label.add_theme_font_size_override("font_size", 12)
+	_tactical_log_label.visible = false
+	$CanvasLayer.add_child(_tactical_log_label)
+
+	_crosshair_label = Label.new()
+	_crosshair_label.name = "TacticalCrosshair"
+	_crosshair_label.text = "+"
+	_crosshair_label.set_anchors_preset(Control.PRESET_CENTER)
+	_crosshair_label.offset_left = -8.0
+	_crosshair_label.offset_top = -13.0
+	_crosshair_label.offset_right = 8.0
+	_crosshair_label.offset_bottom = 13.0
+	_crosshair_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_crosshair_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_crosshair_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78, 1.0))
+	_crosshair_label.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.08, 1.0))
+	_crosshair_label.add_theme_constant_override("outline_size", 4)
+	_crosshair_label.visible = false
+	$CanvasLayer.add_child(_crosshair_label)
+
+
+func _render_tactical_hud() -> void:
+	if _tactical_status_label == null or _tactical_showcase == null:
+		return
+	if _run_mode != RunMode.TACTICAL:
+		return
+	_tactical_status_label.text = _tactical_showcase.get_status_text()
+	_tactical_log_label.text = _tactical_showcase.get_log_text()
+	_crosshair_label.visible = not _overview_mode
 
 
 func _build_event_log_label() -> Label:
@@ -256,15 +454,12 @@ func _spawn_historical_actors() -> void:
 		_place_inspection_camera()
 		return
 
-	var camera_height: float = 1.62
-	if _selected_spawn.kind == HistoricalSpawn.Kind.VEHICLE_SEAT:
-		camera_height = 0.95
-	_first_person.configure(_selected_actor, camera, camera_height)
-	_first_person.set_active(true)
-	_first_person.set_mouse_captured(true)
-	_player_active = true
+	_first_person.configure(_selected_actor, camera, _get_selected_camera_height())
+	_first_person.set_active(false)
+	_first_person.set_mouse_captured(false)
+	_player_active = false
 	_overview_mode = false
-	_inspect_mode = false
+	_inspect_mode = true
 
 
 func _update_labels() -> void:
@@ -277,33 +472,42 @@ func _update_labels() -> void:
 	else:
 		perspective_label.text = "Selected character: %s" % selected_role.display_name
 
-	if crash_sequence.is_finished():
-		if _player_active and _overview_mode:
-			status_label.text = "Historical overview  |  C return to character  |  R replay"
-		elif _player_active:
-			status_label.text = "First-person: %s  |  WASD move  |  Mouse look  |  C overview  |  R replay" % _selected_actor.profile.display_name
-		else:
-			status_label.text = "Crash settled  |  Press R to replay  |  Press C for camera toggle"
-	else:
+	if not crash_sequence.is_finished():
 		var beat: CrashChoreography.Beat = crash_sequence.get_current_beat()
 		status_label.text = "%s  |  Press R to replay  |  Press C for camera toggle" % crash_sequence.get_phase_name()
 		if beat != null and not beat.source.is_empty():
 			source_label.text = "%s: %s" % [beat.source, beat.description]
-		help_label.text = "Press C to toggle camera  |  Press R to replay"
+		help_label.text = "Press C to toggle camera  |  Press R to replay  |  %s" % COORDINATE_NOTE
 		return
 
-	if _player_active and _selected_spawn != null:
-		var spawn_note: String = _selected_spawn.note
-		if spawn_note.is_empty():
-			spawn_note = "Placement is approximate."
-		source_label.text = "%s: %s. %s %s" % [
-			_selected_spawn.source,
-			_selected_spawn.cover_label,
-			spawn_note,
-			SOURCE_NOTE,
-		]
-		help_label.text = "WASD move  |  Mouse look  |  C historical overview  |  R replay  |  Esc release mouse"
-		return
+	match _run_mode:
+		RunMode.CHOOSING:
+			status_label.text = "Crash settled  |  Choose a run mode"
+			source_label.text = _selected_spawn_summary()
+			help_label.text = "Choose Replay Baseline for the source-labeled timeline, or Try Tactical Run for a separate modeled intervention. B = baseline  |  T = tactical  |  R = restart"
+		RunMode.BASELINE:
+			status_label.text = "HISTORICAL BASELINE REPLAY  |  B tactical run  |  R replay baseline"
+			source_label.text = "Source-labeled relative gunfight timeline. Outcomes and placements retain their documented uncertainty. %s" % SOURCE_NOTE
+			help_label.text = "Overview camera  |  B try a tactical run  |  R replay this baseline  |  C inspect camera  |  %s" % COORDINATE_NOTE
+		RunMode.TACTICAL:
+			status_label.text = _tactical_showcase.get_status_text()
+			source_label.text = "MODELED TACTICAL BRANCH — not a historical replay. Direct hits apply fixed weapon damage; the raycast cover and target are demonstration geometry."
+			help_label.text = "WASD move  |  Mouse look  |  Left click fire  |  R reload  |  B return to baseline  |  T restart tactical  |  C overview  |  Esc release mouse"
+		_:
+			status_label.text = "Crash settled  |  Press R to replay  |  Press C for camera toggle"
+			source_label.text = "Blockout reconstruction - not a photographic reconstruction. %s" % SOURCE_NOTE
+			help_label.text = "Phase timing is relative. The FBI report places the stop near 9:32 a.m.; the April 20 Miami Herald reconstruction places it near 9:19 a.m. An April 12 Herald report places gunfire near 9:35 a.m."
 
-	source_label.text = "Blockout reconstruction - not a photographic reconstruction. %s" % SOURCE_NOTE
-	help_label.text = "Phase timing is relative. The FBI report places the stop near 9:32 a.m.; the April 20 Miami Herald reconstruction places it near 9:19 a.m. An April 12 Herald report places gunfire near 9:35 a.m."
+
+func _selected_spawn_summary() -> String:
+	if _selected_spawn == null:
+		return "Selected participant spawn unavailable. %s" % SOURCE_NOTE
+	var spawn_note: String = _selected_spawn.note
+	if spawn_note.is_empty():
+		spawn_note = "Placement is approximate."
+	return "%s: %s. %s %s" % [
+		_selected_spawn.source,
+		_selected_spawn.cover_label,
+		spawn_note,
+		SOURCE_NOTE,
+	]
