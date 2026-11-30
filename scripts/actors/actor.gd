@@ -26,6 +26,12 @@ var bleed_timer: float = 0.0
 var motor_degradation: float = 0.0
 var simulation_clock_controlled: bool = false
 
+var move_start_position: Vector3 = Vector3.ZERO
+var move_target_position: Vector3 = Vector3.ZERO
+var move_duration: float = 0.0
+var move_elapsed: float = 0.0
+var move_pending_state: int = ActorState.IDLE
+
 func _ready() -> void:
 	if profile == null:
 		push_error("Actor requires an ActorProfile resource.")
@@ -46,12 +52,25 @@ func _process(delta: float) -> void:
 	advance_simulation(delta)
 
 func advance_simulation(delta: float) -> void:
+	if move_duration > 0.0:
+		_step_move(maxf(delta, 0.0))
 	if current_state != ActorState.WOUNDED:
 		return
 
 	bleed_timer = maxf(bleed_timer - maxf(delta, 0.0), 0.0)
 	if bleed_timer <= 0.0:
 		current_state = ActorState.INCAPACITATED
+
+
+func _step_move(delta: float) -> void:
+	move_elapsed = minf(move_elapsed + delta, move_duration)
+	var fraction: float = move_elapsed / move_duration
+	global_position = move_start_position.lerp(move_target_position, fraction)
+	if move_elapsed >= move_duration:
+		move_duration = 0.0
+		move_elapsed = 0.0
+		global_position = move_target_position
+		current_state = move_pending_state
 
 func capture_state_snapshot() -> Dictionary:
 	return {
@@ -62,6 +81,11 @@ func capture_state_snapshot() -> Dictionary:
 		"current_ammo": current_ammo,
 		"bleed_timer": bleed_timer,
 		"motor_degradation": motor_degradation,
+		"move_start_position": move_start_position,
+		"move_target_position": move_target_position,
+		"move_duration": move_duration,
+		"move_elapsed": move_elapsed,
+		"move_pending_state": move_pending_state,
 	}
 
 func restore_state_snapshot(snapshot: Dictionary) -> void:
@@ -77,6 +101,11 @@ func restore_state_snapshot(snapshot: Dictionary) -> void:
 	current_ammo = int(snapshot.get("current_ammo", current_ammo))
 	bleed_timer = float(snapshot.get("bleed_timer", bleed_timer))
 	motor_degradation = float(snapshot.get("motor_degradation", motor_degradation))
+	move_start_position = snapshot.get("move_start_position", Vector3.ZERO)
+	move_target_position = snapshot.get("move_target_position", Vector3.ZERO)
+	move_duration = float(snapshot.get("move_duration", 0.0))
+	move_elapsed = float(snapshot.get("move_elapsed", 0.0))
+	move_pending_state = int(snapshot.get("move_pending_state", ActorState.IDLE))
 
 func take_damage(damage: float, hit_location: String) -> void:
 	var actor_name: String = _get_display_name()
@@ -121,10 +150,37 @@ func take_damage(damage: float, hit_location: String) -> void:
 func move_to(destination: Vector3) -> bool:
 	if current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
 		return false
-	global_position = destination
-	if current_state != ActorState.WOUNDED:
-		current_state = ActorState.IDLE
+	if destination == global_position:
+		move_start_position = destination
+		move_target_position = destination
+		move_duration = 0.0
+		move_elapsed = 0.0
+		move_pending_state = ActorState.IDLE
+		if current_state != ActorState.WOUNDED:
+			current_state = ActorState.IDLE
+		return true
+	var speed: float = movement_speed()
+	var distance: float = global_position.distance_to(destination)
+	move_start_position = global_position
+	move_target_position = destination
+	move_duration = distance / speed
+	move_elapsed = 0.0
+	move_pending_state = ActorState.WOUNDED if current_state == ActorState.WOUNDED else ActorState.IDLE
+	current_state = ActorState.MOVING
+	print("[T:%.2f] %s moves %.2f m to %s over %.2f s." % [
+		_get_simulation_time(),
+		_get_display_name(),
+		distance,
+		destination,
+		move_duration,
+	])
 	return true
+
+
+func movement_speed() -> float:
+	if profile == null:
+		return 2.5
+	return maxf(profile.movement_speed, 0.1)
 
 func reload_weapon() -> bool:
 	if current_weapon == null or current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:

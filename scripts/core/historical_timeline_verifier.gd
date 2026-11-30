@@ -76,11 +76,19 @@ func _validate_event_data(timeline: TimelineData) -> void:
 
 
 func _simulate_full_timeline(manager: Node, timeline: TimelineData) -> void:
+	var actors_by_id: Dictionary = {}
 	for occupant: SceneOccupant in CrashRoster.build_occupants():
 		var actor: Actor = Actor.new()
 		actor.name = "Actor_%s" % occupant.occupant_id
 		actor.profile = ActorProfileRegistry.get_profile(occupant.occupant_id)
 		add_child(actor)
+		actors_by_id[occupant.occupant_id] = actor
+	var move_targets: Dictionary = {}
+	for event: TimelineEvent in timeline.events:
+		if event.event_type != TimelineEvent.EventType.MOVE_TO:
+			continue
+		move_targets[event.actor_id] = event.parameters["position"] as Vector3
+	_check(move_targets.size() > 0, "timeline carries MOVE_TO events to verify")
 	manager.reset(timeline)
 	manager.play()
 	while manager.is_playing:
@@ -92,6 +100,12 @@ func _simulate_full_timeline(manager: Node, timeline: TimelineData) -> void:
 		if entry.result in BAD_RESULTS:
 			bad_results.append("%s -> %s" % [entry.event_id, entry.result])
 	_check(bad_results.is_empty(), "every executable event succeeds: %s" % [", ".join(bad_results)])
+	for mover_id in move_targets:
+		var mover: Actor = actors_by_id[mover_id]
+		var target: Vector3 = move_targets[mover_id]
+		var gap: float = mover.global_position.distance_to(target)
+		_check(gap <= 0.1, "%s reaches its MOVE_TO target within 0.1 m (gap %.3f m)" % [mover_id, gap])
+		_check(mover.current_state != Actor.ActorState.MOVING, "%s is no longer MOVING after the run" % mover_id)
 
 
 func _check(condition: bool, description: String) -> void:

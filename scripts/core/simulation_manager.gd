@@ -102,7 +102,7 @@ func execute_event(event: TimelineEvent) -> String:
 			if destination is Vector3:
 				if not actor.move_to(destination):
 					return "MOVE_SKIPPED"
-				print("[T:%.2f] %s MOVE_TO -> %s." % [current_time, _actor_display_name(actor), actor.global_position])
+				print("[T:%.2f] %s MOVE_TO -> %s." % [current_time, _actor_display_name(actor), destination])
 				return "MOVED"
 			push_warning("MOVE_TO event requires a Vector3 'position' parameter.")
 			return "INVALID_POSITION"
