@@ -15,6 +15,7 @@ const MOUSE_SENSITIVITY: float = 0.0022
 const WORLD_BOUNDS: Rect2 = Rect2(-18.0, -62.0, 48.0, 70.0)
 const BODY_HEIGHT: float = 1.70
 const BODY_RADIUS: float = 0.30
+const CROUCH_TRANSITION_DURATION: float = 0.12
 
 var actor: Node3D = null
 var camera: Camera3D = null
@@ -39,6 +40,10 @@ func configure(player_actor: Node3D, player_camera: Camera3D, camera_height: flo
 	actor = player_actor
 	camera = player_camera
 	eye_height = camera_height
+	movement_locked = false
+	_crouching = false
+	if actor is Actor:
+		(actor as Actor).set_crouched(false, 0.0)
 	if actor != null:
 		_yaw = actor.rotation.y
 	_update_camera()
@@ -46,6 +51,7 @@ func configure(player_actor: Node3D, player_camera: Camera3D, camera_height: flo
 
 func set_active(value: bool) -> void:
 	active = value
+	movement_locked = false
 	if active:
 		_yaw = actor.rotation.y if actor != null else 0.0
 		_pitch = 0.0
@@ -76,7 +82,7 @@ func _process(delta: float) -> void:
 	var sprinting: bool = Input.is_physical_key_pressed(KEY_SHIFT) and not _crouching
 	if not is_zero_approx(forward_amount) or not is_zero_approx(strafe_amount):
 		if actor is Actor:
-			(actor as Actor).set_seated(false)
+			(actor as Actor).set_seated(false, 0.0)
 		var forward: Vector3 = Vector3(-sin(_yaw), 0.0, -cos(_yaw))
 		var right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
 		var movement: Vector3 = forward * forward_amount + right * strafe_amount
@@ -86,21 +92,9 @@ func _process(delta: float) -> void:
 		elif _crouching:
 			speed = CROUCH_SPEED
 		var displacement: Vector3 = movement.normalized() * speed * delta
-		var candidate: Vector3 = actor.global_position + displacement
-		candidate.x = clampf(candidate.x, WORLD_BOUNDS.position.x, WORLD_BOUNDS.end.x)
-		candidate.z = clampf(candidate.z, WORLD_BOUNDS.position.y, WORLD_BOUNDS.end.y)
-		if _can_occupy(candidate):
-			actor.global_position = candidate
-		else:
-			var x_candidate: Vector3 = actor.global_position
-			x_candidate.x = clampf(x_candidate.x + displacement.x, WORLD_BOUNDS.position.x, WORLD_BOUNDS.end.x)
-			if _can_occupy(x_candidate):
-				actor.global_position.x = x_candidate.x
-			var z_candidate: Vector3 = actor.global_position
-			z_candidate.z = clampf(z_candidate.z + displacement.z, WORLD_BOUNDS.position.y, WORLD_BOUNDS.end.y)
-			if _can_occupy(z_candidate):
-				actor.global_position.z = z_candidate.z
+		move_actor(displacement)
 
+	_update_crouch_state()
 	actor.rotation.y = _yaw
 	if not actor.global_position.is_equal_approx(position_before):
 		actor_moved.emit(actor.global_position)
@@ -157,14 +151,44 @@ func look_at_world_position(target_position: Vector3) -> void:
 	_update_camera()
 
 
+func set_crouched(value: bool) -> void:
+	_crouching = value
+	_update_crouch_state()
+	_update_camera()
+
+
+func move_actor(displacement: Vector3) -> bool:
+	if not active or actor == null or camera == null or movement_locked:
+		return false
+	var position_before: Vector3 = actor.global_position
+	var candidate: Vector3 = actor.global_position + displacement
+	candidate.x = clampf(candidate.x, WORLD_BOUNDS.position.x, WORLD_BOUNDS.end.x)
+	candidate.z = clampf(candidate.z, WORLD_BOUNDS.position.y, WORLD_BOUNDS.end.y)
+	if _can_occupy(candidate):
+		actor.global_position = candidate
+	else:
+		var x_candidate: Vector3 = actor.global_position
+		x_candidate.x = clampf(x_candidate.x + displacement.x, WORLD_BOUNDS.position.x, WORLD_BOUNDS.end.x)
+		if _can_occupy(x_candidate):
+			actor.global_position.x = x_candidate.x
+		var z_candidate: Vector3 = actor.global_position
+		z_candidate.z = clampf(z_candidate.z + displacement.z, WORLD_BOUNDS.position.y, WORLD_BOUNDS.end.y)
+		if _can_occupy(z_candidate):
+			actor.global_position.z = z_candidate.z
+	return not actor.global_position.is_equal_approx(position_before)
+
+
 func _can_occupy(candidate_position: Vector3) -> bool:
 	if camera == null or camera.get_world_3d() == null or _movement_shape == null:
 		return true
 	var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
 	query.shape = _movement_shape
+	var body_height: float = BODY_HEIGHT
+	if actor is Actor:
+		body_height = (actor as Actor).get_body_height()
 	query.transform = Transform3D(
 		Basis.IDENTITY,
-		candidate_position + Vector3.UP * BODY_HEIGHT * 0.5
+		candidate_position + Vector3.UP * (body_height * 0.5 + 0.01)
 	)
 	query.collision_mask = 1
 	query.collide_with_areas = false
@@ -176,7 +200,7 @@ func _can_occupy(candidate_position: Vector3) -> bool:
 	if player_collider != null:
 		excluded_bodies.append(player_collider.get_rid())
 	query.exclude = excluded_bodies
-	query.margin = 0.02
+	query.margin = 0.0
 	return camera.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
@@ -186,10 +210,15 @@ func _update_camera() -> void:
 	var camera_height: float = eye_height
 	if actor is Actor:
 		camera_height = (actor as Actor).get_eye_height()
-	var crouch_offset: float = -0.42 if _crouching else 0.0
 	var right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
-	camera.global_position = actor.global_position + Vector3(0.0, camera_height + crouch_offset, 0.0) + right * (_lean * 0.38)
+	camera.global_position = actor.global_position + Vector3(0.0, camera_height, 0.0) + right * (_lean * 0.38)
 	camera.rotation = Vector3(_pitch, _yaw, _lean * -0.10)
+
+
+func _update_crouch_state() -> void:
+	if actor is Actor:
+		(actor as Actor).set_crouched(_crouching, CROUCH_TRANSITION_DURATION)
+	_movement_shape.height = (actor as Actor).get_body_height() if actor is Actor else BODY_HEIGHT
 
 
 func set_movement_locked(value: bool) -> void:

@@ -65,7 +65,6 @@ var _door_blocked_marker: Label3D = null
 var _door_jam_visual: MeshInstance3D = null
 var _companion_platt: Actor = null
 var _companion_tween: Tween = null
-var _suppression_runtime: WeaponRuntime = WeaponRuntime.new()
 var _companion_suppression_runtime: WeaponRuntime = WeaponRuntime.new()
 var _suppression_target: Actor = null
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -83,6 +82,8 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 		selected_actor.set_actor_state(Actor.ActorState.IDLE)
 	if selected_actor.profile != null and selected_actor.profile.actor_id in ["michael_platt", "william_matix"]:
 		target_actor = _find_actor(actors, "benjamin_grogan")
+	elif selected_actor.profile != null and selected_actor.profile.faction == ActorProfile.Faction.FBI:
+		target_actor = _find_actor(actors, PLATT_ACTOR_ID)
 	if target_actor == null:
 		target_actor = _find_nearest_opponent(actors, selected_actor)
 	if target_actor == null:
@@ -106,15 +107,19 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 	_prepare_objective_marker()
 	_prepare_door_blocked_marker()
 	_prepare_companion_platt(actors)
-	_record("SCOPE: Grogan and Dove use live line-of-sight combat; other participants remain non-combatants.")
+	_record("SCOPE: only opposite-faction combat participants use live line-of-sight combat; Matix remains non-combatant.")
 	return true
 
 
 func configure_player(controller: FirstPersonController) -> void:
 	_player_controller = controller
+	if _player_controller != null:
+		_player_controller.set_movement_locked(false)
 
 
 func clear_scene_objects() -> void:
+	_cancel_player_traversal()
+	_cancel_companion_traversal()
 	selected_actor = null
 	target_actor = null
 	_opponents.clear()
@@ -126,12 +131,6 @@ func clear_scene_objects() -> void:
 	companion_phase = CompanionPhase.NONE
 	_vaulting = false
 	_exiting_window = false
-	if _active_tween != null and _active_tween.is_valid():
-		_active_tween.kill()
-	_active_tween = null
-	if _companion_tween != null and _companion_tween.is_valid():
-		_companion_tween.kill()
-	_companion_tween = null
 	_companion_platt = null
 	_suppression_target = null
 	if _objective_marker != null:
@@ -149,7 +148,6 @@ func _process(delta: float) -> void:
 	if selected_actor == null:
 		return
 	_weapon.tick(delta)
-	_suppression_runtime.tick(delta)
 	_companion_suppression_runtime.tick(delta)
 	selected_actor.current_ammo = _weapon.ammo
 	_update_objective_marker()
@@ -157,7 +155,7 @@ func _process(delta: float) -> void:
 		for controller: TacticalAIController in _ai_controllers:
 			controller.tick(delta)
 	if selected_actor.current_state == Actor.ActorState.DEAD:
-		_fail("Platt was shot and the modeled escape attempt ended.")
+		_fail("%s was shot and the modeled escape attempt ended." % _actor_name(selected_actor))
 
 
 func record_movement(position: Vector3) -> void:
@@ -236,8 +234,6 @@ func request_window_exit() -> bool:
 	_exiting_window = true
 	if _player_controller != null:
 		_player_controller.set_movement_locked(true)
-	_suppression_runtime.configure(selected_actor, 1986, false)
-	_suppression_runtime.ammo = _weapon.ammo
 	var start_position: Vector3 = selected_actor.global_position
 	var passenger_seat_position: Vector3 = start_position
 	var subject_vehicle: Node3D = selected_actor.get_parent().find_child(
@@ -249,7 +245,7 @@ func request_window_exit() -> bool:
 	_active_tween = tween
 	_record("SUPPRESSION: Platt fires from the stopped Monte Carlo at nearby agents before exiting.")
 	for _round: int in range(SUPPRESSION_ROUND_COUNT):
-		tween.tween_callback(_fire_suppression_round.bind(selected_actor, _suppression_runtime))
+		tween.tween_callback(_fire_suppression_round.bind(selected_actor, _weapon))
 		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_property(selected_actor, "global_position", passenger_seat_position, 0.35)
@@ -278,25 +274,18 @@ func get_log_text(max_lines: int = 6) -> String:
 func _prepare_opponents(actors: Array[Actor]) -> void:
 	_opponents.clear()
 	_ai_controllers.clear()
+	if selected_actor.profile == null or selected_actor.profile.faction != ActorProfile.Faction.SUSPECT:
+		return
 	var opponent_ids: Array[String] = []
 	var positions: Dictionary = {}
-	if selected_actor.profile != null and selected_actor.profile.actor_id in ["michael_platt", "william_matix"]:
-		opponent_ids = OPPONENT_IDS.duplicate()
-		positions = {
-			"benjamin_grogan": Vector3(-3.25, 0.0, -15.45),
-			"jerry_dove": Vector3(-3.25, 0.0, -16.55),
-		}
-	else:
-		for opponent_id: String in OPPONENT_IDS:
-			opponent_ids.append(opponent_id)
-			positions[opponent_id] = Vector3(
-				-2.25 if selected_actor.profile.faction == ActorProfile.Faction.FBI else 2.25,
-				0.0,
-				-15.45 - opponent_ids.size() * 1.10
-			)
+	opponent_ids = OPPONENT_IDS.duplicate()
+	positions = {
+		"benjamin_grogan": Vector3(-3.25, 0.0, -15.45),
+		"jerry_dove": Vector3(-3.25, 0.0, -16.55),
+	}
 	for opponent_id: String in opponent_ids:
 		var opponent: Actor = _find_actor(actors, opponent_id)
-		if opponent == null:
+		if opponent == null or opponent == selected_actor:
 			continue
 		opponent.global_position = positions.get(opponent_id, opponent.global_position)
 		opponent.set_seated(false, 0.0)
@@ -421,7 +410,7 @@ func _finish_companion_vault(platt: Actor) -> void:
 
 
 func _finish_companion_traversal(platt: Actor) -> void:
-	if platt == null:
+	if platt == null or is_complete:
 		return
 	_companion_tween = null
 	platt.global_position = COVER_POSITION
@@ -429,10 +418,13 @@ func _finish_companion_traversal(platt: Actor) -> void:
 	_record("COMPANION COVER: Platt reached the Cutlass fender cover position.")
 	if selected_actor != null and selected_actor.profile != null \
 			and selected_actor.profile.faction == ActorProfile.Faction.FBI:
+		if _opponents.has(platt):
+			return
 		_opponents.append(platt)
 		var ai: TacticalAIController = TacticalAIController.new()
 		ai.configure(platt, selected_actor, 1986 + _opponents.size())
 		_ai_controllers.append(ai)
+		_check_opponents_down()
 
 
 func _update_objective(position: Vector3) -> void:
@@ -533,7 +525,7 @@ func _show_blocked_door_feedback() -> void:
 func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime) -> void:
 	if actor == null or runtime == null or runtime.weapon == null:
 		return
-	if runtime.ammo <= 0:
+	if runtime.ammo <= 0 or runtime.reload_remaining > 0.0:
 		return
 	runtime.ammo -= 1
 	runtime.cooldown_remaining = 60.0 / maxf(runtime.weapon.rounds_per_minute, 180.0)
@@ -623,6 +615,8 @@ func _finish_vault() -> void:
 	_vaulting = false
 	if _player_controller != null:
 		_player_controller.set_movement_locked(false)
+	if is_complete:
+		return
 	if selected_actor == null:
 		return
 	selected_actor.global_position = VAULT_END_POSITION
@@ -636,6 +630,8 @@ func _finish_window_exit() -> void:
 	_exiting_window = false
 	if _player_controller != null:
 		_player_controller.set_movement_locked(false)
+	if is_complete:
+		return
 	if selected_actor == null:
 		return
 	selected_actor.global_position = WINDOW_EXIT_POSITION
@@ -647,23 +643,46 @@ func _finish_window_exit() -> void:
 
 
 func _check_opponents_down() -> void:
-	if objective_phase != ObjectivePhase.ENGAGE:
+	if objective_phase != ObjectivePhase.ENGAGE or _opponents.is_empty():
 		return
 	for opponent: Actor in _opponents:
 		if opponent.current_state != Actor.ActorState.DEAD:
 			return
 	objective_phase = ObjectivePhase.ESCAPE
-	objective_message = "Reach the Grogan/Dove Buick and attempt escape."
-	_record("OBJECTIVE: Grogan and Dove are down; reach the Buick escape position.")
+	if selected_actor != null and selected_actor.profile != null \
+			and selected_actor.profile.faction == ActorProfile.Faction.FBI:
+		objective_message = "Platt is down; secure the escape position."
+		_record("OBJECTIVE: Platt is down; secure the escape position.")
+	else:
+		objective_message = "Reach the Grogan/Dove Buick and attempt escape."
+		_record("OBJECTIVE: Grogan and Dove are down; reach the Buick escape position.")
 
 
 func _fail(message: String) -> void:
 	if is_complete or objective_phase == ObjectivePhase.FAILED:
 		return
+	_cancel_player_traversal()
+	_cancel_companion_traversal()
 	objective_phase = ObjectivePhase.FAILED
 	is_complete = true
 	objective_message = message
 	_record("MISSION FAILED: %s" % message)
+
+
+func _cancel_player_traversal() -> void:
+	if _active_tween != null and _active_tween.is_valid():
+		_active_tween.kill()
+	_active_tween = null
+	_vaulting = false
+	_exiting_window = false
+	if _player_controller != null:
+		_player_controller.set_movement_locked(false)
+
+
+func _cancel_companion_traversal() -> void:
+	if _companion_tween != null and _companion_tween.is_valid():
+		_companion_tween.kill()
+	_companion_tween = null
 
 
 func _player_exclusions() -> Array[RID]:
