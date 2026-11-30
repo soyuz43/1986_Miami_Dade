@@ -28,6 +28,7 @@ static func create_vehicle(
 ) -> Node3D:
 	var root: Node3D = Node3D.new()
 	root.name = "Vehicle"
+	_add_collision_body(root, width, length)
 
 	var lower_body: MeshInstance3D = MeshInstance3D.new()
 	lower_body.name = "LowerBody"
@@ -108,6 +109,30 @@ static func create_vehicle(
 			root.add_child(wheel)
 
 	return root
+
+
+static func _add_collision_body(parent: Node3D, width: float, length: float) -> void:
+	var body: StaticBody3D = StaticBody3D.new()
+	body.name = "VehicleCollision"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	parent.add_child(body)
+
+	var lower_shape: CollisionShape3D = CollisionShape3D.new()
+	lower_shape.name = "LowerBodyCollision"
+	var lower_box: BoxShape3D = BoxShape3D.new()
+	lower_box.size = Vector3(width, 0.72, length)
+	lower_shape.shape = lower_box
+	lower_shape.position.y = 0.46
+	body.add_child(lower_shape)
+
+	var cabin_shape: CollisionShape3D = CollisionShape3D.new()
+	cabin_shape.name = "CabinCollision"
+	var cabin_box: BoxShape3D = BoxShape3D.new()
+	cabin_box.size = Vector3(width * 0.87, 0.62, length * 0.40)
+	cabin_shape.shape = cabin_box
+	cabin_shape.position.y = 1.28
+	body.add_child(cabin_shape)
 
 
 static func _build_cabin(

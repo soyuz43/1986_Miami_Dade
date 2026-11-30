@@ -1,0 +1,421 @@
+extends Node
+
+## Headless verification for the live tactical mission systems.
+##
+## Run with:
+##   godot --headless --path . res://scenes/tactical_mission_verifier.tscn
+
+var _failures: Array[String] = []
+
+
+func _ready() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	_test_weapon_runtime()
+	_test_traversal_controller()
+	await _test_first_person_crouch()
+	await _test_shot_barrier()
+	_test_vehicle_collision()
+	await _test_mission_flow()
+	await _test_companion_platt_traversal()
+	await _test_faction_opponents()
+	await _test_traversal_cancellation_and_failure()
+	await _test_reload_during_opening_burst()
+	await _test_real_controller_route()
+	if _failures.is_empty():
+		print("VERIFY: PASS - tactical weapons, barriers, traversal, and mission flow are valid.")
+		get_tree().quit(0)
+		return
+	for failure: String in _failures:
+		printerr("VERIFY: FAIL - %s" % failure)
+	get_tree().quit(1)
+
+
+func _test_weapon_runtime() -> void:
+	var actor: Actor = _create_actor("michael_platt", Vector3.ZERO)
+	var runtime: WeaponRuntime = WeaponRuntime.new()
+	runtime.configure(actor, 1986)
+	var initial_ammo: int = runtime.ammo
+	_check(runtime.try_fire(), "weapon runtime fires on a ready weapon")
+	_check(runtime.ammo == initial_ammo - 1, "firing consumes one round")
+	_check(not runtime.can_fire(), "automatic cadence blocks an immediate second shot")
+	runtime.tick(0.2)
+	_check(runtime.can_fire(), "weapon becomes ready after the modeled cooldown")
+	while runtime.ammo > 0:
+		runtime.try_fire()
+		runtime.tick(1.0)
+	_check(runtime.ammo == 0, "runtime can exhaust the modeled magazine")
+	_check(runtime.start_reload(), "empty weapon accepts a reload")
+	runtime.tick(runtime.weapon.reload_time_seconds + 0.01)
+	_check(runtime.ammo == runtime.weapon.magazine_size, "reload refills the modeled magazine")
+
+	var first: WeaponRuntime = WeaponRuntime.new()
+	var second: WeaponRuntime = WeaponRuntime.new()
+	first.configure(actor, 12345)
+	second.configure(actor, 12345)
+	var first_results: Array[bool] = []
+	var second_results: Array[bool] = []
+	for _index: int in range(8):
+		first_results.append(first.try_fire())
+		second_results.append(second.try_fire())
+		first.tick(0.2)
+		second.tick(0.2)
+	_check(first_results == second_results, "identical seeds reproduce malfunction decisions")
+
+
+func _test_traversal_controller() -> void:
+	var traversal: TraversalController = TraversalController.new()
+	traversal.start_from(Vector3.ZERO)
+	_check(traversal.phase == TraversalController.Phase.EXIT, "traversal starts at the window exit")
+	traversal.set_route_position(Vector3.ONE)
+	traversal.update(Vector3.ONE)
+	_check(traversal.phase == TraversalController.Phase.HOOD, "traversal advances to the hood crossing")
+	traversal.set_route_position(Vector3(2.0, 0.0, 0.0))
+	traversal.update(Vector3(2.0, 0.0, 0.0))
+	_check(traversal.phase == TraversalController.Phase.COVER, "traversal advances to cover")
+
+
+func _test_first_person_crouch() -> void:
+	var actor: Actor = _create_actor("michael_platt", Vector3.ZERO)
+	actor.ensure_agent_collider()
+	var camera: Camera3D = Camera3D.new()
+	add_child(camera)
+	var controller: FirstPersonController = FirstPersonController.new()
+	add_child(controller)
+	controller.configure(actor, camera, Actor.STANDING_EYE_HEIGHT)
+	controller.set_active(true)
+	var standing_height: float = actor.get_body_height()
+	var standing_eye_height: float = actor.get_eye_height()
+	controller.set_crouched(true)
+	await get_tree().create_timer(0.2).timeout
+	_check(actor.get_body_height() < standing_height, "crouching lowers the actor body height")
+	_check(actor.get_eye_height() < standing_eye_height, "crouching lowers the actor eye height")
+	var collision: CollisionShape3D = actor.get_node_or_null(
+		"VisualPivot/AgentCollider/CollisionShape3D"
+	) as CollisionShape3D
+	_check(collision != null and collision.shape is CapsuleShape3D, "actor collider exists for crouch verification")
+	if collision != null and collision.shape is CapsuleShape3D:
+		_check(is_equal_approx((collision.shape as CapsuleShape3D).height, actor.get_body_height()), "crouching updates the actor hit shape")
+	_check(controller.camera.global_position.y < actor.global_position.y + standing_eye_height + 0.01, "crouching lowers the first-person camera")
+	controller.queue_free()
+	camera.queue_free()
+	actor.queue_free()
+	await get_tree().process_frame
+
+
+func _test_shot_barrier() -> void:
+	var world_root: Node3D = Node3D.new()
+	add_child(world_root)
+	var target: Actor = _create_actor("jerry_dove", Vector3(0.0, 0.0, 5.0), world_root)
+	target.ensure_agent_collider()
+	var barrier: StaticBody3D = StaticBody3D.new()
+	barrier.name = "Barrier"
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	var shape: BoxShape3D = BoxShape3D.new()
+	shape.size = Vector3(2.0, 2.0, 0.25)
+	collision.shape = shape
+	collision.position.z = 2.5
+	barrier.add_child(collision)
+	world_root.add_child(barrier)
+	await get_tree().physics_frame
+	var weapon: WeaponData = WeaponRegistry.get_weapon("sw_model_459")
+	var result: LiveShotResult = ShotResolver.resolve(
+		get_viewport().world_3d, Vector3(0.0, 1.0, 0.0), Vector3.BACK, weapon
+	)
+	_check(result.blocked, "vehicle/barrier geometry blocks a live shot")
+	_check(not result.hit_success, "blocked shot does not damage the target behind it")
+	world_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_vehicle_collision() -> void:
+	var vehicle: Node3D = CrashVehicleFactory.create_vehicle()
+	add_child(vehicle)
+	_check(vehicle.get_node_or_null("VehicleCollision") is StaticBody3D, "vehicle factory creates physical collision")
+	var lower_shape: CollisionShape3D = vehicle.get_node_or_null(
+		"VehicleCollision/LowerBodyCollision"
+	) as CollisionShape3D
+	_check(lower_shape != null and lower_shape.shape is BoxShape3D, "vehicle collision has a solid body shape")
+	vehicle.queue_free()
+
+
+func _test_mission_flow() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var subject_vehicle: Node3D = _create_subject_vehicle(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [platt, matix, grogan, dove]
+	_check(showcase.start(mission_root, actors, platt), "Platt mission starts")
+	showcase.set_process(false)
+	_check(platt.global_position.is_equal_approx(Vector3(9.18, 0.62, -22.45)), "Platt starts in the FBI-aligned driver seat")
+	_check(matix.global_position.is_equal_approx(Vector3(10.02, 0.62, -22.45)), "Matix remains in the passenger seat")
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.EXIT, "mission begins at the passenger-window exit")
+	_check(showcase.request_window_exit(), "passenger-window exit is available at mission start")
+	await get_tree().create_timer(2.6).timeout
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.HOOD, "window exit advances to hood crossing")
+	platt.global_position = TacticalShowcase.VAULT_START_POSITION
+	_check(showcase.request_vault(), "hood vault is available at the Cutlass")
+	await get_tree().create_timer(0.9).timeout
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.COVER, "hood crossing advances to cover")
+	platt.global_position = TacticalShowcase.COVER_POSITION
+	showcase.record_movement(platt.global_position)
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.ENGAGE, "cover route advances to combat")
+	grogan.set_actor_state(Actor.ActorState.DEAD)
+	dove.set_actor_state(Actor.ActorState.DEAD)
+	showcase._check_opponents_down()
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.ESCAPE, "defeating both opponents enables escape")
+	platt.global_position = TacticalShowcase.ESCAPE_POSITION
+	showcase.record_movement(platt.global_position)
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.COMPLETE, "reaching the Buick completes the mission")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_companion_platt_traversal() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [platt, matix, grogan, dove, manauzzi]
+	_check(showcase.start(mission_root, actors, grogan), "non-Platt tactical mission starts")
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.ENGAGE, "non-Platt player retains the combat objective")
+	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.SUPPRESSION, "Platt companion begins with the vehicle suppression phase")
+	_check(not showcase._opponents.has(matix), "Matix remains a wounded non-combatant in the passenger seat")
+	await get_tree().create_timer(4.2).timeout
+	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.COMPLETE, "Platt companion completes the blocked-door escape route autonomously")
+	_check(showcase._opponents.has(platt), "Platt becomes the opposing combatant after his companion traversal")
+	_check(not showcase._opponents.has(grogan), "selected FBI actor remains excluded from opponents after traversal")
+	_check(platt.global_position.distance_to(TacticalShowcase.COVER_POSITION) <= 0.2, "Platt companion reaches the modeled Cutlass fender cover position")
+	_check(showcase.get_log_text().contains("DRIVER DOOR BLOCKED"), "blocked driver door feedback appears in the tactical log")
+	_check(showcase._door_blocked_marker != null and showcase._door_blocked_marker.text.contains("DRIVER DOOR BLOCKED"), "blocked driver door marker exists in the scene")
+	var suppression_index: int = _find_log_index(showcase.intervention_log, "SUPPRESSION:")
+	var blocked_door_index: int = _find_log_index(showcase.intervention_log, "BLOCKED DOOR:")
+	var window_exit_index: int = _find_log_index(showcase.intervention_log, "COMPANION WINDOW EXIT:")
+	_check(suppression_index >= 0 and blocked_door_index > suppression_index and window_exit_index > blocked_door_index, "Platt suppresses from the vehicle before the blocked door and window exit")
+
+	var first_log: String = showcase.get_log_text(20)
+	showcase.start(mission_root, actors, grogan)
+	await get_tree().create_timer(4.2).timeout
+	var second_log: String = showcase.get_log_text(20)
+	_check(first_log == second_log, "deterministic restart reproduces the companion route and log")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_faction_opponents() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [platt, matix, grogan, dove, manauzzi]
+	_check(showcase.start(mission_root, actors, grogan), "FBI tactical mission starts")
+	_check(showcase.target_actor == platt, "FBI tactical mission targets Platt rather than wounded Matix")
+	_check(not showcase._opponents.has(grogan), "selected FBI actor is not added as its own opponent")
+	_check(not showcase._ai_controllers.any(func(controller: TacticalAIController) -> bool: return controller.actor == grogan), "selected FBI actor does not receive an AI controller")
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.ENGAGE, "FBI tactical mission keeps combat objective")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_traversal_cancellation_and_failure() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [platt, matix, grogan, dove]
+	var controller: FirstPersonController = FirstPersonController.new()
+	mission_root.add_child(controller)
+	var camera: Camera3D = Camera3D.new()
+	mission_root.add_child(camera)
+	controller.configure(platt, camera, Actor.STANDING_EYE_HEIGHT)
+	showcase.start(mission_root, actors, platt)
+	showcase.configure_player(controller)
+	_check(showcase.request_window_exit(), "window exit starts")
+	_check(controller.movement_locked, "traversal locks player movement")
+	await get_tree().create_timer(1.7).timeout
+	_check(showcase._weapon.ammo == showcase._weapon.weapon.magazine_size - TacticalShowcase.SUPPRESSION_ROUND_COUNT, "opening suppression shares the player magazine")
+	_check(platt.current_ammo == showcase._weapon.ammo, "opening suppression updates the player actor ammo")
+	showcase.clear_scene_objects()
+	_check(not controller.movement_locked, "cancelling traversal clears player movement lock")
+	controller.set_movement_locked(true)
+	controller.set_active(true)
+	_check(not controller.movement_locked, "reactivating controller clears a stale movement lock")
+
+	showcase.start(mission_root, actors, platt)
+	showcase.configure_player(controller)
+	showcase.objective_phase = TacticalShowcase.ObjectivePhase.HOOD
+	platt.global_position = TacticalShowcase.VAULT_START_POSITION
+	_check(showcase.request_vault(), "hood vault starts")
+	platt.set_actor_state(Actor.ActorState.DEAD)
+	await get_tree().create_timer(0.1).timeout
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.FAILED, "death fails the tactical mission")
+	await get_tree().create_timer(0.9).timeout
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.FAILED, "failed vault callback cannot overwrite failure state")
+	_check(not controller.movement_locked, "failure clears player movement lock")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_reload_during_opening_burst() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [platt, matix, grogan, dove]
+	showcase.start(mission_root, actors, platt)
+	_check(showcase.request_window_exit(), "opening burst starts for reload verification")
+	var camera: Camera3D = Camera3D.new()
+	mission_root.add_child(camera)
+	camera.global_position = platt.global_position + Vector3.UP * Actor.STANDING_EYE_HEIGHT
+	showcase.fire(camera)
+	_check(showcase._weapon.ammo == showcase._weapon.weapon.magazine_size - 1, "player shot uses the shared opening-burst magazine")
+	showcase.reload()
+	_check(showcase._weapon.is_reloading(), "player reload uses the shared opening-burst magazine")
+	await get_tree().create_timer(2.0).timeout
+	_check(showcase._weapon.ammo == showcase._weapon.weapon.magazine_size - 1, "suppression callbacks do not spend rounds during reload")
+	await get_tree().create_timer(showcase._weapon.weapon.reload_time_seconds).timeout
+	_check(showcase._weapon.ammo == showcase._weapon.weapon.magazine_size, "reload refills the shared player magazine")
+	_check(platt.current_ammo == showcase._weapon.ammo, "actor ammo tracks the shared reloaded magazine")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_real_controller_route() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	CrashBlockout.build(mission_root)
+	var subject_vehicle: Node3D = _create_subject_vehicle(mission_root)
+	subject_vehicle.name = CrashRoster.VEHICLE_SUBJECT
+	var cutlass_spec: CrashVehicleSpec = CrashLayout.build_vehicle_specs()[CrashRoster.VEHICLE_PARKED_CUTLASS] as CrashVehicleSpec
+	var cutlass: Node3D = CrashVehicleFactory.create_vehicle(
+		cutlass_spec.length, cutlass_spec.width, cutlass_spec.body_color, cutlass_spec.roof_color,
+		CrashVehicleFactory.DEFAULT_WHEEL_RADIUS, cutlass_spec.seats
+	)
+	cutlass.name = CrashRoster.VEHICLE_PARKED_CUTLASS
+	cutlass.position = CrashGeometry.PARKED_CUTLASS_FINAL
+	mission_root.add_child(cutlass)
+	_create_vehicle_at(mission_root, CrashRoster.VEHICLE_MANAUZZI, CrashGeometry.MANAUZZI_FINAL)
+	_create_vehicle_at(mission_root, CrashRoster.VEHICLE_HANLON_MIRELES, CrashGeometry.HANLON_FINAL)
+	_create_vehicle_at(mission_root, CrashRoster.VEHICLE_GROGAN_DOVE, CrashGeometry.GROGAN_FINAL)
+	_create_vehicle_at(mission_root, CrashRoster.VEHICLE_MCNEILL, CrashGeometry.MCNEILL_FINAL)
+	_create_vehicle_at(mission_root, CrashRoster.VEHICLE_RISNER_ORRANTIA, CrashGeometry.RISNER_FINAL)
+	for parked_position: Vector3 in CrashGeometry.PARKED_ROW:
+		_create_vehicle_at(mission_root, CrashRoster.VEHICLE_PARKED_TRANSAM, parked_position)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.9, 0.0, -21.55), mission_root)
+	platt.ensure_agent_collider()
+	var camera: Camera3D = Camera3D.new()
+	mission_root.add_child(camera)
+	var controller: FirstPersonController = FirstPersonController.new()
+	mission_root.add_child(controller)
+	controller.configure(platt, camera, Actor.STANDING_EYE_HEIGHT)
+	controller.set_active(true)
+	var start_position: Vector3 = platt.global_position
+	var moved: bool = controller.move_actor(Vector3(0.0, 0.0, -0.25))
+	_check(moved, "real first-person controller can move the player along the blockout")
+	_check(platt.global_position.distance_to(start_position) > 0.0, "real controller movement changes the player position")
+	var route_points: Array[Vector3] = [
+		Vector3(10.9, 0.0, -21.95),
+		Vector3(13.1, 0.0, -21.95),
+		Vector3(13.1, 0.0, -28.4),
+		Vector3(19.5, 0.0, -28.4),
+		Vector3(19.5, 0.0, -18.0),
+		Vector3(2.0, 0.0, -15.8),
+		Vector3(2.0, 0.0, -11.2),
+		Vector3(-3.45, 0.0, -11.2),
+		Vector3(-3.45, 0.0, -14.75),
+	]
+	var route_position: Vector3 = platt.global_position
+	for route_point: Vector3 in route_points:
+		var route_distance: float = route_point.distance_to(route_position)
+		var route_direction: Vector3 = (route_point - route_position).normalized()
+		var route_attempts: int = 0
+		while platt.global_position.distance_to(route_point) > 0.08 and route_attempts < 500:
+			route_attempts += 1
+			if not controller.move_actor(route_direction * minf(0.25, route_distance)):
+				break
+			route_distance = route_point.distance_to(platt.global_position)
+		route_position = platt.global_position
+	_check(platt.global_position.distance_to(TacticalShowcase.ESCAPE_POSITION) <= 0.12, "real controller can walk the full vehicle escape route")
+	controller.set_movement_locked(true)
+	var blocked_position: Vector3 = platt.global_position
+	_check(not controller.move_actor(Vector3(0.0, 0.0, -0.25)), "locked controller rejects movement")
+	_check(platt.global_position.is_equal_approx(blocked_position), "locked controller leaves player position unchanged")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _create_actor(actor_id: String, position: Vector3, parent: Node = null) -> Actor:
+	var actor: Actor = Actor.new()
+	actor.name = "Actor_%s" % actor_id
+	actor.profile = ActorProfileRegistry.get_profile(actor_id)
+	actor.position = position
+	if parent == null:
+		parent = self
+	parent.add_child(actor)
+	return actor
+
+
+func _create_subject_vehicle(parent: Node3D) -> Node3D:
+	var spec: CrashVehicleSpec = CrashLayout.build_vehicle_specs()[CrashRoster.VEHICLE_SUBJECT] as CrashVehicleSpec
+	var vehicle: Node3D = CrashVehicleFactory.create_vehicle(
+		spec.length, spec.width, spec.body_color, spec.roof_color,
+		CrashVehicleFactory.DEFAULT_WHEEL_RADIUS, spec.seats
+	)
+	vehicle.name = CrashRoster.VEHICLE_SUBJECT
+	vehicle.position = CrashGeometry.SUBJECT_FINAL
+	parent.add_child(vehicle)
+	return vehicle
+
+
+func _create_vehicle_at(parent: Node3D, vehicle_id: String, position: Vector3) -> Node3D:
+	var spec: CrashVehicleSpec = CrashLayout.build_vehicle_specs()[vehicle_id] as CrashVehicleSpec
+	var vehicle: Node3D = CrashVehicleFactory.create_vehicle(
+		spec.length, spec.width, spec.body_color, spec.roof_color,
+		CrashVehicleFactory.DEFAULT_WHEEL_RADIUS, spec.seats
+	)
+	vehicle.name = vehicle_id
+	vehicle.position = position
+	parent.add_child(vehicle)
+	return vehicle
+
+
+func _check(condition: bool, description: String) -> void:
+	if not condition:
+		_failures.append(description)
+
+
+func _find_log_index(log: Array[String], fragment: String) -> int:
+	for index: int in range(log.size()):
+		if log[index].contains(fragment):
+			return index
+	return -1

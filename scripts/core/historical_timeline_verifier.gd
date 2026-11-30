@@ -30,6 +30,7 @@ func _run() -> void:
 		_finish()
 		return
 	_validate_event_data(timeline)
+	_validate_subject_escape_order(timeline)
 	_simulate_full_timeline(manager, timeline)
 	_finish()
 
@@ -82,6 +83,28 @@ func _validate_event_data(timeline: TimelineData) -> void:
 	_check(not has_fire, "timeline carries no simulated fire events")
 
 
+func _validate_subject_escape_order(timeline: TimelineData) -> void:
+	var events_by_id: Dictionary = {}
+	for event: TimelineEvent in timeline.events:
+		events_by_id[event.event_id] = event
+	var platt_exit: TimelineEvent = events_by_id.get("phase_2_platt_window_hood_cover", null) as TimelineEvent
+	var matix_incapacitated: TimelineEvent = events_by_id.get("phase_1_matix_incapacitated", null) as TimelineEvent
+	var matix_recovers: TimelineEvent = events_by_id.get("phase_4_matix_regains_consciousness", null) as TimelineEvent
+	var matix_exit: TimelineEvent = events_by_id.get("phase_4_matix_crawls_from_patient", null) as TimelineEvent
+	var matix_enters_buick: TimelineEvent = events_by_id.get("phase_4_suspects_enter_buick", null) as TimelineEvent
+	_check(platt_exit != null, "replay includes Platt's explicit window, hood, and cover route")
+	_check(matix_incapacitated != null and matix_recovers != null and matix_exit != null, "replay includes Matix's incapacitation, recovery, and crawl-out")
+	if platt_exit != null:
+		var waypoints: Array = platt_exit.parameters.get("waypoints", [])
+		_check(waypoints.size() >= 4 and (waypoints[0] as Vector3).is_equal_approx(Vector3(10.02, 0.0, -22.45)), "Platt crosses the cabin from the passenger-seat position")
+		_check(waypoints.size() >= 4 and (waypoints[2] as Vector3).is_equal_approx(Vector3(10.9, 0.0, -21.95)), "Platt's route reaches the passenger-window exit")
+		_check(waypoints.size() >= 4 and (waypoints[3] as Vector3).is_equal_approx(Vector3(12.9, 0.0, -28.4)), "Platt's route crosses the Cutlass hood")
+	if matix_incapacitated != null and matix_recovers != null and matix_exit != null and matix_enters_buick != null:
+		_check(matix_incapacitated.timestamp_seconds < matix_recovers.timestamp_seconds, "Matix recovers after being incapacitated")
+		_check(matix_recovers.timestamp_seconds < matix_exit.timestamp_seconds, "Matix crawls out after regaining consciousness")
+		_check(matix_exit.timestamp_seconds < matix_enters_buick.timestamp_seconds, "Matix reaches the Buick after crawling from the Monte Carlo")
+
+
 func _simulate_full_timeline(manager: Node, timeline: TimelineData) -> void:
 	var actors_by_id: Dictionary = {}
 	for occupant: SceneOccupant in CrashRoster.build_occupants():
@@ -103,7 +126,7 @@ func _simulate_full_timeline(manager: Node, timeline: TimelineData) -> void:
 		if event.parameters.has("waypoints"):
 			waypoint_event_count += 1
 	_check(move_targets.size() > 0, "timeline carries MOVE_TO events to verify")
-	_check(waypoint_event_count == 6, "all six source-labeled movement events include explicit waypoints")
+	_check(waypoint_event_count == 7, "all seven source-labeled movement events include explicit waypoints")
 	manager.reset(timeline)
 	manager.play()
 	while manager.is_playing:

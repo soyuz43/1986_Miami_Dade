@@ -60,11 +60,8 @@ func _run() -> void:
 			crash_scene._start_tactical_run()
 			await get_tree().physics_frame
 			_check(crash_scene._run_mode == CrashScene.RunMode.TACTICAL, "tactical action enters a separate run mode")
-			_check(SimulationManager.active_timeline != null and SimulationManager.is_playing, "tactical run plays the movement-only timeline")
-			_check(not SimulationManager.event_log.is_empty(), "tactical run starts an NPC route immediately")
-			for entry: TimelineEventLogEntry in SimulationManager.event_log:
-				_check(entry.event_type == TimelineEvent.EventType.MOVE_TO, "tactical playback excludes non-movement events")
-				_check(entry.actor_id != crash_scene._selected_actor.profile.actor_id, "tactical playback excludes the player actor")
+			_check(SimulationManager.active_timeline == null and not SimulationManager.is_playing, "tactical run does not consume the historical timeline clock")
+			_check(SimulationManager.event_log.is_empty(), "tactical run keeps live actions outside the baseline event log")
 			_check(
 				crash_scene.get_node_or_null("ModeledTacticalCover") == null,
 				"tactical run does not add a synthetic wall to the historical scene"
@@ -90,6 +87,7 @@ func _run() -> void:
 			await get_tree().physics_frame
 			_check(crash_scene._tactical_showcase.target_actor != null, "%s has an opposing tactical target" % occupant.occupant_id)
 			_check(crash_scene._selected_actor.current_weapon != null, "%s has a modeled tactical weapon" % occupant.occupant_id)
+			_check(SimulationManager.active_timeline == null, "%s tactical combat does not overwrite the historical timeline" % occupant.occupant_id)
 			if occupant.occupant_id == "richard_manauzzi":
 				_check(crash_scene._selected_actor.current_weapon == crash_scene._selected_actor.profile.starting_weapon, "Manauzzi receives the modeled tactical weapon")
 				var aimed_yaw: float = wrapf(opening_rotation.y + PI * 0.5, -PI, PI)
@@ -189,12 +187,13 @@ func _exercise_tactical_run(scene: CrashScene) -> String:
 		return "unavailable"
 
 	var initial_ammo: int = selected_actor.current_ammo
+	_check(
+		initial_ammo == selected_actor.current_weapon.magazine_size,
+		"tactical reset restores a full magazine"
+	)
 	var target_health: float = target.current_health
 	var movement_event_count: int = SimulationManager.event_log.size()
-	var line_to_target: Vector3 = target.global_position - selected_actor.global_position
-	line_to_target.y = 0.0
-	var cover_side: Vector3 = line_to_target.normalized().cross(Vector3.UP)
-	selected_actor.global_position += cover_side * 4.0
+	selected_actor.global_position = target.global_position + Vector3(6.0, 0.0, 0.0)
 	scene._first_person.look_at_world_position(target.global_position + Vector3.UP * 0.85)
 	await get_tree().physics_frame
 	scene._on_fire_requested()

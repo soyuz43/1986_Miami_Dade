@@ -14,6 +14,7 @@ enum ActorState {
 enum Posture {
 	SEATED,
 	STANDING,
+	CROUCHED,
 }
 
 const DEFAULT_RANDOM_SEED: int = 1
@@ -21,10 +22,12 @@ const ZERO_BARRIER_DENSITY: float = 0.0
 const AGENT_BODY_HEIGHT: float = 1.70
 const AGENT_BODY_RADIUS: float = 0.30
 const SEATED_BODY_HEIGHT: float = 0.86
+const CROUCHED_BODY_HEIGHT: float = 1.18
 const POSTURE_TRANSITION_DURATION: float = 0.55
 const VISUAL_PIVOT_HEIGHT: float = 0.30
 const SEATED_EYE_HEIGHT: float = 0.72
 const STANDING_EYE_HEIGHT: float = 1.62
+const CROUCHED_EYE_HEIGHT: float = 0.94
 const HEAD_BODY_TOP: float = 1.62
 const DEATH_FALL_DURATION: float = 0.28
 const DEATH_FALL_ANGLE: float = PI * 0.5
@@ -83,9 +86,12 @@ func _process(delta: float) -> void:
 func set_seated(value: bool, transition_duration: float = POSTURE_TRANSITION_DURATION) -> void:
 	if current_state == ActorState.DEAD:
 		return
-	posture = Posture.SEATED if value else Posture.STANDING
+	if value:
+		posture = Posture.SEATED
+	else:
+		posture = Posture.CROUCHED if posture == Posture.CROUCHED else Posture.STANDING
 	_posture_start_height = body_height
-	_posture_target_height = SEATED_BODY_HEIGHT if value else AGENT_BODY_HEIGHT
+	_posture_target_height = _target_height_for_posture()
 	_posture_transition_duration = maxf(transition_duration, 0.0)
 	_posture_transition_elapsed = 0.0
 	if _posture_transition_duration <= 0.0:
@@ -93,13 +99,56 @@ func set_seated(value: bool, transition_duration: float = POSTURE_TRANSITION_DUR
 		_sync_body_height()
 
 
+func set_crouched(value: bool, transition_duration: float = POSTURE_TRANSITION_DURATION) -> void:
+	if current_state == ActorState.DEAD or current_state == ActorState.INCAPACITATED:
+		return
+	if posture == Posture.SEATED:
+		return
+	var target_posture: Posture = Posture.CROUCHED if value else Posture.STANDING
+	if posture == target_posture:
+		return
+	posture = target_posture
+	_posture_start_height = body_height
+	_posture_target_height = _target_height_for_posture()
+	_posture_transition_duration = maxf(transition_duration, 0.0)
+	_posture_transition_elapsed = 0.0
+	if _posture_transition_duration <= 0.0:
+		body_height = _posture_target_height
+		_sync_body_height()
+
+
+func is_crouched() -> bool:
+	return posture == Posture.CROUCHED
+
+
 func get_body_height() -> float:
 	return body_height
 
 
 func get_eye_height() -> float:
+	if posture == Posture.CROUCHED:
+		var crouch_fraction: float = inverse_lerp(
+			CROUCHED_BODY_HEIGHT,
+			AGENT_BODY_HEIGHT,
+			body_height
+		)
+		return lerpf(
+			CROUCHED_EYE_HEIGHT,
+			STANDING_EYE_HEIGHT,
+			clampf(crouch_fraction, 0.0, 1.0)
+		)
 	var posture_fraction: float = inverse_lerp(SEATED_BODY_HEIGHT, AGENT_BODY_HEIGHT, body_height)
 	return lerpf(SEATED_EYE_HEIGHT, STANDING_EYE_HEIGHT, clampf(posture_fraction, 0.0, 1.0))
+
+
+func _target_height_for_posture() -> float:
+	match posture:
+		Posture.SEATED:
+			return SEATED_BODY_HEIGHT
+		Posture.CROUCHED:
+			return CROUCHED_BODY_HEIGHT
+		_:
+			return AGENT_BODY_HEIGHT
 
 
 func get_or_create_visual_pivot() -> Node3D:
