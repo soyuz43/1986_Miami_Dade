@@ -8,7 +8,9 @@ const VISUAL_CLEARANCE: float = 0.05
 const ROAD_WIDTH: float = 11.0
 const ROAD_CENTER_X: float = 0.0
 const ROAD_LENGTH: float = 300.0
-const SIDEWALK_WIDTH: float = 3.0
+const SIDEWALK_WIDTH: float = 3.2
+const FRONT_YARD_DEPTH: float = 16.0
+const FRONT_YARD_LENGTH: float = 30.0
 
 const SUBJECT_LANE_X: float = -1.0
 const MANAUZZI_LANE_X: float = 0.9

@@ -166,15 +166,19 @@ what the simulation should follow, but this is a **known disputed point**.
   The road runs north-south along 82nd Avenue, so the road is a strip along the **Z axis**.
   The subject vehicle travels **southbound** at the stop, then performs a **U-turn** to northbound.
 - The subject car ends **facing northbound** (FBI-1 is explicit on this), wedged in a residential
-  front-yard/driveway on the **west side of 82nd Avenue**, against a **tree** and a **parked
+  front-yard/driveway at 12201 Southwest 82nd Avenue, against a **tree** and a **parked
   civilian car**, with **Manauzzi's FBI car** in contact and **two other FBI cars flanking**.
+- The narrative does not explicitly state which cardinal side contains that front yard. The
+  current blockout places it east of the avenue; this is an editable inference from the reported
+  west-side wall and Hanlon/Mireles crossing the street, not a confirmed site measurement.
 - The Hanlon/Mireles FBI car comes to rest against a **wall on the west side** of 82nd Avenue,
   slightly south of the subject vehicle.
 - Grogan/Dove's car is **behind (south of)** the subject vehicle after a U-turn.
 - Risner/Orrantia's car arrives and stages on the west side, north-west of the scene.
 
-These are the **only** spatial facts with reasonable support. Everything else — exact distances,
-driveway depth, which side of the street the front yard is on — is an estimate.
+These are the **only** spatial facts with reasonable support. Exact distances, driveway depth,
+and the front yard's cardinal side remain estimates or inferences. The working coordinates,
+nominal units, and layout dimensions are listed in `docs/SCENE_COORDINATES.md`.
 
 ### Animation structure (Milestone 1)
 Deterministic, keyframed, no physics. The playback uses the **MH-1 ordering** for the initial
