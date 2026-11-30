@@ -1,19 +1,11 @@
 class_name TacticalShowcase
 extends RefCounted
 
-const TARGET_BODY_HEIGHT: float = 1.70
-const TARGET_BODY_RADIUS: float = 0.30
-const COVER_DISTANCE: float = 1.8
-const COVER_WIDTH: float = 2.4
-const COVER_HEIGHT: float = 1.9
-const COVER_DEPTH: float = 0.36
 const SHOT_RANGE: float = 60.0
 const MOVEMENT_LOG_INTERVAL: float = 0.75
 
 var selected_actor: Actor = null
 var target_actor: Actor = null
-var cover_body: StaticBody3D = null
-var target_hitbox: Area3D = null
 var intervention_log: Array[String] = []
 var _last_logged_position: Vector3 = Vector3.ZERO
 
@@ -26,8 +18,6 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 	if selected_actor == null or target_actor == null:
 		return false
 
-	_add_target_hitbox()
-	_add_cover(parent)
 	_last_logged_position = selected_actor.global_position
 	_record("START POSITION: (%.1f, %.1f, %.1f)." % [
 		_last_logged_position.x,
@@ -40,8 +30,8 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 		_record("MODELED LOADOUT: assigned %s; this differs from the post-crash historical equipment state." % _weapon_name())
 	else:
 		_record("LOADOUT: %s, %d rounds." % [_weapon_name(), selected_actor.current_ammo])
-	_record("MODELED SCENARIO: %s is a stationary opposing target; other participants remain static." % _actor_name(target_actor))
-	_record("MODELED COVER: temporary collision-backed barrier; its placement is not a historical claim.")
+	_record("MODELED SCENARIO: %s is the opposing target; other participants with authored routes follow the source-labeled movement timeline. NPC combat is disabled." % _actor_name(target_actor))
+	_record("NO SYNTHETIC COVER: scene geometry remains unobstructed by tactical-only barriers.")
 	return true
 
 
@@ -53,16 +43,6 @@ func record_movement(position: Vector3) -> void:
 
 
 func clear_scene_objects() -> void:
-	if cover_body != null and is_instance_valid(cover_body):
-		if cover_body.get_parent() != null:
-			cover_body.get_parent().remove_child(cover_body)
-		cover_body.free()
-	if target_hitbox != null and is_instance_valid(target_hitbox):
-		if target_hitbox.get_parent() != null:
-			target_hitbox.get_parent().remove_child(target_hitbox)
-		target_hitbox.free()
-	cover_body = null
-	target_hitbox = null
 	selected_actor = null
 	target_actor = null
 
@@ -87,25 +67,30 @@ func fire(camera: Camera3D) -> void:
 	query.collision_mask = 1
 	query.collide_with_areas = true
 	query.collide_with_bodies = true
+	var excluded_bodies: Array[RID] = []
+	var player_collider: CollisionObject3D = selected_actor.get_node_or_null(
+		"VisualPivot/AgentCollider"
+	) as CollisionObject3D
+	if player_collider != null:
+		excluded_bodies.append(player_collider.get_rid())
+	query.exclude = excluded_bodies
 	var hit: Dictionary = camera.get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		_record("SHOT: MISS; no modeled collider on the ray. Ammo %d." % selected_actor.current_ammo)
 		return
 
 	var collider: Object = hit.get("collider") as Object
-	if collider == target_hitbox:
-		var health_before: float = target_actor.current_health
-		target_actor.take_damage(selected_actor.current_weapon.damage_base, "TORSO")
+	var hit_actor: Actor = _actor_from_collider(collider)
+	if hit_actor != null:
+		var health_before: float = hit_actor.current_health
+		hit_actor.take_damage(selected_actor.current_weapon.damage_base, "TORSO")
 		_record("SHOT: HIT %s for %.1f modeled damage; health %.1f -> %.1f; ammo %d." % [
-			_actor_name(target_actor),
+			_actor_name(hit_actor),
 			selected_actor.current_weapon.damage_base,
 			health_before,
-			target_actor.current_health,
+			hit_actor.current_health,
 			selected_actor.current_ammo,
 		])
-		return
-	if collider == cover_body:
-		_record("SHOT: BLOCKED by modeled cover; ammo %d." % selected_actor.current_ammo)
 		return
 	_record("SHOT: BLOCKED by %s; ammo %d." % [str(collider), selected_actor.current_ammo])
 
@@ -153,55 +138,13 @@ func _find_nearest_opponent(actors: Array[Actor], selected: Actor) -> Actor:
 	return nearest
 
 
-func _add_target_hitbox() -> void:
-	target_hitbox = Area3D.new()
-	target_hitbox.name = "TacticalTargetHitbox"
-	target_hitbox.collision_layer = 1
-	target_hitbox.collision_mask = 0
-	target_hitbox.monitoring = false
-	target_actor.add_child(target_hitbox)
-	var collision: CollisionShape3D = CollisionShape3D.new()
-	var capsule: CapsuleShape3D = CapsuleShape3D.new()
-	capsule.radius = TARGET_BODY_RADIUS
-	capsule.height = TARGET_BODY_HEIGHT
-	collision.shape = capsule
-	collision.position.y = TARGET_BODY_HEIGHT * 0.5
-	target_hitbox.add_child(collision)
-
-
-func _add_cover(parent: Node3D) -> void:
-	var line: Vector3 = target_actor.global_position - selected_actor.global_position
-	line.y = 0.0
-	var distance: float = line.length()
-	var direction: Vector3 = line.normalized() if distance > 0.01 else Vector3.FORWARD
-	var yaw: float = atan2(-direction.x, -direction.z)
-	var cover_offset: float = minf(COVER_DISTANCE, maxf(distance * 0.4, 0.6))
-	var center: Vector3 = selected_actor.global_position + direction * cover_offset
-	center.y = COVER_HEIGHT * 0.5
-
-	cover_body = StaticBody3D.new()
-	cover_body.name = "ModeledTacticalCover"
-	cover_body.collision_layer = 1
-	cover_body.collision_mask = 1
-	cover_body.position = center
-	cover_body.rotation.y = yaw
-	parent.add_child(cover_body)
-
-	var mesh_instance: MeshInstance3D = MeshInstance3D.new()
-	var mesh: BoxMesh = BoxMesh.new()
-	mesh.size = Vector3(COVER_WIDTH, COVER_HEIGHT, COVER_DEPTH)
-	mesh_instance.mesh = mesh
-	var material: StandardMaterial3D = StandardMaterial3D.new()
-	material.albedo_color = Color(0.43, 0.42, 0.38)
-	material.roughness = 0.95
-	mesh_instance.material_override = material
-	cover_body.add_child(mesh_instance)
-
-	var collision: CollisionShape3D = CollisionShape3D.new()
-	var box: BoxShape3D = BoxShape3D.new()
-	box.size = mesh.size
-	collision.shape = box
-	cover_body.add_child(collision)
+func _actor_from_collider(collider: Object) -> Actor:
+	var node: Node = collider as Node
+	while node != null:
+		if node is Actor:
+			return node as Actor
+		node = node.get_parent()
+	return null
 
 
 func _record(description: String) -> void:

@@ -161,7 +161,8 @@ func _build_vehicles() -> void:
 func _create_vehicle(vehicle_id: String) -> Node3D:
 	var spec: CrashVehicleSpec = _specs[vehicle_id]
 	var vehicle: Node3D = CrashVehicleFactory.create_vehicle(
-		spec.length, spec.width, spec.body_color, spec.roof_color
+		spec.length, spec.width, spec.body_color, spec.roof_color,
+		CrashVehicleFactory.DEFAULT_WHEEL_RADIUS, spec.seats
 	)
 	vehicle.name = spec.vehicle_id
 	add_child(vehicle)

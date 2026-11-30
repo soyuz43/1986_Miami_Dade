@@ -10,7 +10,9 @@ const DEFAULT_LENGTH: float = 4.9
 const DEFAULT_WIDTH: float = 1.9
 const DEFAULT_WHEEL_RADIUS: float = 0.35
 
-const GLASS_COLOR: Color = Color(0.05, 0.06, 0.07)
+const CABIN_COLOR: Color = Color(0.10, 0.11, 0.12)
+const SEAT_COLOR: Color = Color(0.16, 0.17, 0.18)
+const WINDOW_COLOR: Color = Color(0.32, 0.39, 0.42, 0.24)
 const TYRE_COLOR: Color = Color(0.04, 0.04, 0.05)
 const HEADLIGHT_COLOR: Color = Color(0.85, 0.85, 0.75)
 const TAILLIGHT_COLOR: Color = Color(0.55, 0.07, 0.06)
@@ -21,7 +23,8 @@ static func create_vehicle(
 	width: float = DEFAULT_WIDTH,
 	body_color: Color = Color(0.12, 0.12, 0.14),
 	roof_color: Color = Color(0.10, 0.10, 0.12),
-	wheel_radius: float = DEFAULT_WHEEL_RADIUS
+	wheel_radius: float = DEFAULT_WHEEL_RADIUS,
+	seat_anchors: Array[SeatAnchor] = []
 ) -> Node3D:
 	var root: Node3D = Node3D.new()
 	root.name = "Vehicle"
@@ -29,27 +32,33 @@ static func create_vehicle(
 	var lower_body: MeshInstance3D = MeshInstance3D.new()
 	lower_body.name = "LowerBody"
 	var body_mesh: BoxMesh = BoxMesh.new()
-	body_mesh.size = Vector3(width, 0.62, length)
+	body_mesh.size = Vector3(width, 0.32, length)
 	lower_body.mesh = body_mesh
-	lower_body.position.y = 0.66
+	lower_body.position.y = 0.51
 	lower_body.material_override = _make_material(body_color, 0.45)
 	root.add_child(lower_body)
 
-	var glass: MeshInstance3D = MeshInstance3D.new()
-	glass.name = "Glass"
-	var glass_mesh: BoxMesh = BoxMesh.new()
-	glass_mesh.size = Vector3(width * 0.92, 0.50, length * 0.44)
-	glass.mesh = glass_mesh
-	glass.position = Vector3(0.0, 1.04, 0.05)
-	glass.material_override = _make_material(GLASS_COLOR, 0.20)
-	root.add_child(glass)
+	var cabin: Node3D = Node3D.new()
+	cabin.name = "Cabin"
+	root.add_child(cabin)
+	_build_cabin(cabin, length, width, seat_anchors)
+
+	for side: int in [-1, 1]:
+		var door: MeshInstance3D = MeshInstance3D.new()
+		door.name = "DoorPanelLeft" if side < 0 else "DoorPanelRight"
+		var door_mesh: BoxMesh = BoxMesh.new()
+		door_mesh.size = Vector3(0.12, 0.42, length * 0.70)
+		door.mesh = door_mesh
+		door.position = Vector3(side * (width * 0.5 - 0.04), 0.80, 0.0)
+		door.material_override = _make_material(body_color, 0.48)
+		root.add_child(door)
 
 	var roof: MeshInstance3D = MeshInstance3D.new()
 	roof.name = "Roof"
 	var roof_mesh: BoxMesh = BoxMesh.new()
 	roof_mesh.size = Vector3(width * 0.87, 0.12, length * 0.40)
 	roof.mesh = roof_mesh
-	roof.position = Vector3(0.0, 1.34, 0.05)
+	roof.position = Vector3(0.0, 1.55, 0.05)
 	roof.material_override = _make_material(roof_color, 0.55)
 	root.add_child(roof)
 
@@ -99,6 +108,105 @@ static func create_vehicle(
 			root.add_child(wheel)
 
 	return root
+
+
+static func _build_cabin(
+		parent: Node3D,
+		length: float,
+		width: float,
+		seat_anchors: Array[SeatAnchor]
+) -> void:
+	var window_material: StandardMaterial3D = _make_material(WINDOW_COLOR, 0.18)
+	window_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	window_material.albedo_color = WINDOW_COLOR
+	var window_specs: Array[Dictionary] = [
+		{"name": "Windshield", "size": Vector3(width * 0.78, 0.48, 0.025), "position": Vector3(0.0, 1.23, -length * 0.28)},
+		{"name": "RearWindow", "size": Vector3(width * 0.78, 0.44, 0.025), "position": Vector3(0.0, 1.23, length * 0.27)},
+	]
+	for side: int in [-1, 1]:
+		for window_index: int in range(2):
+			var window_z: float = -0.55 if window_index == 0 else 0.78
+			window_specs.append({
+				"name": "SideWindow%s%d" % ["Left" if side < 0 else "Right", window_index + 1],
+				"size": Vector3(0.025, 0.42, 0.78),
+				"position": Vector3(side * width * 0.43, 1.23, window_z),
+			})
+	for window_spec: Dictionary in window_specs:
+		var window_mesh: MeshInstance3D = MeshInstance3D.new()
+		window_mesh.name = str(window_spec["name"])
+		var window_box: BoxMesh = BoxMesh.new()
+		window_box.size = window_spec["size"]
+		window_mesh.mesh = window_box
+		window_mesh.position = window_spec["position"]
+		window_mesh.material_override = window_material
+		parent.add_child(window_mesh)
+
+	var dashboard: MeshInstance3D = MeshInstance3D.new()
+	dashboard.name = "Dashboard"
+	var dashboard_mesh: BoxMesh = BoxMesh.new()
+	dashboard_mesh.size = Vector3(width * 0.82, 0.20, 0.30)
+	dashboard.mesh = dashboard_mesh
+	dashboard.position = Vector3(0.0, 0.91, -length * 0.31)
+	dashboard.material_override = _make_material(CABIN_COLOR, 0.75)
+	parent.add_child(dashboard)
+
+	var steering_wheel: MeshInstance3D = MeshInstance3D.new()
+	steering_wheel.name = "SteeringWheel"
+	var steering_mesh: TorusMesh = TorusMesh.new()
+	steering_mesh.inner_radius = 0.16
+	steering_mesh.outer_radius = 0.21
+	steering_wheel.mesh = steering_mesh
+	steering_wheel.position = Vector3(-width * 0.22, 1.08, -length * 0.16)
+	steering_wheel.rotation.x = PI * 0.5
+	steering_wheel.material_override = _make_material(CABIN_COLOR, 0.55)
+	parent.add_child(steering_wheel)
+
+	for seat: SeatAnchor in seat_anchors:
+		if seat == null:
+			continue
+		var seat_root: Node3D = Node3D.new()
+		seat_root.name = "InteriorSeat_%d" % int(seat.seat_id)
+		seat_root.position = seat.local_position
+		seat_root.rotation.y = deg_to_rad(seat.local_yaw_degrees)
+		parent.add_child(seat_root)
+		_add_cabin_box(
+			seat_root,
+			"Cushion",
+			Vector3(0.62, 0.14, 0.56),
+			Vector3(0.0, -0.07, 0.08),
+			_make_material(SEAT_COLOR, 0.95)
+		)
+		_add_cabin_box(
+			seat_root,
+			"Backrest",
+			Vector3(0.62, 0.64, 0.16),
+			Vector3(0.0, 0.30, 0.30),
+			_make_material(SEAT_COLOR, 0.95)
+		)
+		_add_cabin_box(
+			seat_root,
+			"Headrest",
+			Vector3(0.40, 0.20, 0.16),
+			Vector3(0.0, 0.68, 0.33),
+			_make_material(SEAT_COLOR, 0.95)
+		)
+
+
+static func _add_cabin_box(
+		parent: Node3D,
+		box_name: String,
+		size: Vector3,
+		position: Vector3,
+		material: Material
+) -> void:
+	var mesh_instance: MeshInstance3D = MeshInstance3D.new()
+	mesh_instance.name = box_name
+	var box: BoxMesh = BoxMesh.new()
+	box.size = size
+	mesh_instance.mesh = box
+	mesh_instance.position = position
+	mesh_instance.material_override = material
+	parent.add_child(mesh_instance)
 
 
 static func add_label(parent: Node3D, text: String, height: float = 2.1) -> Label3D:

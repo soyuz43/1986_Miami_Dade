@@ -70,3 +70,11 @@ participant opening positions and their source confidence.
 Before treating the scene as spatially validated, transcribe the relevant source diagrams and
 photographs, record their scale/orientation and uncertainty, then update `CrashGeometry` and this
 table together.
+
+Timeline `MOVE_TO` events may include intermediate waypoints. These deterministic paths make the
+graybox movement legible; the sources support the described movements and broad destinations, not
+the exact route geometry. Waypoints are illustrative estimates paced by each actor's configured
+movement speed. They are not collision-validated or surveyed tracks.
+
+In the tactical branch, non-player participants follow only these movement events; the selected
+character remains player-controlled, and timeline combat/state events are not replayed as NPC AI.

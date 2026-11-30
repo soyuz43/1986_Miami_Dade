@@ -60,10 +60,19 @@ func _run() -> void:
 			crash_scene._start_tactical_run()
 			await get_tree().physics_frame
 			_check(crash_scene._run_mode == CrashScene.RunMode.TACTICAL, "tactical action enters a separate run mode")
-			_check(SimulationManager.active_timeline == null and not SimulationManager.is_playing, "tactical run pauses the canonical timeline")
-			_check(SimulationManager.event_log.is_empty(), "tactical actions do not enter the baseline event log")
-			_check(crash_scene._tactical_showcase.cover_body is StaticBody3D, "tactical run creates collision-backed cover")
-			_check(crash_scene._tactical_showcase.target_hitbox is Area3D, "tactical run creates a raycast target")
+			_check(SimulationManager.active_timeline != null and SimulationManager.is_playing, "tactical run plays the movement-only timeline")
+			_check(not SimulationManager.event_log.is_empty(), "tactical run starts an NPC route immediately")
+			for entry: TimelineEventLogEntry in SimulationManager.event_log:
+				_check(entry.event_type == TimelineEvent.EventType.MOVE_TO, "tactical playback excludes non-movement events")
+				_check(entry.actor_id != crash_scene._selected_actor.profile.actor_id, "tactical playback excludes the player actor")
+			_check(
+				crash_scene.get_node_or_null("ModeledTacticalCover") == null,
+				"tactical run does not add a synthetic wall to the historical scene"
+			)
+			_check(
+				crash_scene._tactical_showcase.target_actor.get_node_or_null("VisualPivot/AgentCollider") is StaticBody3D,
+				"tactical target uses its shared agent collider"
+			)
 			var first_tactical_log: String = await _exercise_tactical_run(crash_scene)
 			crash_scene._start_tactical_run()
 			await get_tree().physics_frame
@@ -132,6 +141,22 @@ func _check_handoff(scene: CrashScene, occupant: SceneOccupant, handoff_name: St
 	_check(not scene._player_active, "%s leaves the player unpossessed during mode selection" % context)
 	_check(selected_actor != null, "%s creates the selected actor" % context)
 	_check(_count_actors(scene) == CrashRoster.build_occupants().size(), "%s creates all historical participants" % context)
+	for child: Node in scene.get_children():
+		if not child is Actor:
+			continue
+		var actor: Actor = child as Actor
+		var agent_collider: StaticBody3D = actor.get_node_or_null(
+			"VisualPivot/AgentCollider"
+		) as StaticBody3D
+		_check(agent_collider != null, "%s gives %s a modeled collider" % [context, actor.profile.actor_id])
+		if agent_collider != null:
+			var collision_shape: CollisionShape3D = agent_collider.get_node_or_null(
+				"CollisionShape3D"
+			) as CollisionShape3D
+			_check(
+				collision_shape != null and collision_shape.shape is CapsuleShape3D,
+				"%s gives %s a capsule-shaped collider" % [context, actor.profile.actor_id]
+			)
 	if selected_actor == null:
 		return
 	_check(selected_actor.profile != null, "%s actor has a profile" % context)
@@ -165,28 +190,34 @@ func _exercise_tactical_run(scene: CrashScene) -> String:
 
 	var initial_ammo: int = selected_actor.current_ammo
 	var target_health: float = target.current_health
-	var blocked_position: Vector3 = tactical.cover_body.global_position
-	blocked_position.y = selected_actor.global_position.y
-	_check(not scene._first_person._can_occupy(blocked_position), "player capsule cannot move through tactical cover")
-	scene._on_fire_requested()
-	_check(selected_actor.current_ammo == initial_ammo - 1, "cover-blocked shot consumes one round")
-	_check(is_equal_approx(target.current_health, target_health), "cover blocks damage to the target")
-	_check(tactical.intervention_log.back().contains("BLOCKED by modeled cover"), "blocked shot appears in the separate intervention log")
-
-	var cover_side: Vector3 = tactical.cover_body.global_transform.basis.x
+	var movement_event_count: int = SimulationManager.event_log.size()
+	var line_to_target: Vector3 = target.global_position - selected_actor.global_position
+	line_to_target.y = 0.0
+	var cover_side: Vector3 = line_to_target.normalized().cross(Vector3.UP)
 	selected_actor.global_position += cover_side * 4.0
 	scene._first_person.look_at_world_position(target.global_position + Vector3.UP * 0.85)
 	await get_tree().physics_frame
-	var health_before_hit: float = target.current_health
 	scene._on_fire_requested()
-	_check(target.current_health < health_before_hit, "clear raycast applies modeled damage to the target (%s)" % tactical.intervention_log.back())
-	_check(SimulationManager.event_log.is_empty(), "player shots remain outside the canonical timeline log")
+	_check(selected_actor.current_ammo == initial_ammo - 1, "clear tactical shot consumes one round")
+	_check(target.current_health < target_health, "clear raycast applies modeled damage to the target (%s)" % tactical.intervention_log.back())
+	_check(SimulationManager.event_log.size() == movement_event_count, "player shots remain outside the NPC movement log")
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_check(scene.status_label.text == "MODELED TACTICAL RUN", "tactical top HUD remains a fixed mode heading")
 	_check(
 		scene._tactical_status_label.text == tactical.get_status_text(),
 		"tactical HUD readout stays synchronized with ammo and target health"
+	)
+	target.set_actor_state(Actor.ActorState.DEAD)
+	await get_tree().create_timer(Actor.DEATH_FALL_DURATION + 0.08).timeout
+	var target_visual_pivot: Node3D = target.get_node_or_null("VisualPivot") as Node3D
+	_check(
+		target_visual_pivot != null and is_equal_approx(target_visual_pivot.rotation.z, Actor.DEATH_FALL_ANGLE),
+		"dead tactical target falls onto its side"
+	)
+	_check(
+		target.get_node_or_null("VisualPivot/Body") is MeshInstance3D,
+		"dead actor remains visible after the fall"
 	)
 	return str(tactical.intervention_log)
 
@@ -220,6 +251,23 @@ func _check_spawn(
 		"%s uses the historically supported spawn kind" % occupant.occupant_id
 	)
 	_check(not spawn.source.is_empty(), "%s spawn has a source label" % occupant.occupant_id)
+	var scene_parent: Node = sequence.get_parent()
+	var spawned_actor: Actor = scene_parent.get_node_or_null("Actor_%s" % occupant.occupant_id) as Actor
+	_check(spawned_actor != null, "%s handoff actor exists" % occupant.occupant_id)
+	if spawned_actor != null:
+		var should_be_seated: bool = spawn.kind == HistoricalSpawn.Kind.VEHICLE_SEAT
+		_check(
+			spawned_actor.posture == (Actor.Posture.SEATED if should_be_seated else Actor.Posture.STANDING),
+			"%s handoff posture matches its spawn" % occupant.occupant_id
+		)
+		_check(
+			is_equal_approx(
+				spawned_actor.get_body_height(),
+				Actor.SEATED_BODY_HEIGHT if should_be_seated else Actor.AGENT_BODY_HEIGHT
+			),
+			"%s handoff capsule height matches its posture" % occupant.occupant_id
+		)
+		_verify_posture_transition(spawned_actor, occupant.occupant_id)
 
 	if spawn.kind == HistoricalSpawn.Kind.VEHICLE_SEAT:
 		var expected_transform: Transform3D = sequence.get_seat_world_transform(
@@ -234,9 +282,43 @@ func _check_spawn(
 			expected_transform.origin.is_finite(),
 			"%s seat transform is finite" % occupant.occupant_id
 		)
+		var vehicle: Node3D = sequence.get_node_or_null(spawn.vehicle_id) as Node3D
+		var cabin: Node3D = vehicle.get_node_or_null("Cabin") as Node3D if vehicle != null else null
+		_check(cabin != null, "%s vehicle has a modeled cabin" % occupant.occupant_id)
+		if cabin != null:
+			_check(
+				cabin.get_node_or_null("InteriorSeat_%d" % int(spawn.seat_id)) != null,
+				"%s vehicle cabin has its authored seat" % occupant.occupant_id
+			)
 	else:
 		_check(spawn.position.is_finite(), "%s on-foot position is finite" % occupant.occupant_id)
 		_check(not spawn.cover_label.is_empty(), "%s on-foot spawn names its cover area" % occupant.occupant_id)
+
+
+func _verify_posture_transition(actor: Actor, occupant_id: String) -> void:
+	var original_snapshot: Dictionary = actor.capture_state_snapshot()
+	var was_seated: bool = actor.posture == Actor.Posture.SEATED
+	actor.set_seated(not was_seated)
+	actor.advance_simulation(Actor.POSTURE_TRANSITION_DURATION * 0.5)
+	_check(
+		actor.get_body_height() > Actor.SEATED_BODY_HEIGHT
+			and actor.get_body_height() < Actor.AGENT_BODY_HEIGHT,
+		"%s posture change eases through an intermediate capsule height" % occupant_id
+	)
+	var collision_shape: CollisionShape3D = actor.get_node_or_null(
+		"VisualPivot/AgentCollider/CollisionShape3D"
+	) as CollisionShape3D
+	if collision_shape != null and collision_shape.shape is CapsuleShape3D:
+		_check(
+			is_equal_approx((collision_shape.shape as CapsuleShape3D).height, actor.get_body_height()),
+			"%s posture transition updates its hit capsule" % occupant_id
+		)
+	actor.advance_simulation(Actor.POSTURE_TRANSITION_DURATION)
+	_check(
+		actor.posture == (Actor.Posture.STANDING if was_seated else Actor.Posture.SEATED),
+		"%s posture transition reaches its requested state" % occupant_id
+	)
+	actor.restore_state_snapshot(original_snapshot)
 
 
 func _count_actors(parent: Node) -> int:

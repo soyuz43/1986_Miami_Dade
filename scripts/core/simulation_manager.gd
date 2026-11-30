@@ -12,12 +12,20 @@ var _event_cursor: int = 0
 var _ordered_events: Array[TimelineEvent] = []
 var _actor_snapshots: Dictionary = {}
 var _last_timeline: TimelineData = null
+var _movement_only_replay: bool = false
+var _movement_excluded_actor_id: String = ""
 
 
-func reset(timeline: TimelineData = null) -> void:
+func reset(
+		timeline: TimelineData = null,
+		movement_only: bool = false,
+		excluded_actor_id: String = ""
+) -> void:
 	is_playing = false
 	current_time = 0.0
 	playback_speed = 1.0
+	_movement_only_replay = movement_only
+	_movement_excluded_actor_id = excluded_actor_id if movement_only else ""
 	if timeline != null:
 		active_timeline = timeline
 	_last_timeline = active_timeline
@@ -53,6 +61,16 @@ func play() -> void:
 		is_playing = false
 		return
 	is_playing = true
+
+
+func play_from_next_event() -> void:
+	if active_timeline == null:
+		push_warning("Timeline playback requires an active timeline.")
+		return
+	if _event_cursor < _ordered_events.size():
+		var next_event_time: float = maxf(_ordered_events[_event_cursor].timestamp_seconds, current_time)
+		_advance_simulation_time(next_event_time - current_time)
+	play()
 
 
 func pause() -> void:
@@ -100,9 +118,29 @@ func execute_event(event: TimelineEvent) -> String:
 		TimelineEvent.EventType.MOVE_TO:
 			var destination: Variant = event.parameters.get("position")
 			if destination is Vector3:
-				if not actor.move_to(destination):
+				var waypoint_values: Variant = event.parameters.get("waypoints", [])
+				if not (waypoint_values is Array):
+					push_warning("MOVE_TO event '%s' has invalid 'waypoints'; expected an Array of Vector3 points." % event.event_id)
+					return "INVALID_PATH"
+				var waypoints: Array[Vector3] = []
+				for waypoint: Variant in waypoint_values:
+					if not (waypoint is Vector3):
+						push_warning("MOVE_TO event '%s' has invalid 'waypoints'; every point must be a Vector3." % event.event_id)
+						return "INVALID_PATH"
+					waypoints.append(waypoint)
+				var stand_after_waypoint: int = int(event.parameters.get("stand_after_waypoint", -1))
+				if stand_after_waypoint < -1 or stand_after_waypoint >= waypoints.size():
+					push_warning("MOVE_TO event '%s' has an invalid 'stand_after_waypoint'." % event.event_id)
+					return "INVALID_PATH"
+				var arrive_seated: bool = str(event.parameters.get("arrival_posture", "standing")).to_lower() == "seated"
+				if not actor.move_along(destination, waypoints, stand_after_waypoint, arrive_seated):
 					return "MOVE_SKIPPED"
-				print("[T:%.2f] %s MOVE_TO -> %s." % [current_time, _actor_display_name(actor), destination])
+				print("[T:%.2f] %s MOVE_TO -> %s via %d waypoint(s)." % [
+					current_time,
+					_actor_display_name(actor),
+					destination,
+					waypoints.size(),
+				])
 				return "MOVED"
 			push_warning("MOVE_TO event requires a Vector3 'position' parameter.")
 			return "INVALID_POSITION"
@@ -191,6 +229,11 @@ func _refresh_event_order() -> void:
 	for event_index: int in range(active_timeline.events.size()):
 		var event: TimelineEvent = active_timeline.events[event_index]
 		if event == null:
+			continue
+		if _movement_only_replay and (
+			event.event_type != TimelineEvent.EventType.MOVE_TO
+			or event.actor_id == _movement_excluded_actor_id
+		):
 			continue
 		if event.timestamp_seconds < 0.0:
 			push_warning("Timeline event '%s' has a negative timestamp and was excluded." % event.event_id)

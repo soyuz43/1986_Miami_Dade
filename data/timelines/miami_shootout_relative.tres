@@ -36,11 +36,11 @@ actor_id = "richard_manauzzi"
 event_type = 1
 event_id = "phase_1_manauzzi_cover"
 sequence = 3
-description = "Manauzzi crossed to cover behind the west-side wall. The graybox endpoint is estimated from the FBI narrative, not surveyed; travel uses his estimated movement speed along a straight line."
+description = "Manauzzi crossed to cover behind the west-side wall. The graybox endpoint is estimated from the FBI narrative, not surveyed; intermediate waypoints are illustrative, not a documented track."
 source_account = "FBI incident report"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative"
 timestamp_confidence = 2
-parameters = {"position": Vector3(-10.5, 0, -15.0)}
+parameters = {"position": Vector3(-10.5, 0, -15.0), "waypoints": [Vector3(3.0, 0, -22.1), Vector3(-4.5, 0, -20.0), Vector3(-8.5, 0, -17.0)]}
 
 [sub_resource type="Resource" id="TimelineEvent_MatixShotgun"]
 script = ExtResource("2_timeline_event")
@@ -89,11 +89,11 @@ actor_id = "michael_platt"
 event_type = 1
 event_id = "phase_2_platt_exits"
 sequence = 7
-description = "Platt exits the Monte Carlo and moves around the passenger side. The graybox endpoint is estimated; travel uses his estimated movement speed along a straight line."
+description = "Platt exits the Monte Carlo and moves around the passenger side. The graybox endpoint and intermediate waypoint route are estimates, not a documented track."
 source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology, Phase II"
 timestamp_confidence = 2
-parameters = {"position": Vector3(13.2, 0, -25.0)}
+parameters = {"position": Vector3(13.2, 0, -25.0), "stand_after_waypoint": 0, "waypoints": [Vector3(10.8, 0, -22.1), Vector3(12.4, 0, -23.5)]}
 
 [sub_resource type="Resource" id="TimelineEvent_PlattTargetsRisnerOrrantia"]
 script = ExtResource("2_timeline_event")
@@ -115,11 +115,11 @@ actor_id = "john_hanlon"
 event_type = 1
 event_id = "phase_3_hanlon_mireles_cross"
 sequence = 9
-description = "Hanlon crossed from the west-side wall toward the fight. The graybox endpoint is estimated; travel uses his estimated movement speed along a straight line."
+description = "Hanlon crossed from the west-side wall toward the fight. The endpoint and intermediate waypoint route are graybox estimates, not a documented track."
 source_account = "FBI incident report"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative"
 timestamp_confidence = 2
-parameters = {"position": Vector3(-8.2, 0, -20.5)}
+parameters = {"position": Vector3(-8.2, 0, -20.5), "waypoints": [Vector3(-7.4, 0, -15.8)]}
 
 [sub_resource type="Resource" id="TimelineEvent_MirelesCross"]
 script = ExtResource("2_timeline_event")
@@ -128,11 +128,11 @@ actor_id = "edmundo_mireles"
 event_type = 1
 event_id = "phase_3_mireles_cross"
 sequence = 10
-description = "Mireles crossed with Hanlon toward the fight while carrying the Remington 870. Added so both agents named in the source movement are placed, rather than Hanlon alone."
+description = "Mireles crossed with Hanlon toward the fight while carrying the Remington 870. The endpoint and intermediate waypoint route are graybox estimates, not a documented track."
 source_account = "FBI incident report"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative"
 timestamp_confidence = 2
-parameters = {"position": Vector3(-8.45, 0, -21.5)}
+parameters = {"position": Vector3(-8.45, 0, -21.5), "waypoints": [Vector3(-8.0, 0, -17.3)]}
 
 [sub_resource type="Resource" id="TimelineEvent_PlattAttacksVehicle"]
 script = ExtResource("2_timeline_event")
@@ -167,11 +167,11 @@ actor_id = "william_matix"
 event_type = 1
 event_id = "phase_4_suspects_enter_buick"
 sequence = 13
-description = "Matix enters Grogan and Dove's Buick and attempts to escape. The graybox endpoint marks the vehicle; travel uses his estimated movement speed along a straight line, without modeling vehicle entry."
+description = "Matix enters Grogan and Dove's Buick and attempts to escape. The endpoint marks the vehicle; intermediate waypoints are illustrative estimates, and vehicle entry is not modeled."
 source_account = "FBI incident report; FBI historical summary"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami"
 timestamp_confidence = 2
-parameters = {"position": Vector3(-4.8, 0, -15.0)}
+parameters = {"arrival_posture": "seated", "position": Vector3(-4.8, 0, -15.0), "waypoints": [Vector3(9.0, 0, -21.0), Vector3(5.0, 0, -17.0), Vector3(0.0, 0, -15.5)]}
 
 [sub_resource type="Resource" id="TimelineEvent_PlattEntersBuick"]
 script = ExtResource("2_timeline_event")
@@ -180,11 +180,11 @@ actor_id = "michael_platt"
 event_type = 1
 event_id = "phase_4_platt_enters_buick"
 sequence = 14
-description = "Platt enters the same Buick with Matix. The graybox endpoint marks the vehicle; travel uses his estimated movement speed along a straight line, without modeling vehicle entry."
+description = "Platt enters the same Buick with Matix. The endpoint marks the vehicle; intermediate waypoints are illustrative estimates, and vehicle entry is not modeled."
 source_account = "FBI incident report; FBI historical summary"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami"
 timestamp_confidence = 2
-parameters = {"position": Vector3(-4.8, 0, -15.0)}
+parameters = {"arrival_posture": "seated", "position": Vector3(-4.8, 0, -15.0), "waypoints": [Vector3(11.8, 0, -23.0), Vector3(9.0, 0, -18.0), Vector3(3.0, 0, -15.0)]}
 
 [sub_resource type="Resource" id="TimelineEvent_MirelesRevolverAdvance"]
 script = ExtResource("2_timeline_event")

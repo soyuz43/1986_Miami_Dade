@@ -214,6 +214,10 @@ func _start_baseline_replay() -> void:
 func _start_tactical_run() -> void:
 	if _selected_actor == null:
 		return
+	var movement_timeline: TimelineData = load(HISTORICAL_TIMELINE_PATH) as TimelineData
+	if movement_timeline == null:
+		push_error("CrashScene could not load the historical movement timeline at '%s'." % HISTORICAL_TIMELINE_PATH)
+		return
 	_run_mode_panel.visible = false
 	_run_mode = RunMode.TACTICAL
 	_inspect_mode = false
@@ -223,8 +227,11 @@ func _start_tactical_run() -> void:
 	SimulationManager.reset()
 	_rendered_log_size = -1
 	var actors: Array[Actor] = _get_scene_actors()
+	SimulationManager.reset(movement_timeline, true, _selected_actor.profile.actor_id)
 	if not _tactical_showcase.start(self, actors, _selected_actor):
 		push_error("Tactical showcase needs a selected actor and an opposing target.")
+		SimulationManager.active_timeline = null
+		SimulationManager.reset()
 		_run_mode = RunMode.CHOOSING
 		_inspect_mode = true
 		_run_mode_panel.visible = true
@@ -233,6 +240,7 @@ func _start_tactical_run() -> void:
 	_first_person.set_active(true)
 	_first_person.look_at_world_position(_tactical_showcase.target_actor.global_position + Vector3.UP * 0.85)
 	_first_person.set_mouse_captured(true)
+	SimulationManager.play_from_next_event()
 	_player_active = true
 	_tactical_status_label.visible = true
 	_tactical_log_label.visible = true
@@ -261,7 +269,7 @@ func _get_scene_actors() -> Array[Actor]:
 
 func _get_selected_camera_height() -> float:
 	if _selected_spawn != null and _selected_spawn.kind == HistoricalSpawn.Kind.VEHICLE_SEAT:
-		return 0.95
+		return Actor.SEATED_EYE_HEIGHT
 	return 1.62
 
 
@@ -491,8 +499,8 @@ func _update_labels() -> void:
 			help_label.text = "Overview camera  |  T try a tactical run  |  R replay this baseline  |  C inspect camera  |  %s" % COORDINATE_NOTE
 		RunMode.TACTICAL:
 			status_label.text = "MODELED TACTICAL RUN"
-			source_label.text = "MODELED TACTICAL BRANCH — not a historical replay. Direct hits apply fixed weapon damage; the raycast cover and target are demonstration geometry."
-			help_label.text = "WASD move  |  Mouse look  |  Left click fire  |  R reload  |  B return to baseline  |  T restart tactical  |  C overview  |  Esc release mouse"
+			source_label.text = "MODELED TACTICAL BRANCH — not a historical replay. Other participants follow source-labeled movement routes; NPC combat is disabled."
+			help_label.text = "NPC routes run automatically  |  WASD move  |  Mouse look  |  Left click fire  |  R reload  |  B baseline  |  T restart  |  C overview  |  Esc release mouse"
 		_:
 			status_label.text = "Crash settled  |  Press R to replay  |  Press C for camera toggle"
 			source_label.text = "Blockout reconstruction - not a photographic reconstruction. %s" % SOURCE_NOTE

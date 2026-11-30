@@ -11,8 +11,23 @@ enum ActorState {
 	DEAD,
 }
 
+enum Posture {
+	SEATED,
+	STANDING,
+}
+
 const DEFAULT_RANDOM_SEED: int = 1
 const ZERO_BARRIER_DENSITY: float = 0.0
+const AGENT_BODY_HEIGHT: float = 1.70
+const AGENT_BODY_RADIUS: float = 0.30
+const SEATED_BODY_HEIGHT: float = 0.86
+const POSTURE_TRANSITION_DURATION: float = 0.55
+const VISUAL_PIVOT_HEIGHT: float = 0.30
+const SEATED_EYE_HEIGHT: float = 0.72
+const STANDING_EYE_HEIGHT: float = 1.62
+const HEAD_BODY_TOP: float = 1.62
+const DEATH_FALL_DURATION: float = 0.28
+const DEATH_FALL_ANGLE: float = PI * 0.5
 
 static var _random_generator: RandomNumberGenerator = null
 
@@ -28,9 +43,20 @@ var simulation_clock_controlled: bool = false
 
 var move_start_position: Vector3 = Vector3.ZERO
 var move_target_position: Vector3 = Vector3.ZERO
+var move_path: Array[Vector3] = []
+var move_path_distance: float = 0.0
 var move_duration: float = 0.0
 var move_elapsed: float = 0.0
 var move_pending_state: int = ActorState.IDLE
+var move_stand_distance: float = -1.0
+var move_arrival_seated: bool = false
+var posture: Posture = Posture.STANDING
+var body_height: float = AGENT_BODY_HEIGHT
+var _posture_start_height: float = AGENT_BODY_HEIGHT
+var _posture_target_height: float = AGENT_BODY_HEIGHT
+var _posture_transition_duration: float = 0.0
+var _posture_transition_elapsed: float = 0.0
+var _death_fall_progress: float = 0.0
 
 func _ready() -> void:
 	if profile == null:
@@ -47,12 +73,67 @@ func _ready() -> void:
 		current_state = ActorState.DEAD
 
 func _process(delta: float) -> void:
+	if current_state == ActorState.DEAD:
+		_advance_death_fall(delta)
 	if simulation_clock_controlled:
 		return
 	advance_simulation(delta)
 
+
+func set_seated(value: bool, transition_duration: float = POSTURE_TRANSITION_DURATION) -> void:
+	if current_state == ActorState.DEAD:
+		return
+	posture = Posture.SEATED if value else Posture.STANDING
+	_posture_start_height = body_height
+	_posture_target_height = SEATED_BODY_HEIGHT if value else AGENT_BODY_HEIGHT
+	_posture_transition_duration = maxf(transition_duration, 0.0)
+	_posture_transition_elapsed = 0.0
+	if _posture_transition_duration <= 0.0:
+		body_height = _posture_target_height
+		_sync_body_height()
+
+
+func get_body_height() -> float:
+	return body_height
+
+
+func get_eye_height() -> float:
+	var posture_fraction: float = inverse_lerp(SEATED_BODY_HEIGHT, AGENT_BODY_HEIGHT, body_height)
+	return lerpf(SEATED_EYE_HEIGHT, STANDING_EYE_HEIGHT, clampf(posture_fraction, 0.0, 1.0))
+
+
+func get_or_create_visual_pivot() -> Node3D:
+	var visual_pivot: Node3D = get_node_or_null("VisualPivot") as Node3D
+	if visual_pivot != null:
+		return visual_pivot
+	visual_pivot = Node3D.new()
+	visual_pivot.name = "VisualPivot"
+	visual_pivot.position.y = VISUAL_PIVOT_HEIGHT
+	add_child(visual_pivot)
+	return visual_pivot
+
+
+func ensure_agent_collider() -> void:
+	var visual_pivot: Node3D = get_or_create_visual_pivot()
+	if visual_pivot.get_node_or_null("AgentCollider") != null:
+		return
+	var agent_body: StaticBody3D = StaticBody3D.new()
+	agent_body.name = "AgentCollider"
+	agent_body.collision_layer = 1
+	agent_body.collision_mask = 0
+	visual_pivot.add_child(agent_body)
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	collision.name = "CollisionShape3D"
+	var capsule: CapsuleShape3D = CapsuleShape3D.new()
+	capsule.height = body_height
+	capsule.radius = AGENT_BODY_RADIUS
+	collision.shape = capsule
+	collision.position.y = body_height * 0.5 - VISUAL_PIVOT_HEIGHT
+	agent_body.add_child(collision)
+
 func advance_simulation(delta: float) -> void:
 	var elapsed_delta: float = maxf(delta, 0.0)
+	_advance_posture(elapsed_delta)
 	if move_duration > 0.0:
 		_step_move(elapsed_delta)
 	if not _is_bleeding():
@@ -67,15 +148,39 @@ func _step_move(delta: float) -> void:
 	if current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
 		_cancel_move()
 		return
+	var previous_distance: float = move_path_distance * move_elapsed / move_duration
 	move_elapsed = minf(move_elapsed + delta, move_duration)
 	var fraction: float = move_elapsed / move_duration
-	global_position = move_start_position.lerp(move_target_position, fraction)
+	var current_distance: float = move_path_distance * fraction
+	if move_stand_distance >= 0.0 and previous_distance < move_stand_distance \
+		and current_distance >= move_stand_distance:
+		set_seated(false)
+		move_stand_distance = -1.0
+	global_position = _position_along_move_path(move_path_distance * fraction)
 	if move_elapsed >= move_duration:
-		move_duration = 0.0
-		move_elapsed = 0.0
 		global_position = move_target_position
+		var arrive_seated: bool = move_arrival_seated
+		_cancel_move()
 		if current_state == ActorState.MOVING:
 			current_state = move_pending_state
+		if arrive_seated:
+			set_seated(true)
+
+
+func _position_along_move_path(distance: float) -> Vector3:
+	if move_path.size() < 2 or move_path_distance <= 0.0:
+		return move_start_position.lerp(move_target_position, clampf(distance / maxf(move_path_distance, 0.001), 0.0, 1.0))
+	var remaining_distance: float = maxf(distance, 0.0)
+	for point_index: int in range(1, move_path.size()):
+		var segment_start: Vector3 = move_path[point_index - 1]
+		var segment_end: Vector3 = move_path[point_index]
+		var segment_distance: float = segment_start.distance_to(segment_end)
+		if segment_distance <= 0.0:
+			continue
+		if remaining_distance <= segment_distance:
+			return segment_start.lerp(segment_end, remaining_distance / segment_distance)
+		remaining_distance -= segment_distance
+	return move_target_position
 
 
 func _is_bleeding() -> bool:
@@ -87,6 +192,10 @@ func _is_bleeding() -> bool:
 func _cancel_move() -> void:
 	move_duration = 0.0
 	move_elapsed = 0.0
+	move_path.clear()
+	move_path_distance = 0.0
+	move_stand_distance = -1.0
+	move_arrival_seated = false
 
 func capture_state_snapshot() -> Dictionary:
 	return {
@@ -100,9 +209,19 @@ func capture_state_snapshot() -> Dictionary:
 		"motor_degradation": motor_degradation,
 		"move_start_position": move_start_position,
 		"move_target_position": move_target_position,
+		"move_path": move_path.duplicate(),
+		"move_path_distance": move_path_distance,
 		"move_duration": move_duration,
 		"move_elapsed": move_elapsed,
 		"move_pending_state": move_pending_state,
+		"move_stand_distance": move_stand_distance,
+		"move_arrival_seated": move_arrival_seated,
+		"posture": posture,
+		"body_height": body_height,
+		"posture_start_height": _posture_start_height,
+		"posture_target_height": _posture_target_height,
+		"posture_transition_duration": _posture_transition_duration,
+		"posture_transition_elapsed": _posture_transition_elapsed,
 	}
 
 func restore_state_snapshot(snapshot: Dictionary) -> void:
@@ -123,9 +242,30 @@ func restore_state_snapshot(snapshot: Dictionary) -> void:
 	motor_degradation = float(snapshot.get("motor_degradation", motor_degradation))
 	move_start_position = snapshot.get("move_start_position", Vector3.ZERO)
 	move_target_position = snapshot.get("move_target_position", Vector3.ZERO)
+	move_path.clear()
+	var saved_move_path: Variant = snapshot.get("move_path", [])
+	if saved_move_path is Array:
+		for path_point: Variant in saved_move_path:
+			if path_point is Vector3:
+				move_path.append(path_point)
+	move_path_distance = float(snapshot.get("move_path_distance", 0.0))
 	move_duration = float(snapshot.get("move_duration", 0.0))
 	move_elapsed = float(snapshot.get("move_elapsed", 0.0))
 	move_pending_state = int(snapshot.get("move_pending_state", ActorState.IDLE))
+	move_stand_distance = float(snapshot.get("move_stand_distance", -1.0))
+	move_arrival_seated = bool(snapshot.get("move_arrival_seated", false))
+	posture = int(snapshot.get("posture", posture))
+	body_height = float(snapshot.get("body_height", body_height))
+	_posture_start_height = float(snapshot.get("posture_start_height", body_height))
+	_posture_target_height = float(snapshot.get("posture_target_height", body_height))
+	_posture_transition_duration = float(snapshot.get("posture_transition_duration", 0.0))
+	_posture_transition_elapsed = float(snapshot.get("posture_transition_elapsed", 0.0))
+	if move_duration > 0.0 and move_path.is_empty():
+		move_path = [move_start_position, move_target_position]
+		move_path_distance = move_start_position.distance_to(move_target_position)
+	_death_fall_progress = 1.0 if current_state == ActorState.DEAD else 0.0
+	_sync_body_height()
+	_sync_death_pose()
 
 func take_damage(damage: float, hit_location: String) -> void:
 	var actor_name: String = _get_display_name()
@@ -168,33 +308,105 @@ func take_damage(damage: float, hit_location: String) -> void:
 		print("  -> WOUNDED. Bleed timer: %.1fs, motor degradation: %.2f." % [bleed_timer, motor_degradation])
 
 func move_to(destination: Vector3) -> bool:
+	return move_along(destination, [])
+
+
+func move_along(
+		destination: Vector3,
+		intermediate_points: Array[Vector3],
+		stand_after_waypoint_index: int = -1,
+		arrive_seated: bool = false
+) -> bool:
 	if current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
 		return false
-	if destination == global_position:
+	var route: Array[Vector3] = [global_position]
+	route.append_array(intermediate_points)
+	route.append(destination)
+	var route_distance: float = 0.0
+	for point_index: int in range(1, route.size()):
+		route_distance += route[point_index - 1].distance_to(route[point_index])
+	if route_distance <= 0.0:
 		move_start_position = destination
 		move_target_position = destination
-		move_duration = 0.0
-		move_elapsed = 0.0
 		move_pending_state = ActorState.IDLE
+		_cancel_move()
+		set_seated(arrive_seated)
 		if current_state != ActorState.WOUNDED:
 			current_state = ActorState.IDLE
 		return true
 	var speed: float = movement_speed()
-	var distance: float = global_position.distance_to(destination)
 	move_start_position = global_position
 	move_target_position = destination
-	move_duration = distance / speed
+	move_path = route
+	move_path_distance = route_distance
+	move_duration = route_distance / speed
 	move_elapsed = 0.0
 	move_pending_state = ActorState.WOUNDED if current_state == ActorState.WOUNDED else ActorState.IDLE
+	move_arrival_seated = arrive_seated
+	move_stand_distance = _distance_to_waypoint(stand_after_waypoint_index) \
+		if stand_after_waypoint_index >= 0 and stand_after_waypoint_index < intermediate_points.size() else -1.0
+	if move_stand_distance < 0.0 or is_zero_approx(move_stand_distance):
+		set_seated(false)
 	current_state = ActorState.MOVING
-	print("[T:%.2f] %s moves %.2f m to %s over %.2f s." % [
+	print("[T:%.2f] %s follows a %.2f m route to %s over %.2f s." % [
 		_get_simulation_time(),
 		_get_display_name(),
-		distance,
+		route_distance,
 		destination,
 		move_duration,
 	])
 	return true
+
+
+func _distance_to_waypoint(waypoint_index: int) -> float:
+	var path_index: int = waypoint_index + 1
+	var distance: float = 0.0
+	for point_index: int in range(1, path_index + 1):
+		distance += move_path[point_index - 1].distance_to(move_path[point_index])
+	return distance
+
+
+func _advance_posture(delta: float) -> void:
+	if _posture_transition_duration <= 0.0:
+		return
+	_posture_transition_elapsed = minf(
+		_posture_transition_elapsed + delta,
+		_posture_transition_duration
+	)
+	var fraction: float = _posture_transition_elapsed / _posture_transition_duration
+	var eased_fraction: float = fraction * fraction * (3.0 - 2.0 * fraction)
+	body_height = lerpf(_posture_start_height, _posture_target_height, eased_fraction)
+	_sync_body_height()
+	if _posture_transition_elapsed >= _posture_transition_duration:
+		body_height = _posture_target_height
+		_posture_transition_duration = 0.0
+		_posture_transition_elapsed = 0.0
+		_sync_body_height()
+
+
+func _sync_body_height() -> void:
+	var visual_pivot: Node3D = get_node_or_null("VisualPivot") as Node3D
+	if visual_pivot == null:
+		return
+	var body: MeshInstance3D = visual_pivot.get_node_or_null("Body") as MeshInstance3D
+	if body != null and body.mesh is CapsuleMesh:
+		var body_mesh: CapsuleMesh = body.mesh as CapsuleMesh
+		body_mesh.height = body_height
+		body.position.y = body_height * 0.5 - VISUAL_PIVOT_HEIGHT
+	var head: Node3D = visual_pivot.get_node_or_null("Head") as Node3D
+	if head != null:
+		head.position.y = minf(HEAD_BODY_TOP, body_height - 0.10) - VISUAL_PIVOT_HEIGHT
+	var label: Node3D = visual_pivot.get_node_or_null("Name") as Node3D
+	if label != null:
+		label.position.y = body_height + 0.35 - VISUAL_PIVOT_HEIGHT
+	var weapon: Node3D = visual_pivot.get_node_or_null("Weapon") as Node3D
+	if weapon != null:
+		weapon.position.y = body_height * 0.66 - VISUAL_PIVOT_HEIGHT
+	var collision: CollisionShape3D = visual_pivot.get_node_or_null("AgentCollider/CollisionShape3D") as CollisionShape3D
+	if collision != null and collision.shape is CapsuleShape3D:
+		var capsule: CapsuleShape3D = collision.shape as CapsuleShape3D
+		capsule.height = body_height
+		collision.position.y = body_height * 0.5 - VISUAL_PIVOT_HEIGHT
 
 
 func movement_speed() -> float:
@@ -214,6 +426,51 @@ func set_actor_state(new_state: ActorState) -> void:
 	current_state = new_state
 	if current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
 		_cancel_move()
+	if current_state == ActorState.DEAD:
+		_death_fall_progress = 0.0
+		_ensure_dead_standin()
+	else:
+		_death_fall_progress = 0.0
+	_sync_death_pose()
+
+
+func _advance_death_fall(delta: float) -> void:
+	_ensure_dead_standin()
+	_death_fall_progress = minf(
+		_death_fall_progress + maxf(delta, 0.0) / DEATH_FALL_DURATION,
+		1.0
+	)
+	_sync_death_pose()
+
+
+func _sync_death_pose() -> void:
+	var visual_pivot: Node3D = get_node_or_null("VisualPivot") as Node3D
+	if visual_pivot == null:
+		return
+	var fall_amount: float = _death_fall_progress
+	if current_state != ActorState.DEAD:
+		fall_amount = 0.0
+	var eased_fall: float = fall_amount * fall_amount * (3.0 - 2.0 * fall_amount)
+	visual_pivot.rotation.z = DEATH_FALL_ANGLE * eased_fall
+
+
+func _ensure_dead_standin() -> void:
+	var visual_pivot: Node3D = get_or_create_visual_pivot()
+	if visual_pivot.get_node_or_null("Body") != null:
+		return
+	var body: MeshInstance3D = MeshInstance3D.new()
+	body.name = "Body"
+	var body_mesh: CapsuleMesh = CapsuleMesh.new()
+	body_mesh.height = AGENT_BODY_HEIGHT
+	body_mesh.radius = AGENT_BODY_RADIUS
+	body.mesh = body_mesh
+	body.position.y = AGENT_BODY_HEIGHT * 0.5 - VISUAL_PIVOT_HEIGHT
+	var material: StandardMaterial3D = StandardMaterial3D.new()
+	material.albedo_color = Color(0.92, 0.035, 0.025)
+	material.roughness = 0.9
+	body.material_override = material
+	body.set_meta("temporary_death_standin", true)
+	visual_pivot.add_child(body)
 
 func transition_weapon(weapon_slot: String) -> bool:
 	if profile == null or current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:

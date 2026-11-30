@@ -65,6 +65,8 @@ func _process(delta: float) -> void:
 	var forward_amount: float = _key_axis(KEY_W, KEY_S)
 	var strafe_amount: float = _key_axis(KEY_D, KEY_A)
 	if not is_zero_approx(forward_amount) or not is_zero_approx(strafe_amount):
+		if actor is Actor:
+			(actor as Actor).set_seated(false)
 		var forward: Vector3 = Vector3(-sin(_yaw), 0.0, -cos(_yaw))
 		var right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
 		var movement: Vector3 = forward * forward_amount + right * strafe_amount
@@ -143,6 +145,13 @@ func _can_occupy(candidate_position: Vector3) -> bool:
 	query.collision_mask = 1
 	query.collide_with_areas = false
 	query.collide_with_bodies = true
+	var excluded_bodies: Array[RID] = []
+	var player_collider: CollisionObject3D = actor.get_node_or_null(
+		"VisualPivot/AgentCollider"
+	) as CollisionObject3D
+	if player_collider != null:
+		excluded_bodies.append(player_collider.get_rid())
+	query.exclude = excluded_bodies
 	query.margin = 0.02
 	return camera.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
@@ -150,5 +159,8 @@ func _can_occupy(candidate_position: Vector3) -> bool:
 func _update_camera() -> void:
 	if actor == null or camera == null:
 		return
-	camera.global_position = actor.global_position + Vector3(0.0, eye_height, 0.0)
+	var camera_height: float = eye_height
+	if actor is Actor:
+		camera_height = (actor as Actor).get_eye_height()
+	camera.global_position = actor.global_position + Vector3(0.0, camera_height, 0.0)
 	camera.rotation = Vector3(_pitch, _yaw, 0.0)

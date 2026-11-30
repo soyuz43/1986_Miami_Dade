@@ -7,7 +7,7 @@ extends Node
 const HISTORICAL_TIMELINE_PATH: String = "res://data/timelines/miami_shootout_relative.tres"
 const BAD_RESULTS: Array[String] = [
 	"UNKNOWN_ACTOR", "UNKNOWN_TARGET", "INVALID_POSITION", "INVALID_STATE",
-	"WEAPON_UNAVAILABLE", "UNSUPPORTED_EVENT", "MOVE_SKIPPED", "RELOAD_SKIPPED",
+	"INVALID_PATH", "WEAPON_UNAVAILABLE", "UNSUPPORTED_EVENT", "MOVE_SKIPPED", "RELOAD_SKIPPED",
 	"NO_SHOT", "SKIPPED_NULL", "INVALID",
 ]
 
@@ -52,6 +52,13 @@ func _validate_event_data(timeline: TimelineData) -> void:
 				has_move = true
 				if not (event.parameters.get("position") is Vector3):
 					_check(false, "%s carries a Vector3 position" % event.event_id)
+				if event.parameters.has("waypoints"):
+					var waypoint_values: Variant = event.parameters["waypoints"]
+					if not (waypoint_values is Array):
+						_check(false, "%s carries waypoints as an Array" % event.event_id)
+					else:
+						for waypoint: Variant in waypoint_values:
+							_check(waypoint is Vector3, "%s waypoints are Vector3 values" % event.event_id)
 			TimelineEvent.EventType.STATE_CHANGE:
 				has_state = true
 				var state_name: String = str(event.parameters.get("state", "")).to_upper()
@@ -83,13 +90,20 @@ func _simulate_full_timeline(manager: Node, timeline: TimelineData) -> void:
 		actor.profile = ActorProfileRegistry.get_profile(occupant.occupant_id)
 		add_child(actor)
 		actors_by_id[occupant.occupant_id] = actor
+	_verify_actor_waypoint_movement(actors_by_id["richard_manauzzi"] as Actor)
+	_verify_move_event_compatibility(manager, actors_by_id["richard_manauzzi"] as Actor)
 	_verify_move_interpolation_and_seek(manager, timeline, actors_by_id)
+	_verify_movement_only_playback(manager, timeline, actors_by_id)
 	var move_targets: Dictionary = {}
+	var waypoint_event_count: int = 0
 	for event: TimelineEvent in timeline.events:
 		if event.event_type != TimelineEvent.EventType.MOVE_TO:
 			continue
 		move_targets[event.actor_id] = event.parameters["position"] as Vector3
+		if event.parameters.has("waypoints"):
+			waypoint_event_count += 1
 	_check(move_targets.size() > 0, "timeline carries MOVE_TO events to verify")
+	_check(waypoint_event_count == 6, "all six source-labeled movement events include explicit waypoints")
 	manager.reset(timeline)
 	manager.play()
 	while manager.is_playing:
@@ -107,7 +121,100 @@ func _simulate_full_timeline(manager: Node, timeline: TimelineData) -> void:
 		var gap: float = mover.global_position.distance_to(target)
 		_check(gap <= 0.1, "%s reaches its MOVE_TO target within 0.1 m (gap %.3f m)" % [mover_id, gap])
 		_check(mover.current_state != Actor.ActorState.MOVING, "%s is no longer MOVING after the run" % mover_id)
+	for actor_id: String in actors_by_id:
+		if move_targets.has(actor_id):
+			continue
+		var stationary_actor: Actor = actors_by_id[actor_id]
+		_check(stationary_actor.global_position == Vector3.ZERO, "%s without a movement event remains at its opening position" % actor_id)
 	_verify_injury_during_movement(actors_by_id["richard_manauzzi"] as Actor)
+
+
+func _verify_actor_waypoint_movement(mover: Actor) -> void:
+	if mover == null:
+		_check(false, "waypoint test actor is available")
+		return
+	var original_snapshot: Dictionary = mover.capture_state_snapshot()
+	mover.global_position = Vector3.ZERO
+	mover.set_actor_state(Actor.ActorState.IDLE)
+	var waypoints: Array[Vector3] = [Vector3(2.0, 0.0, 0.0), Vector3(2.0, 0.0, 3.0)]
+	var destination: Vector3 = Vector3(5.0, 0.0, 3.0)
+	_check(mover.move_along(destination, waypoints), "actor accepts a valid waypoint route")
+	var speed: float = mover.movement_speed()
+	var first_segment_duration: float = Vector3.ZERO.distance_to(waypoints[0]) / speed
+	var second_segment_duration: float = waypoints[0].distance_to(waypoints[1]) / speed
+	var final_segment_duration: float = waypoints[1].distance_to(destination) / speed
+	mover.advance_simulation(first_segment_duration)
+	_check(mover.global_position.distance_to(waypoints[0]) <= 0.01, "actor reaches the first waypoint at distance-based speed")
+	var waypoint_snapshot: Dictionary = mover.capture_state_snapshot()
+	mover.advance_simulation(0.25)
+	var expected_after_snapshot: Vector3 = mover.global_position
+	mover.restore_state_snapshot(waypoint_snapshot)
+	_check(mover.global_position.distance_to(waypoints[0]) <= 0.01, "snapshot restores the current waypoint position")
+	mover.advance_simulation(0.25)
+	_check(mover.global_position.distance_to(expected_after_snapshot) <= 0.01, "snapshot preserves remaining waypoint progress")
+	mover.advance_simulation(second_segment_duration - 0.25)
+	_check(mover.global_position.distance_to(waypoints[1]) <= 0.01, "actor reaches the second waypoint")
+	mover.advance_simulation(final_segment_duration)
+	_check(mover.global_position.distance_to(destination) <= 0.01, "actor reaches the route endpoint")
+	_check(mover.current_state != Actor.ActorState.MOVING, "actor returns to an idle state after its waypoint route")
+	mover.restore_state_snapshot(original_snapshot)
+
+
+func _verify_movement_only_playback(manager: Node, timeline: TimelineData, actors_by_id: Dictionary) -> void:
+	var excluded_actor_id: String = "richard_manauzzi"
+	var expected_first_event: TimelineEvent = null
+	var expected_event_count: int = 0
+	for event: TimelineEvent in timeline.events:
+		if event.event_type != TimelineEvent.EventType.MOVE_TO or event.actor_id == excluded_actor_id:
+			continue
+		expected_event_count += 1
+		if expected_first_event == null or event.timestamp_seconds < expected_first_event.timestamp_seconds:
+			expected_first_event = event
+	manager.reset(timeline, true, excluded_actor_id)
+	var excluded_actor: Actor = actors_by_id[excluded_actor_id]
+	var excluded_actor_position: Vector3 = excluded_actor.global_position
+	manager.play_from_next_event()
+	_check(expected_first_event != null, "movement-only playback has a route for a non-player actor")
+	_check(not manager.event_log.is_empty(), "movement-only playback starts at its first route event")
+	if expected_first_event != null:
+		_check(is_equal_approx(manager.current_time, expected_first_event.timestamp_seconds), "movement-only playback preserves the route's timeline timestamp")
+	while manager.is_playing:
+		manager.advance(0.5)
+	_check(manager.event_log.size() == expected_event_count, "movement-only playback runs every eligible route and no other event")
+	for entry: TimelineEventLogEntry in manager.event_log:
+		_check(entry.event_type == TimelineEvent.EventType.MOVE_TO, "movement-only playback excludes combat and state events")
+		_check(entry.actor_id != excluded_actor_id, "movement-only playback leaves the selected actor under player control")
+		_check(entry.result == "MOVED", "movement-only route event executes successfully")
+	_check(excluded_actor.global_position == excluded_actor_position, "excluded player actor stays outside autonomous routes")
+
+
+func _verify_move_event_compatibility(manager: Node, mover: Actor) -> void:
+	var original_snapshot: Dictionary = mover.capture_state_snapshot()
+	mover.global_position = Vector3.ZERO
+	mover.set_actor_state(Actor.ActorState.IDLE)
+	var endpoint_event: TimelineEvent = TimelineEvent.new()
+	endpoint_event.event_type = TimelineEvent.EventType.MOVE_TO
+	endpoint_event.actor_id = mover.profile.actor_id
+	endpoint_event.event_id = "verifier_endpoint_only_move"
+	endpoint_event.parameters = {"position": Vector3(4.0, 0.0, 0.0)}
+	var endpoint_result: String = manager.execute_event(endpoint_event)
+	_check(endpoint_result == "MOVED", "endpoint-only MOVE_TO events remain valid")
+	_check(mover.move_path.size() == 2, "endpoint-only MOVE_TO uses a straight path")
+	mover.restore_state_snapshot(original_snapshot)
+
+	var invalid_event: TimelineEvent = TimelineEvent.new()
+	invalid_event.event_type = TimelineEvent.EventType.MOVE_TO
+	invalid_event.actor_id = mover.profile.actor_id
+	invalid_event.event_id = "verifier_invalid_waypoints"
+	invalid_event.parameters = {
+		"position": Vector3(4.0, 0.0, 0.0),
+		"waypoints": [Vector2.ZERO],
+	}
+	var position_before_invalid_route: Vector3 = mover.global_position
+	var invalid_result: String = manager.execute_event(invalid_event)
+	_check(invalid_result == "INVALID_PATH", "MOVE_TO rejects non-Vector3 waypoints")
+	_check(mover.global_position == position_before_invalid_route, "invalid route leaves actor position unchanged")
+	mover.restore_state_snapshot(original_snapshot)
 
 
 func _verify_move_interpolation_and_seek(manager: Node, timeline: TimelineData, actors_by_id: Dictionary) -> void:
@@ -130,7 +237,7 @@ func _verify_move_interpolation_and_seek(manager: Node, timeline: TimelineData, 
 		return
 	var midpoint_delta: float = duration * 0.5
 	manager.advance(midpoint_delta)
-	var expected_position: Vector3 = mover.move_start_position.lerp(mover.move_target_position, 0.5)
+	var expected_position: Vector3 = _sample_path(mover.move_path, mover.move_path_distance * 0.5)
 	_check(mover.global_position.distance_to(expected_position) <= 0.01, "wounded mover reaches the interpolated halfway position")
 	_check(mover.global_position.distance_to(mover.move_target_position) > 0.1, "wounded mover has not teleported to its destination at halfway")
 	var midpoint_time: float = move_time + midpoint_delta
@@ -145,6 +252,20 @@ func _verify_move_interpolation_and_seek(manager: Node, timeline: TimelineData, 
 	var seek_bleed_timer: float = mover.bleed_timer
 	_check(is_equal_approx(playback_bleed_timer, seek_bleed_timer), "wounded mover bleeding matches between playback and seek at 30 seconds")
 	_check(is_equal_approx(seek_bleed_timer, 585.0), "wounded mover bleeds continuously while travelling")
+
+
+func _sample_path(path: Array[Vector3], distance: float) -> Vector3:
+	var remaining_distance: float = maxf(distance, 0.0)
+	for point_index: int in range(1, path.size()):
+		var segment_start: Vector3 = path[point_index - 1]
+		var segment_end: Vector3 = path[point_index]
+		var segment_distance: float = segment_start.distance_to(segment_end)
+		if segment_distance <= 0.0:
+			continue
+		if remaining_distance <= segment_distance:
+			return segment_start.lerp(segment_end, remaining_distance / segment_distance)
+		remaining_distance -= segment_distance
+	return path[path.size() - 1] if not path.is_empty() else Vector3.ZERO
 
 
 func _verify_injury_during_movement(mover: Actor) -> void:

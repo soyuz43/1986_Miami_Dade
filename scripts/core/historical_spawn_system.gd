@@ -29,6 +29,9 @@ static func spawn_gunfight_actors(
 		parent.add_child(actor)
 		_apply_spawn_transform(actor, spawn, sequence)
 		_apply_weapon_state(actor, spawn.occupant_id)
+		actor.ensure_agent_collider()
+		if spawn.kind == HistoricalSpawn.Kind.VEHICLE_SEAT:
+			actor.set_seated(true, 0.0)
 
 		if spawn.occupant_id == selected_occupant_id:
 			selected_actor = actor
@@ -52,7 +55,7 @@ static func clear_actors(parent: Node3D) -> void:
 
 
 static func add_actor_visual(actor: Actor) -> void:
-	if actor == null or actor.get_node_or_null("Body") != null:
+	if actor == null:
 		return
 	_add_actor_visual(actor)
 
@@ -60,9 +63,10 @@ static func add_actor_visual(actor: Actor) -> void:
 static func remove_actor_visual(actor: Actor) -> void:
 	if actor == null:
 		return
-	for child: Node in actor.get_children():
+	var visual_pivot: Node3D = actor.get_or_create_visual_pivot()
+	for child: Node in visual_pivot.get_children():
 		if child.name in ["Body", "Head", "Name", "Weapon"]:
-			actor.remove_child(child)
+			visual_pivot.remove_child(child)
 			child.free()
 
 
@@ -97,15 +101,23 @@ static func _apply_weapon_state(actor: Actor, occupant_id: String) -> void:
 
 
 static func _add_actor_visual(actor: Actor) -> void:
+	var visual_pivot: Node3D = actor.get_or_create_visual_pivot()
+	var existing_body: MeshInstance3D = visual_pivot.get_node_or_null("Body") as MeshInstance3D
+	if existing_body != null and not existing_body.has_meta("temporary_death_standin"):
+		return
+	if existing_body != null:
+		visual_pivot.remove_child(existing_body)
+		existing_body.free()
+
 	var body: MeshInstance3D = MeshInstance3D.new()
 	body.name = "Body"
 	var body_mesh: CapsuleMesh = CapsuleMesh.new()
 	body_mesh.radius = BODY_RADIUS
-	body_mesh.height = BODY_HEIGHT
+	body_mesh.height = actor.get_body_height()
 	body.mesh = body_mesh
-	body.position.y = BODY_HEIGHT * 0.5
+	body.position.y = actor.get_body_height() * 0.5 - Actor.VISUAL_PIVOT_HEIGHT
 	body.material_override = _make_material(_faction_color(actor.profile))
-	actor.add_child(body)
+	visual_pivot.add_child(body)
 
 	var head: MeshInstance3D = MeshInstance3D.new()
 	head.name = "Head"
@@ -113,9 +125,9 @@ static func _add_actor_visual(actor: Actor) -> void:
 	head_mesh.radius = 0.18
 	head_mesh.height = 0.36
 	head.mesh = head_mesh
-	head.position.y = HEAD_HEIGHT
+	head.position.y = minf(HEAD_HEIGHT, actor.get_body_height() - 0.10) - Actor.VISUAL_PIVOT_HEIGHT
 	head.material_override = _make_material(Color(0.64, 0.46, 0.34))
-	actor.add_child(head)
+	visual_pivot.add_child(head)
 
 	var label: Label3D = Label3D.new()
 	label.name = "Name"
@@ -123,8 +135,8 @@ static func _add_actor_visual(actor: Actor) -> void:
 	label.font_size = 24
 	label.outline_size = 6
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position.y = 2.05
-	actor.add_child(label)
+	label.position.y = actor.get_body_height() + 0.35 - Actor.VISUAL_PIVOT_HEIGHT
+	visual_pivot.add_child(label)
 
 	if actor.current_weapon != null:
 		var weapon: MeshInstance3D = MeshInstance3D.new()
@@ -132,9 +144,9 @@ static func _add_actor_visual(actor: Actor) -> void:
 		var weapon_mesh: BoxMesh = BoxMesh.new()
 		weapon_mesh.size = Vector3(0.12, 0.12, 0.62)
 		weapon.mesh = weapon_mesh
-		weapon.position = Vector3(0.34, 1.12, -0.32)
+		weapon.position = Vector3(0.34, actor.get_body_height() * 0.66 - Actor.VISUAL_PIVOT_HEIGHT, -0.32)
 		weapon.material_override = _make_material(Color(0.08, 0.08, 0.08))
-		actor.add_child(weapon)
+		visual_pivot.add_child(weapon)
 
 
 static func _faction_color(profile: ActorProfile) -> Color:
