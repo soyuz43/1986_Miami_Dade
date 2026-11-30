@@ -46,12 +46,16 @@ Godot defaults: `-X` west, `+X` east, `-Z` north, `+Z` south, `+Y` up.
 
 Southwest 82nd Avenue runs north/south along the **Z** axis. The subject vehicle travels
 **southbound** during the pursuit, then U-turns and ends **facing northbound**, which the FBI
-incident report states explicitly. The crash scene and the final resting places are on the
-**west** side of the avenue, matching "a front yard at 12201 Southwest 82nd Avenue" and the
-retaining wall "on the west side of 82nd Avenue".
+incident report states explicitly. The current blockout places the subject-car yard and its
+parked vehicles on the **east** side of the avenue. This is an editable inference from the
+reported west-side retaining wall and the agents' reported street crossing; the source narrative
+does not explicitly state the yard's cardinal side. The Hanlon/Mireles car rests against the
+west-side wall.
 
-Static environment dimensions live in `scripts/crash/crash_blockout.gd`; estimated vehicle
-paths and final positions live in `scripts/crash/crash_geometry.gd`.
+The coordinate origin, nominal scale, principal layout dimensions, and uncertainty register are
+in `docs/SCENE_COORDINATES.md`. Vehicle paths and principal layout constants live in
+`scripts/crash/crash_geometry.gd`; presentation geometry is assembled in
+`scripts/crash/crash_blockout.gd`.
 
 ## Sequence phases
 

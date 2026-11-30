@@ -102,6 +102,7 @@ source account/reference, confidence, and dispute flags.
 `scenes/historical_timeline_verifier.tscn` verifies data integrity, full-run
 execution, and that every MOVE_TO actor reaches its target.
 
+
 ### Milestone 4 — Improve the Blockout and Actor Movement
 
 **Goal:** Make positions and movement understandable enough to evaluate the selected passage.
@@ -116,8 +117,12 @@ execution, and that every MOVE_TO actor reaches its target.
 **Status:** Movement is complete. Timeline movement is clock-driven and
 deterministic, `ActorProfile.movement_speed` (default 2.5 m/s, an explicit
 upper estimate — the sources measure no one's pace) paces every move, and the
-historical timeline verifier asserts each mover arrives within 0.1 m. The
-blockout refinement and coordinate-documentation bullets remain open.
+historical timeline verifier asserts each mover arrives within 0.1 m. The working
+coordinate frame, nominal scale, principal graybox dimensions, and uncertainty
+register are documented in `docs/SCENE_COORDINATES.md`. The current east-side
+yard placement is an inference, not a sourced certainty. Spatial validation
+against Exhibit A and aerial photographs remains open because those materials
+have not been transcribed; do not treat the current dimensions as surveyed.
 
 ### Milestone 5 — Refine Weapons, Barriers, and Wounds
 

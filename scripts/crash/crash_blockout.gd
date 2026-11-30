@@ -3,26 +3,26 @@ extends RefCounted
 
 ## Builds the static blockout environment for the April 11, 1986 crash opening.
 ##
-## Every position and dimension in this file comes from CrashGeometry, which
-## is the single source of truth for the layout. Nothing here re-declares a
-## coordinate: if the geometry moves, the blockout follows it, because the
-## two cannot disagree.
+## Vehicle paths and principal scene positions and dimensions come from
+## CrashGeometry. Presentation-only dimensions remain in this builder; all
+## layout values are estimates documented in docs/SCENE_COORDINATES.md.
 ##
 ## Coordinate system (Godot default):
 ##   -X = west   +X = east
 ##   -Z = north  +Z = south
 ## 82nd Avenue runs north/south along the Z axis.
 ##
-## Which side of the avenue each thing is on is settled by the FBI incident
-## report, and is recorded in CrashGeometry:
+## The FBI report places the retaining wall on the WEST side. It also says
+## Hanlon and Mireles crossed the street to assist. The blockout interprets
+## that sequence as placing the subject vehicles and yard on the EAST side,
+## but the narrative does not explicitly name the yard's cardinal side and
+## Exhibit A/aerials have not been transcribed. Treat east as an editable
+## project inference, not a settled historical fact.
 ##
 ##   - The FPL substation retaining wall is on the WEST side.
-##   - Hanlon and Mireles "exited their vehicle (which had struck the wall)
-##     and crossed the street to assist", so the subjects' vehicle must have
-##     come to rest on the OTHER side of the avenue from the wall. The
-##     subjects' vehicle therefore rests on the EAST side, in the paved
-##     parking area of 12201 Southwest 82nd Avenue, together with Manauzzi's
-##     unit, the parked civilian cars and the bottlebrush tree.
+##   - The current layout places the subject vehicle, Manauzzi's unit, parked
+##     civilian cars and bottlebrush tree in a paved parking area EAST of the
+##     avenue, as a working interpretation of the reported crossing.
 ##
 ## The geometry here is the parking area and front yard at 12201 SW 82nd
 ## Avenue. It is a paved area, not a lawn with a driveway cut into it: the
@@ -38,14 +38,6 @@ const WALL_COLOR: Color = Color(0.52, 0.50, 0.46)
 const TREE_TRUNK_COLOR: Color = Color(0.30, 0.22, 0.14)
 const TREE_LEAF_COLOR: Color = Color(0.16, 0.32, 0.14)
 const HEDGE_COLOR: Color = Color(0.14, 0.26, 0.12)
-
-## Depth of the front yard behind the parking apron, measured eastwards
-## from the east edge of the avenue's sidewalk.
-const YARD_DEPTH: float = 16.0
-
-## Length of the front yard along the avenue.
-const YARD_LENGTH: float = 30.0
-
 
 static func build(parent: Node3D) -> void:
 	_build_ground(parent)
@@ -93,18 +85,21 @@ static func _build_sidewalks(parent: Node3D) -> void:
 		var sidewalk: MeshInstance3D = MeshInstance3D.new()
 		sidewalk.name = "SidewalkWest" if side < 0 else "SidewalkEast"
 		var sidewalk_mesh: BoxMesh = BoxMesh.new()
-		sidewalk_mesh.size = Vector3(3.2, 0.16, CrashGeometry.ROAD_LENGTH)
+		sidewalk_mesh.size = Vector3(
+			CrashGeometry.SIDEWALK_WIDTH, 0.16, CrashGeometry.ROAD_LENGTH
+		)
 		sidewalk.mesh = sidewalk_mesh
 		sidewalk.position = Vector3(
-			side * (CrashGeometry.ROAD_WIDTH * 0.5 + 1.6), 0.08, -60.0
+			side * (CrashGeometry.ROAD_WIDTH * 0.5 + CrashGeometry.SIDEWALK_WIDTH * 0.5),
+			0.08,
+			-60.0
 		)
 		sidewalk.material_override = _make_material(SIDEWALK_COLOR, 0.9)
 		parent.add_child(sidewalk)
 
 
-## The paved parking area in front of 12201 SW 82nd Avenue, on the EAST
-## side of the avenue. The subject vehicle ends up on it, wedged against
-## the tree and the parked Cutlass.
+## The current inferred layout places the paved parking area in front of
+## 12201 SW 82nd Avenue on the EAST side. Its cardinal side remains uncertain.
 static func _build_apron(parent: Node3D) -> void:
 	var apron: MeshInstance3D = MeshInstance3D.new()
 	apron.name = "ParkingApron"
@@ -126,7 +121,8 @@ static func _build_apron(parent: Node3D) -> void:
 	parent.add_child(driveway)
 
 
-## The front yard, on the EAST side of the avenue, behind the parking apron.
+## The front yard is placed EAST of the avenue in the current layout; this
+## is an editable inference, not an explicit cardinal direction in the source.
 ##
 ## The apron is the paved area nearest the avenue and the yard lies behind
 ## it, towards the house, so the yard's west edge is the apron's east edge.
@@ -134,10 +130,14 @@ static func _build_yard(parent: Node3D) -> void:
 	var yard: MeshInstance3D = MeshInstance3D.new()
 	yard.name = "FrontYard"
 	var yard_mesh: BoxMesh = BoxMesh.new()
-	yard_mesh.size = Vector3(YARD_DEPTH, 0.05, YARD_LENGTH)
+	yard_mesh.size = Vector3(
+		CrashGeometry.FRONT_YARD_DEPTH, 0.05, CrashGeometry.FRONT_YARD_LENGTH
+	)
 	yard.mesh = yard_mesh
 	yard.position = Vector3(
-		CrashGeometry.APRON_CENTRE.x + CrashGeometry.APRON_SIZE.x * 0.5 + YARD_DEPTH * 0.5,
+		CrashGeometry.APRON_CENTRE.x
+		+ CrashGeometry.APRON_SIZE.x * 0.5
+		+ CrashGeometry.FRONT_YARD_DEPTH * 0.5,
 		0.025,
 		CrashGeometry.APRON_CENTRE.z
 	)
@@ -201,7 +201,10 @@ static func _build_hedge(parent: Node3D) -> void:
 	hedge_mesh.size = Vector3(1.2, 1.1, 16.0)
 	hedge.mesh = hedge_mesh
 	hedge.position = Vector3(
-		CrashGeometry.APRON_CENTRE.x + CrashGeometry.APRON_SIZE.x * 0.5 + YARD_DEPTH - 0.6,
+		CrashGeometry.APRON_CENTRE.x
+		+ CrashGeometry.APRON_SIZE.x * 0.5
+		+ CrashGeometry.FRONT_YARD_DEPTH
+		- 0.6,
 		0.55,
 		CrashGeometry.APRON_CENTRE.z
 	)

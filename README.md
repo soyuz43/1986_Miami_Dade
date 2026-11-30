@@ -58,14 +58,17 @@ new-game-project/
 |-- docs/
 |   |-- MILESTONE_1.md           # Implementation notes, verification, sources
 |   |-- RESEARCH_crash.md        # Source extraction, vehicle roles, disagreements
+|   |-- SCENE_COORDINATES.md    # Coordinate frame, graybox dimensions, uncertainties
 |-- scripts/
 |   |-- core/                    # Simulation engine (Milestone 2+)
 |   |   |-- game_session.gd          # Selected role across scene changes
 |   |   |-- simulation_manager.gd    # Autoload: timeline, seed, replay
 |   |   |-- simulation_driver.gd     # Legacy prototype (unused by main.tscn)
-|   |   |-- first_person_controller.gd # Prototype WASD/mouse possession
+|   |   |-- first_person_controller.gd # Collision-aware WASD/mouse possession
+|   |   |-- tactical_showcase.gd     # Tactical target, cover, raycasts, and branch log
 |   |   |-- historical_spawn_system.gd # Actor instantiation and weapon state
 |   |   |-- historical_spawn_verifier.gd # Spawn/profile/weapon checks
+|   |   |-- historical_timeline_verifier.gd # Source timeline checks
 |   |   |-- actor.gd                 # Base actor: health, ammo, weapons, damage
 |   |   |-- actor_profile.gd         # Actor data resource
 |   |   |-- weapon_data.gd           # Weapon data resource
@@ -96,6 +99,7 @@ new-game-project/
     |-- title_menu_verifier.tscn # Menu-flow test scene
     |-- historical_spawn_verifier.tscn # Historical spawn test scene
     |-- simulation_clock_verifier.tscn # Deterministic clock test scene
+    |-- historical_timeline_verifier.tscn # Source timeline test scene
     |-- main.tscn                # Crash sequence: camera, lighting, environment, HUD
 ```
 
@@ -119,9 +123,10 @@ godot --headless --path . res://scenes/title_menu_verifier.tscn
 godot --headless --path . --script res://scripts/crash/crash_verifier.gd
 godot --headless --path . res://scenes/historical_spawn_verifier.tscn
 godot --headless --path . res://scenes/simulation_clock_verifier.tscn
+godot --headless --path . res://scenes/historical_timeline_verifier.tscn
 ```
 
-The menu verifier checks role buttons, invalid-role handling, selection persistence, and the launch/HUD flow. The crash verifier checks determinism, end-state geometry, restart behavior, no vehicle pass-through, and contact bounds. The spawn verifier checks all ten participant profiles, weapon resources, historical position kinds, and actor handoff. The clock verifier checks event crossing, ordering, pause/speed behavior, exactly-once execution, reset restoration, relative seek, and repeated replay determinism.
+The menu verifier checks role buttons, invalid-role handling, selection persistence, and the launch/HUD flow. The crash verifier checks determinism, end-state geometry, restart behavior, no vehicle pass-through, and contact bounds. The spawn verifier checks all ten participant profiles and opening positions, then exercises baseline/tactical isolation, cover blocking, a clear raycast hit, and repeatability. The clock verifier checks event crossing, ordering, pause/speed behavior, exactly-once execution, reset restoration, relative seek, and repeated replay determinism.
 
 ### Staging Screenshots
 ```sh

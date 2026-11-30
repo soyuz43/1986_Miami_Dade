@@ -58,6 +58,8 @@ on-foot grayout estimates are:
 These values are not surveyed coordinates. They are scenario-layout estimates used to make
 the documented relationships legible in 3D. The HUD continues to state that the overall
 layout is a blockout reconstruction rather than a photographic or exhibit-derived survey.
+See `docs/SCENE_COORDINATES.md` for the origin, nominal scale, principal dimensions, and
+uncertainty notes for the shared scene layout.
 
 ## Weapon records
 
