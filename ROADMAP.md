@@ -35,7 +35,7 @@ The spawn slice distinguishes two historical phases. The pursuit/car-stop phase 
 - The timeline manager now detects every event crossed between simulation updates, preserves stable equal-timestamp order, and executes each event exactly once per run.
 - Seeking resets and replays timeline-driven state from zero. Frame-level physics and AI are not reconstructed.
 - Actor and ballistic random number generators are reset centrally at the start of each replay.
-- `MOVE_TO` currently changes an actor’s position immediately rather than moving them over a duration.
+- `MOVE_TO` moves the actor over a duration derived from `ActorProfile.movement_speed`; the position is interpolated on the simulation clock, and arrival restores the pre-move state.
 - The ballistic solver currently uses a simple barrier value and randomized hit location; it does not yet raycast through multiple scene barriers.
 - Timeline events now carry source account/reference, confidence, description, stable ID/order, and dispute metadata.
 - Weapon and wound values are prototype inputs. They should not be treated as validated historical or medical conclusions without supporting sources.
@@ -80,7 +80,7 @@ executes timestamp-zero events exactly once, crosses every event inside a large
 time step, logs executed events, and reconstructs timeline-driven seek state by
 replaying from zero. `scenes/simulation_clock_verifier.tscn` verifies these rules.
 
-### Milestone 3 — Build One Source-Labeled Historical Slice (IN PROGRESS)
+### Milestone 3 — Build One Source-Labeled Historical Slice (COMPLETE)
 
 **Goal:** Connect the crash scene to a short, researched sequence after the impact.
 
@@ -91,11 +91,16 @@ replaying from zero. `scenes/simulation_clock_verifier.tscn` verifies these rule
 
 **Done when:** The selected passage plays in the graybox scene, its events are visible in the log, and a reviewer can tell which source or assumption supports each important event.
 
-**Status:** In progress. `data/timelines/miami_shootout_relative.tres` contains a
-source-tagged, relative gunfight timeline with stable event IDs/order, confidence,
-and disputed-claim flags. The timeline currently uses annotations rather than
-simulated shots so the record is not obscured by randomized ballistic output.
-The next work is to connect it to the scene handoff and visible log.
+**Status:** Complete. The settled crash handoff activates the source-labeled
+relative timeline (`data/timelines/miami_shootout_relative.tres`) and starts the
+simulation clock. The 16 events split into 13 executable actions (MOVE_TO,
+WEAPON_TRANSITION, STATE_CHANGE) and 3 annotations kept for sourced outcomes the
+ballistic model cannot reproduce without fabricating results; `FIRE_WEAPON` stays
+out until shot outcomes are source-governed. The handoff HUD shows a live event
+log with simulation time, event kind, id, and result, and every event carries
+source account/reference, confidence, and dispute flags.
+`scenes/historical_timeline_verifier.tscn` verifies data integrity, full-run
+execution, and that every MOVE_TO actor reaches its target.
 
 ### Milestone 4 — Improve the Blockout and Actor Movement
 
@@ -104,9 +109,15 @@ The next work is to connect it to the scene handoff and visible log.
 - Refine only the relevant part of the road/intersection and nearby landmarks using diagrams, photographs, and other documented materials as available.
 - Document the coordinate axes, units, estimated dimensions, and uncertain placements. Treat coordinates as adjustable estimates until corroborated.
 - Add only the vehicles and actor profiles required by the selected slice; expand the roster when later events require them.
-- Replace instant position changes with time-based movement where the timeline needs movement. Keep the crash animation separate if it is a fixed opening presentation.
+- ~~Replace instant position changes with time-based movement where the timeline needs movement.~~ Done: `Actor.move_to` interpolates over `distance / movement_speed` on the simulation clock; snapshots capture and restore move state for replay.
 
 **Done when:** A viewer can understand where the relevant actors and vehicles are, which movements occur, and which placements remain uncertain.
+
+**Status:** Movement is complete. Timeline movement is clock-driven and
+deterministic, `ActorProfile.movement_speed` (default 2.5 m/s, an explicit
+upper estimate — the sources measure no one's pace) paces every move, and the
+historical timeline verifier asserts each mover arrives within 0.1 m. The
+blockout refinement and coordinate-documentation bullets remain open.
 
 ### Milestone 5 — Refine Weapons, Barriers, and Wounds
 
