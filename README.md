@@ -2,11 +2,19 @@
 
 A first-person-capable, source-aware historical simulation prototype of the April 11, 1986 FBI Miami shootout. Built in Godot 4.7.
 
-The current build is a forensic visualization prototype: it offers a role-selection menu, a deterministic crash reconstruction, and a source-labeled historical replay. After the crash, choose **Replay Baseline** to run the untouched relative timeline or **Try Tactical Run** to enter a separate, repeatable intervention branch from the same opening state.
+The current build is a forensic visualization prototype with a playable first-person tactical branch: it offers a role-selection menu, a deterministic crash reconstruction, a source-labeled historical replay, and a graybox FPS mission around Platt's vehicle exit, Cutlass hood crossing, advance on the Buick, and escape attempt. After the crash, choose **Replay Baseline** to run the untouched relative timeline or **Try Tactical Run** to enter live combat in a separate, repeatable intervention branch.
+
+### Tactical Controls
+
+- `WASD` moves, `Shift` sprints, `Ctrl` crouches, and `Q` / `E` lean.
+- Mouse look aims; left click fires; `R` reloads; `F` performs the current traversal action.
+- `C` toggles the overview camera, `B` returns to baseline replay, `T` restarts the tactical run, and `Esc` releases the mouse.
+
+The replay and tactical mission use the FBI-aligned seat assignment: **Platt drives and Matix occupies the passenger seat**. With Platt's driver door blocked, the playable route has him cross the cabin, exit through the passenger-side window, and cross the Cutlass hood. The historical replay then shows Matix regaining consciousness and crawling out before he joins Platt in Grogan and Dove's Buick. Exact second-level timing and some movement waypoints remain modeled estimates.
 
 ---
 
-## Current Status: Historical Replay + Tactical Showcase Slice
+## Current Status: Historical Replay + Tactical Vertical Slice
 
 **Press Play = role-selection menu.** Choose any of the eight FBI agents or either subject, Michael Lee Platt or William Russell Matix, to open the crash reconstruction.
 
@@ -22,7 +30,7 @@ The current build is a forensic visualization prototype: it offers a role-select
 | Left click | Fire a modeled raycast shot at the target or cover |
 | Esc | Release the captured mouse cursor |
 
-The crash sequence is a **keyframed animation**, not a physics simulation. The baseline timeline is deterministic and source-labeled. Tactical mode restores the same post-crash actor snapshot, disables the historical timeline, and records player movement, shots, and reloads in a separate intervention log. Other participants remain static. The showcase uses one opposing target and temporary cover geometry explicitly labeled as modeled, not historical.
+The crash sequence is a **keyframed animation**, not a physics simulation. The baseline timeline is deterministic and source-labeled. Tactical mode restores the same post-crash actor snapshot, disables the historical timeline, and records player movement, shots, and reloads in a separate intervention log. Other participants remain static except Platt, who automatically performs the modeled suppression burst, blocked-door escape, window exit, Cutlass-hood vault, and advance to cover whenever another role is selected. The showcase uses one opposing target and temporary cover geometry explicitly labeled as modeled, not historical.
 
 ### What Runs Now
 - A graybox reconstruction of the pursuit and crash on Southwest 82nd Avenue
@@ -33,6 +41,7 @@ The crash sequence is a **keyframed animation**, not a physics simulation. The b
 - An overview-only historical baseline replay that leaves the canonical event log intact
 - A deterministic tactical reset to the cached gunfight opening state, with the canonical timeline paused
 - One controllable participant, one stationary opposing target, raycast fire, reload, and collision-backed modeled cover
+- A deterministic Platt companion route for non-Platt roles: 13-round vehicle suppression burst, jammed driver-door cue, cross-cabin passenger-window exit, Cutlass-hood vault, and fender cover advance
 - A separate intervention log for movement checkpoints, shots, reloads, and any modeled loadout override
 - Fixed-damage tactical hits and explicit miss/cover-block outcomes; this is not yet the ballistic or multi-barrier model
 - Source labels and explicit estimates for approximate on-foot coordinates

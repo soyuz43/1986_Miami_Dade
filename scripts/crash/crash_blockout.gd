@@ -58,6 +58,7 @@ static func _build_ground(parent: Node3D) -> void:
 	ground.mesh = ground_mesh
 	ground.material_override = _make_material(GRASS_COLOR, 0.95)
 	parent.add_child(ground)
+	_add_box_collision(parent, "GroundCollision", Vector3(160.0, 1.0, CrashGeometry.ROAD_LENGTH), Vector3(0.0, -0.5, -60.0))
 
 
 static func _build_road(parent: Node3D) -> void:
@@ -191,6 +192,7 @@ static func _build_wall(parent: Node3D) -> void:
 	wall.position = CrashGeometry.WALL_POSITION
 	wall.material_override = _make_material(WALL_COLOR, 0.92)
 	parent.add_child(wall)
+	_add_box_collision(parent, "WallCollision", CrashGeometry.WALL_SIZE, CrashGeometry.WALL_POSITION)
 
 
 ## The hedge along the front of the property, behind the parking apron.
@@ -217,3 +219,23 @@ static func _make_material(color: Color, roughness: float) -> StandardMaterial3D
 	material.albedo_color = color
 	material.roughness = roughness
 	return material
+
+
+static func _add_box_collision(
+		parent: Node3D,
+		body_name: String,
+		size: Vector3,
+		position: Vector3
+) -> void:
+	var body: StaticBody3D = StaticBody3D.new()
+	body.name = body_name
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = position
+	parent.add_child(body)
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	collision.name = "CollisionShape3D"
+	var shape: BoxShape3D = BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	body.add_child(collision)

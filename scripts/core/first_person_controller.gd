@@ -9,6 +9,8 @@ signal actor_moved(position: Vector3)
 ## a larger input-map and UI pass before the spawn system can be exercised.
 
 const WALK_SPEED: float = 3.2
+const SPRINT_SPEED: float = 5.2
+const CROUCH_SPEED: float = 1.8
 const MOUSE_SENSITIVITY: float = 0.0022
 const WORLD_BOUNDS: Rect2 = Rect2(-18.0, -62.0, 48.0, 70.0)
 const BODY_HEIGHT: float = 1.70
@@ -18,9 +20,12 @@ var actor: Node3D = null
 var camera: Camera3D = null
 var active: bool = false
 var eye_height: float = 1.62
+var movement_locked: bool = false
 
 var _yaw: float = 0.0
 var _pitch: float = 0.0
+var _lean: float = 0.0
+var _crouching: bool = false
 var _movement_shape: CapsuleShape3D
 
 
@@ -60,17 +65,27 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	if not active or actor == null or camera == null:
 		return
+	if movement_locked:
+		_update_camera()
+		return
 
 	var position_before: Vector3 = actor.global_position
 	var forward_amount: float = _key_axis(KEY_W, KEY_S)
 	var strafe_amount: float = _key_axis(KEY_D, KEY_A)
+	_crouching = Input.is_physical_key_pressed(KEY_CTRL)
+	var sprinting: bool = Input.is_physical_key_pressed(KEY_SHIFT) and not _crouching
 	if not is_zero_approx(forward_amount) or not is_zero_approx(strafe_amount):
 		if actor is Actor:
 			(actor as Actor).set_seated(false)
 		var forward: Vector3 = Vector3(-sin(_yaw), 0.0, -cos(_yaw))
 		var right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
 		var movement: Vector3 = forward * forward_amount + right * strafe_amount
-		var displacement: Vector3 = movement.normalized() * WALK_SPEED * delta
+		var speed: float = WALK_SPEED
+		if sprinting:
+			speed = SPRINT_SPEED
+		elif _crouching:
+			speed = CROUCH_SPEED
+		var displacement: Vector3 = movement.normalized() * speed * delta
 		var candidate: Vector3 = actor.global_position + displacement
 		candidate.x = clampf(candidate.x, WORLD_BOUNDS.position.x, WORLD_BOUNDS.end.x)
 		candidate.z = clampf(candidate.z, WORLD_BOUNDS.position.y, WORLD_BOUNDS.end.y)
@@ -102,6 +117,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if mouse_button.button_index == MOUSE_BUTTON_LEFT:
 			fire_requested.emit()
+		return
+	if event is InputEventKey:
+		var key_event: InputEventKey = event as InputEventKey
+		if key_event.echo:
+			return
+		if key_event.keycode == KEY_Q:
+			_lean = -1.0 if key_event.pressed else 0.0
+		elif key_event.keycode == KEY_E:
+			_lean = 1.0 if key_event.pressed else 0.0
 		return
 	if not (event is InputEventMouseMotion):
 		return
@@ -162,5 +186,13 @@ func _update_camera() -> void:
 	var camera_height: float = eye_height
 	if actor is Actor:
 		camera_height = (actor as Actor).get_eye_height()
-	camera.global_position = actor.global_position + Vector3(0.0, camera_height, 0.0)
-	camera.rotation = Vector3(_pitch, _yaw, 0.0)
+	var crouch_offset: float = -0.42 if _crouching else 0.0
+	var right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
+	camera.global_position = actor.global_position + Vector3(0.0, camera_height + crouch_offset, 0.0) + right * (_lean * 0.38)
+	camera.rotation = Vector3(_pitch, _yaw, _lean * -0.10)
+
+
+func set_movement_locked(value: bool) -> void:
+	movement_locked = value
+	if value:
+		_lean = 0.0

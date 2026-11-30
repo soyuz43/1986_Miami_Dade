@@ -1,124 +1,707 @@
 class_name TacticalShowcase
-extends RefCounted
+extends Node
 
-const SHOT_RANGE: float = 60.0
+## Live tactical branch for the Miami shootout graybox.
+##
+## This intentionally sits outside SimulationManager. Baseline replay remains
+## deterministic; live combat, traversal, and player interventions are a
+## separate modeled run with their own log.
+
+enum ObjectivePhase {
+	EXIT,
+	HOOD,
+	COVER,
+	ENGAGE,
+	ESCAPE,
+	COMPLETE,
+	FAILED,
+}
+
+enum CompanionPhase {
+	NONE,
+	SUPPRESSION,
+	BLOCKED_DOOR,
+	WINDOW_EXIT,
+	HOOD_VAULT,
+	COVER,
+	COMPLETE,
+}
+
+const WINDOW_EXIT_POSITION: Vector3 = Vector3(10.90, 0.0, -21.55)
+const WINDOW_EXIT_DELAY: float = 0.85
+const VAULT_START_POSITION: Vector3 = Vector3(10.90, 0.0, -21.95)
+const VAULT_END_POSITION: Vector3 = Vector3(12.9, 0.0, -28.4)
+const COVER_POSITION: Vector3 = Vector3(19.5, 0.0, -18.0)
+const ENGAGE_POSITION: Vector3 = Vector3(2.0, 0.0, -15.8)
+const ESCAPE_POSITION: Vector3 = Vector3(-3.45, 0.0, -14.75)
 const MOVEMENT_LOG_INTERVAL: float = 0.75
+const OPPONENT_IDS: Array[String] = ["benjamin_grogan", "jerry_dove"]
+const PLATT_ACTOR_ID: String = "michael_platt"
+const SUPPRESSION_ROUND_COUNT: int = 13
+const SUPPRESSION_ROUND_INTERVAL: float = 0.12
+const SUPPRESSION_TARGET_IDS: Array[String] = ["richard_manauzzi", "gordon_mcneill"]
+const BLOCKED_DOOR_MESSAGE: String = "DRIVER DOOR BLOCKED - CROSSING TO THE PASSENGER WINDOW."
+const DRIVER_SEAT_LOCAL_POSITION: Vector3 = Vector3(-0.42, 0.62, -0.35)
+const PASSENGER_SEAT_LOCAL_POSITION: Vector3 = Vector3(0.42, 0.62, -0.35)
 
 var selected_actor: Actor = null
 var target_actor: Actor = null
 var intervention_log: Array[String] = []
+var objective_phase: ObjectivePhase = ObjectivePhase.EXIT
+var objective_message: String = ""
+var is_complete: bool = false
+var companion_phase: CompanionPhase = CompanionPhase.NONE
+
 var _last_logged_position: Vector3 = Vector3.ZERO
+var _weapon: WeaponRuntime = WeaponRuntime.new()
+var _ai_controllers: Array[TacticalAIController] = []
+var _opponents: Array[Actor] = []
+var _player_controller: FirstPersonController = null
+var _vaulting: bool = false
+var _exiting_window: bool = false
+var _active_tween: Tween = null
+var _objective_marker: Label3D = null
+var _door_blocked_marker: Label3D = null
+var _door_jam_visual: MeshInstance3D = null
+var _companion_platt: Actor = null
+var _companion_tween: Tween = null
+var _suppression_runtime: WeaponRuntime = WeaponRuntime.new()
+var _companion_suppression_runtime: WeaponRuntime = WeaponRuntime.new()
+var _suppression_target: Actor = null
+var _random: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 	clear_scene_objects()
 	intervention_log.clear()
 	selected_actor = selected
-	target_actor = _find_nearest_opponent(actors, selected)
-	if selected_actor == null or target_actor == null:
+	if selected_actor == null:
 		return false
+	if selected_actor.profile != null:
+		selected_actor.current_health = maxf(selected_actor.profile.starting_health, 1.0)
+	if selected_actor.current_state == Actor.ActorState.DEAD:
+		selected_actor.set_actor_state(Actor.ActorState.IDLE)
+	if selected_actor.profile != null and selected_actor.profile.actor_id in ["michael_platt", "william_matix"]:
+		target_actor = _find_actor(actors, "benjamin_grogan")
+	if target_actor == null:
+		target_actor = _find_nearest_opponent(actors, selected_actor)
+	if target_actor == null:
+		return false
+	if selected_actor.profile == null or selected_actor.profile.actor_id != "michael_platt":
+		var player_x: float = 6.0 if selected_actor.profile.faction == ActorProfile.Faction.FBI else -6.0
+		selected_actor.global_position = Vector3(player_x, 0.0, -15.8)
+		selected_actor.set_seated(false, 0.0)
 
 	_last_logged_position = selected_actor.global_position
-	_record("START POSITION: (%.1f, %.1f, %.1f)." % [
-		_last_logged_position.x,
-		_last_logged_position.y,
-		_last_logged_position.z,
-	])
+	_record("START: %s enters a separate live tactical run." % _actor_name(selected_actor))
 	if selected_actor.current_weapon == null and selected_actor.profile != null:
 		selected_actor.current_weapon = selected_actor.profile.starting_weapon
 		selected_actor.current_ammo = selected_actor.current_weapon.magazine_size if selected_actor.current_weapon != null else 0
-		_record("MODELED LOADOUT: assigned %s; this differs from the post-crash historical equipment state." % _weapon_name())
-	else:
-		_record("LOADOUT: %s, %d rounds." % [_weapon_name(), selected_actor.current_ammo])
-	_record("MODELED SCENARIO: %s is the opposing target; other participants with authored routes follow the source-labeled movement timeline. NPC combat is disabled." % _actor_name(target_actor))
-	_record("NO SYNTHETIC COVER: scene geometry remains unobstructed by tactical-only barriers.")
+		_record("MODELED LOADOUT: assigned %s for tactical play." % _weapon_name())
+	_weapon.configure(selected_actor, 1986, true)
+	selected_actor.current_ammo = _weapon.ammo
+	_suppression_target = _find_suppression_target(actors)
+	_prepare_opponents(actors)
+	_prepare_mission()
+	_prepare_objective_marker()
+	_prepare_door_blocked_marker()
+	_prepare_companion_platt(actors)
+	_record("SCOPE: Grogan and Dove use live line-of-sight combat; other participants remain non-combatants.")
 	return true
 
 
-func record_movement(position: Vector3) -> void:
-	if selected_actor == null or position.distance_to(_last_logged_position) < MOVEMENT_LOG_INTERVAL:
-		return
-	_last_logged_position = position
-	_record("MOVE: position (%.1f, %.1f, %.1f)." % [position.x, position.y, position.z])
+func configure_player(controller: FirstPersonController) -> void:
+	_player_controller = controller
 
 
 func clear_scene_objects() -> void:
 	selected_actor = null
 	target_actor = null
+	_opponents.clear()
+	_ai_controllers.clear()
+	_weapon = WeaponRuntime.new()
+	objective_phase = ObjectivePhase.EXIT
+	objective_message = ""
+	is_complete = false
+	companion_phase = CompanionPhase.NONE
+	_vaulting = false
+	_exiting_window = false
+	if _active_tween != null and _active_tween.is_valid():
+		_active_tween.kill()
+	_active_tween = null
+	if _companion_tween != null and _companion_tween.is_valid():
+		_companion_tween.kill()
+	_companion_tween = null
+	_companion_platt = null
+	_suppression_target = null
+	if _objective_marker != null:
+		_objective_marker.queue_free()
+	_objective_marker = null
+	if _door_blocked_marker != null:
+		_door_blocked_marker.queue_free()
+	_door_blocked_marker = null
+	if _door_jam_visual != null:
+		_door_jam_visual.queue_free()
+	_door_jam_visual = null
+
+
+func _process(delta: float) -> void:
+	if selected_actor == null:
+		return
+	_weapon.tick(delta)
+	_suppression_runtime.tick(delta)
+	_companion_suppression_runtime.tick(delta)
+	selected_actor.current_ammo = _weapon.ammo
+	_update_objective_marker()
+	if objective_phase in [ObjectivePhase.HOOD, ObjectivePhase.COVER, ObjectivePhase.ENGAGE]:
+		for controller: TacticalAIController in _ai_controllers:
+			controller.tick(delta)
+	if selected_actor.current_state == Actor.ActorState.DEAD:
+		_fail("Platt was shot and the modeled escape attempt ended.")
+
+
+func record_movement(position: Vector3) -> void:
+	if selected_actor == null:
+		return
+	if position.distance_to(_last_logged_position) >= MOVEMENT_LOG_INTERVAL:
+		_last_logged_position = position
+		_record("MOVE: (%.1f, %.1f, %.1f)." % [position.x, position.y, position.z])
+	_update_objective(position)
 
 
 func fire(camera: Camera3D) -> void:
-	if selected_actor == null or camera == null:
+	if selected_actor == null or camera == null or is_complete:
 		return
-	if selected_actor.current_weapon == null:
+	if _weapon.weapon == null:
 		_record("SHOT DENIED: no weapon equipped.")
 		return
-	if selected_actor.current_ammo <= 0:
+	if _weapon.ammo <= 0:
 		_record("SHOT DENIED: empty; press R to reload.")
 		return
-
-	selected_actor.current_ammo -= 1
+	if not _weapon.try_fire():
+		_record("SHOT DENIED: weapon is reloading, cooling down, or malfunctioned.")
+		return
+	selected_actor.current_ammo = _weapon.ammo
 	var origin: Vector3 = camera.global_position
 	var direction: Vector3 = -camera.global_transform.basis.z
-	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-		origin,
-		origin + direction * SHOT_RANGE
+	var result: LiveShotResult = ShotResolver.resolve(
+		camera.get_world_3d(), origin, direction, _weapon.weapon, _player_exclusions()
 	)
-	query.collision_mask = 1
-	query.collide_with_areas = true
-	query.collide_with_bodies = true
-	var excluded_bodies: Array[RID] = []
-	var player_collider: CollisionObject3D = selected_actor.get_node_or_null(
-		"VisualPivot/AgentCollider"
-	) as CollisionObject3D
-	if player_collider != null:
-		excluded_bodies.append(player_collider.get_rid())
-	query.exclude = excluded_bodies
-	var hit: Dictionary = camera.get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		_record("SHOT: MISS; no modeled collider on the ray. Ammo %d." % selected_actor.current_ammo)
-		return
-
-	var collider: Object = hit.get("collider") as Object
-	var hit_actor: Actor = _actor_from_collider(collider)
-	if hit_actor != null:
-		var health_before: float = hit_actor.current_health
-		hit_actor.take_damage(selected_actor.current_weapon.damage_base, "TORSO")
-		_record("SHOT: HIT %s for %.1f modeled damage; health %.1f -> %.1f; ammo %d." % [
-			_actor_name(hit_actor),
-			selected_actor.current_weapon.damage_base,
-			health_before,
-			hit_actor.current_health,
-			selected_actor.current_ammo,
+	if result.hit_success:
+		result.target_actor.take_damage(result.damage, result.hit_location)
+		_record("SHOT: HIT %s (%s) for %.0f; ammo %d." % [
+			_actor_name(result.target_actor), result.hit_location, result.damage, _weapon.ammo
 		])
+		_check_opponents_down()
 		return
-	_record("SHOT: BLOCKED by %s; ammo %d." % [str(collider), selected_actor.current_ammo])
+	if result.blocked:
+		_record("SHOT: %s Ammo %d." % [result.reason, _weapon.ammo])
+	else:
+		_record("SHOT: MISS; ammo %d." % _weapon.ammo)
 
 
 func reload() -> void:
-	if selected_actor == null or selected_actor.current_weapon == null:
+	if selected_actor == null or _weapon.weapon == null:
 		_record("RELOAD DENIED: no weapon equipped.")
 		return
-	if selected_actor.reload_weapon():
-		_record("RELOAD: %s; %d rounds." % [_weapon_name(), selected_actor.current_ammo])
+	if _weapon.start_reload():
+		_record("RELOAD: %s (%.1fs)." % [_weapon_name(), _weapon.reload_remaining])
 	else:
-		_record("RELOAD DENIED: actor cannot reload in the current state.")
+		_record("RELOAD DENIED: magazine is full or reload already in progress.")
+
+
+func request_vault() -> bool:
+	if _vaulting or selected_actor == null or objective_phase != ObjectivePhase.HOOD:
+		return false
+	if selected_actor.global_position.distance_to(VAULT_START_POSITION) > 2.6:
+		_record("VAULT DENIED: move closer to the Cutlass hood.")
+		return false
+	_vaulting = true
+	if _player_controller != null:
+		_player_controller.set_movement_locked(true)
+	var start_position: Vector3 = selected_actor.global_position
+	var midpoint: Vector3 = start_position.lerp(VAULT_END_POSITION, 0.5) + Vector3.UP * 1.15
+	var tween: Tween = create_tween()
+	_active_tween = tween
+	tween.tween_property(selected_actor, "global_position", midpoint, 0.34)
+	tween.tween_property(selected_actor, "global_position", VAULT_END_POSITION, 0.38)
+	tween.tween_callback(_finish_vault)
+	_record("VAULT: Platt rolls across the Cutlass hood under fire.")
+	return true
+
+
+func request_window_exit() -> bool:
+	if _exiting_window or selected_actor == null or objective_phase != ObjectivePhase.EXIT:
+		return false
+	_exiting_window = true
+	if _player_controller != null:
+		_player_controller.set_movement_locked(true)
+	_suppression_runtime.configure(selected_actor, 1986, false)
+	_suppression_runtime.ammo = _weapon.ammo
+	var start_position: Vector3 = selected_actor.global_position
+	var passenger_seat_position: Vector3 = start_position
+	var subject_vehicle: Node3D = selected_actor.get_parent().find_child(
+		CrashRoster.VEHICLE_SUBJECT, true, false
+	) as Node3D
+	if subject_vehicle != null:
+		passenger_seat_position = subject_vehicle.to_global(PASSENGER_SEAT_LOCAL_POSITION)
+	var tween: Tween = create_tween()
+	_active_tween = tween
+	_record("SUPPRESSION: Platt fires from the stopped Monte Carlo at nearby agents before exiting.")
+	for _round: int in range(SUPPRESSION_ROUND_COUNT):
+		tween.tween_callback(_fire_suppression_round.bind(selected_actor, _suppression_runtime))
+		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
+	tween.tween_callback(_show_blocked_door_feedback)
+	tween.tween_property(selected_actor, "global_position", passenger_seat_position, 0.35)
+	tween.tween_property(selected_actor, "global_position", WINDOW_EXIT_POSITION, 0.35)
+	tween.tween_callback(_finish_window_exit)
+	return true
 
 
 func get_status_text() -> String:
-	if selected_actor == null or target_actor == null:
+	if selected_actor == null:
 		return "Tactical run unavailable."
-	return "MODELED TACTICAL RUN  |  %s: %d rounds  |  Target %s: %.0f health" % [
-		_weapon_name(),
-		selected_actor.current_ammo,
-		_actor_name(target_actor),
-		target_actor.current_health,
+	var living_opponents: int = 0
+	for opponent: Actor in _opponents:
+		if opponent.current_state != Actor.ActorState.DEAD:
+			living_opponents += 1
+	return "MODELED TACTICAL RUN  |  %s  |  %s  |  Ammo %s  |  Opponents %d" % [
+		_objective_phase_name(), objective_message, _weapon.get_ammo_text(), living_opponents
 	]
 
 
 func get_log_text(max_lines: int = 6) -> String:
 	var first_line: int = maxi(intervention_log.size() - max_lines, 0)
 	return "PLAYER INTERVENTIONS (SEPARATE FROM BASELINE)\n%s" % "\n".join(intervention_log.slice(first_line))
+
+
+func _prepare_opponents(actors: Array[Actor]) -> void:
+	_opponents.clear()
+	_ai_controllers.clear()
+	var opponent_ids: Array[String] = []
+	var positions: Dictionary = {}
+	if selected_actor.profile != null and selected_actor.profile.actor_id in ["michael_platt", "william_matix"]:
+		opponent_ids = OPPONENT_IDS.duplicate()
+		positions = {
+			"benjamin_grogan": Vector3(-3.25, 0.0, -15.45),
+			"jerry_dove": Vector3(-3.25, 0.0, -16.55),
+		}
+	else:
+		for opponent_id: String in OPPONENT_IDS:
+			opponent_ids.append(opponent_id)
+			positions[opponent_id] = Vector3(
+				-2.25 if selected_actor.profile.faction == ActorProfile.Faction.FBI else 2.25,
+				0.0,
+				-15.45 - opponent_ids.size() * 1.10
+			)
+	for opponent_id: String in opponent_ids:
+		var opponent: Actor = _find_actor(actors, opponent_id)
+		if opponent == null:
+			continue
+		opponent.global_position = positions.get(opponent_id, opponent.global_position)
+		opponent.set_seated(false, 0.0)
+		if opponent.current_state == Actor.ActorState.DEAD:
+			opponent.set_actor_state(Actor.ActorState.IDLE)
+			var visual_pivot: Node3D = opponent.get_node_or_null("VisualPivot") as Node3D
+			if visual_pivot != null:
+				visual_pivot.rotation.z = 0.0
+		opponent.current_health = maxf(opponent.profile.starting_health, 1.0)
+		if opponent.current_weapon != null:
+			opponent.current_ammo = opponent.current_weapon.magazine_size
+		HistoricalSpawnSystem.add_actor_visual(opponent)
+		var visual_pivot: Node3D = opponent.get_node_or_null("VisualPivot") as Node3D
+		if visual_pivot != null:
+			visual_pivot.rotation.z = 0.0
+		_opponents.append(opponent)
+		var ai: TacticalAIController = TacticalAIController.new()
+		ai.configure(opponent, selected_actor, 1986 + _opponents.size())
+		_ai_controllers.append(ai)
+
+
+func _prepare_mission() -> void:
+	is_complete = false
+	_vaulting = false
+	_random.seed = 1986
+	if selected_actor.profile == null or selected_actor.profile.actor_id != PLATT_ACTOR_ID:
+		selected_actor.set_seated(false, 0.0)
+		objective_phase = ObjectivePhase.ENGAGE
+		objective_message = "Engage the opposing participants with live line-of-sight combat."
+		return
+	var subject_vehicle: Node3D = selected_actor.get_parent().find_child(
+		CrashRoster.VEHICLE_SUBJECT, true, false
+	) as Node3D
+	if subject_vehicle != null:
+		selected_actor.global_position = subject_vehicle.to_global(DRIVER_SEAT_LOCAL_POSITION)
+	selected_actor.set_seated(true, 0.0)
+	objective_phase = ObjectivePhase.EXIT
+	objective_message = "Suppress nearby agents, then press F to cross to the passenger window."
+	_record("FBI SEAT ASSIGNMENT: Platt drives the Monte Carlo; Matix occupies the passenger seat.")
+
+
+func _prepare_companion_platt(actors: Array[Actor]) -> void:
+	if selected_actor == null or selected_actor.profile == null:
+		return
+	if selected_actor.profile.actor_id == PLATT_ACTOR_ID:
+		return
+	var platt: Actor = _find_actor(actors, PLATT_ACTOR_ID)
+	if platt == null:
+		return
+	_companion_platt = platt
+	companion_phase = CompanionPhase.SUPPRESSION
+	platt.current_health = maxf(platt.profile.starting_health, 1.0)
+	if platt.current_state == Actor.ActorState.DEAD:
+		platt.set_actor_state(Actor.ActorState.IDLE)
+	if platt.current_weapon == null:
+		platt.current_weapon = platt.profile.starting_weapon
+	platt.current_ammo = platt.current_weapon.magazine_size if platt.current_weapon != null else 0
+	var subject_vehicle: Node3D = selected_actor.get_parent().find_child(
+		CrashRoster.VEHICLE_SUBJECT, true, false
+	) as Node3D
+	if subject_vehicle != null:
+		platt.global_position = subject_vehicle.to_global(DRIVER_SEAT_LOCAL_POSITION)
+	else:
+		platt.global_position = WINDOW_EXIT_POSITION
+	platt.set_seated(true, 0.0)
+	HistoricalSpawnSystem.add_actor_visual(platt)
+	_suppression_target = _find_suppression_target(actors)
+	_companion_suppression_runtime.configure(platt, 1986, true)
+	_record("COMPANION SUPPRESSION: Platt fires from the Monte Carlo before attempting his exit.")
+	_record("COMPANION: Platt automatically suppresses from the Monte Carlo before his escape route begins.")
+	_start_companion_traversal(platt)
+
+
+func _start_companion_traversal(platt: Actor) -> void:
+	var start_position: Vector3 = platt.global_position
+	var passenger_seat_position: Vector3 = start_position
+	var subject_vehicle: Node3D = platt.get_parent().find_child(
+		CrashRoster.VEHICLE_SUBJECT, true, false
+	) as Node3D
+	if subject_vehicle != null:
+		passenger_seat_position = subject_vehicle.to_global(PASSENGER_SEAT_LOCAL_POSITION)
+	var vault_midpoint: Vector3 = VAULT_START_POSITION.lerp(VAULT_END_POSITION, 0.5) + Vector3.UP * 1.15
+	var tween: Tween = create_tween()
+	_companion_tween = tween
+	for _round: int in range(SUPPRESSION_ROUND_COUNT):
+		tween.tween_callback(_fire_suppression_round.bind(platt, _companion_suppression_runtime))
+		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
+	tween.tween_callback(_show_blocked_door_feedback)
+	tween.tween_callback(_start_companion_window_exit.bind(platt))
+	tween.tween_property(platt, "global_position", passenger_seat_position, 0.35)
+	tween.tween_property(platt, "global_position", WINDOW_EXIT_POSITION, 0.35)
+	tween.tween_callback(_finish_companion_window_exit.bind(platt))
+	tween.tween_property(platt, "global_position", VAULT_START_POSITION, 0.20)
+	tween.tween_property(platt, "global_position", vault_midpoint, 0.34)
+	tween.tween_property(platt, "global_position", VAULT_END_POSITION, 0.38)
+	tween.tween_callback(_finish_companion_vault.bind(platt))
+	tween.tween_property(platt, "global_position", COVER_POSITION, 0.50)
+	tween.tween_callback(_finish_companion_traversal.bind(platt))
+
+
+func _start_companion_window_exit(platt: Actor) -> void:
+	if platt == null:
+		return
+	companion_phase = CompanionPhase.WINDOW_EXIT
+	_record("COMPANION WINDOW EXIT: Platt climbs through the passenger-side window.")
+
+
+func _finish_companion_window_exit(platt: Actor) -> void:
+	if platt == null:
+		return
+	platt.global_position = WINDOW_EXIT_POSITION
+	platt.set_seated(false, 0.0)
+	companion_phase = CompanionPhase.HOOD_VAULT
+	_record("COMPANION VAULT: Platt crosses the Cutlass hood.")
+
+
+func _finish_companion_vault(platt: Actor) -> void:
+	if platt == null:
+		return
+	platt.global_position = VAULT_END_POSITION
+	companion_phase = CompanionPhase.COVER
+
+
+func _finish_companion_traversal(platt: Actor) -> void:
+	if platt == null:
+		return
+	_companion_tween = null
+	platt.global_position = COVER_POSITION
+	companion_phase = CompanionPhase.COMPLETE
+	_record("COMPANION COVER: Platt reached the Cutlass fender cover position.")
+	if selected_actor != null and selected_actor.profile != null \
+			and selected_actor.profile.faction == ActorProfile.Faction.FBI:
+		_opponents.append(platt)
+		var ai: TacticalAIController = TacticalAIController.new()
+		ai.configure(platt, selected_actor, 1986 + _opponents.size())
+		_ai_controllers.append(ai)
+
+
+func _update_objective(position: Vector3) -> void:
+	match objective_phase:
+		ObjectivePhase.EXIT:
+			if position.distance_to(WINDOW_EXIT_POSITION) <= 1.7:
+				objective_phase = ObjectivePhase.HOOD
+				objective_message = "Approach the Cutlass and press F to vault its hood."
+				_record("OBJECTIVE: reach the Cutlass hood.")
+		ObjectivePhase.HOOD:
+			if position.distance_to(VAULT_START_POSITION) <= 2.6:
+				objective_message = "Press F to vault the Cutlass hood."
+		ObjectivePhase.COVER:
+			if position.distance_to(COVER_POSITION) <= 2.0:
+				objective_phase = ObjectivePhase.ENGAGE
+				objective_message = "Advance around the Buick and engage Grogan and Dove."
+				_record("OBJECTIVE: engage Grogan and Dove.")
+				_check_opponents_down()
+		ObjectivePhase.ENGAGE:
+			if position.distance_to(ENGAGE_POSITION) <= 2.2:
+				objective_message = "Use the parked vehicles as cover and neutralize Grogan and Dove."
+		ObjectivePhase.ESCAPE:
+			if position.distance_to(ESCAPE_POSITION) <= 1.8:
+				objective_phase = ObjectivePhase.COMPLETE
+				is_complete = true
+				objective_message = "Escape attempt complete."
+				_record("MISSION COMPLETE: Platt reached the Buick escape position.")
+		_:
+			pass
+
+
+func _prepare_objective_marker() -> void:
+	if _objective_marker != null:
+		_objective_marker.queue_free()
+	_objective_marker = Label3D.new()
+	_objective_marker.name = "ObjectiveMarker"
+	_objective_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_objective_marker.no_depth_test = true
+	_objective_marker.font_size = 32
+	_objective_marker.outline_size = 8
+	_objective_marker.modulate = Color(1.0, 0.78, 0.28, 1.0)
+	add_child(_objective_marker)
+	_update_objective_marker()
+
+
+func _prepare_door_blocked_marker() -> void:
+	if _door_blocked_marker != null:
+		_door_blocked_marker.queue_free()
+	_door_blocked_marker = Label3D.new()
+	_door_blocked_marker.name = "BlockedDoorMarker"
+	_door_blocked_marker.text = "DRIVER DOOR BLOCKED\nCROSS CABIN / EXIT PASSENGER WINDOW\nVAULT CUTLASS"
+	_door_blocked_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_door_blocked_marker.no_depth_test = true
+	_door_blocked_marker.font_size = 26
+	_door_blocked_marker.outline_size = 8
+	_door_blocked_marker.modulate = Color(1.0, 0.32, 0.18, 1.0)
+	add_child(_door_blocked_marker)
+	var subject_vehicle: Node3D = selected_actor.get_parent().find_child(
+		CrashRoster.VEHICLE_SUBJECT, true, false
+	) as Node3D
+	if subject_vehicle != null:
+		_door_blocked_marker.global_position = subject_vehicle.to_global(Vector3(-1.05, 1.75, -0.35))
+		_add_door_jam_visual(subject_vehicle)
+	else:
+		_door_blocked_marker.global_position = Vector3(10.9, 1.75, -21.55)
+
+
+func _add_door_jam_visual(subject_vehicle: Node3D) -> void:
+	var door: MeshInstance3D = subject_vehicle.get_node_or_null("DoorPanelLeft") as MeshInstance3D
+	if door == null:
+		return
+	_door_jam_visual = MeshInstance3D.new()
+	_door_jam_visual.name = "JammedDriverDoor"
+	var door_mesh: BoxMesh = BoxMesh.new()
+	door_mesh.size = Vector3(0.14, 0.44, 3.43)
+	_door_jam_visual.mesh = door_mesh
+	var material: StandardMaterial3D = StandardMaterial3D.new()
+	material.albedo_color = Color(0.72, 0.08, 0.05)
+	material.emission_enabled = true
+	material.emission = Color(0.45, 0.02, 0.01)
+	material.emission_energy_multiplier = 0.7
+	_door_jam_visual.material_override = material
+	subject_vehicle.add_child(_door_jam_visual)
+	_door_jam_visual.global_position = door.global_position + Vector3(-0.10, 0.0, 0.0)
+
+
+func _show_blocked_door_feedback() -> void:
+	if _door_blocked_marker != null:
+		_door_blocked_marker.visible = true
+	if _companion_platt != null:
+		companion_phase = CompanionPhase.BLOCKED_DOOR
+	if selected_actor != null and selected_actor.profile != null \
+			and selected_actor.profile.actor_id == PLATT_ACTOR_ID:
+		objective_message = BLOCKED_DOOR_MESSAGE
+	_record("BLOCKED DOOR: %s" % BLOCKED_DOOR_MESSAGE)
+
+
+func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime) -> void:
+	if actor == null or runtime == null or runtime.weapon == null:
+		return
+	if runtime.ammo <= 0:
+		return
+	runtime.ammo -= 1
+	runtime.cooldown_remaining = 60.0 / maxf(runtime.weapon.rounds_per_minute, 180.0)
+	actor.current_ammo = runtime.ammo
+	_play_suppression_flash(actor)
+
+
+func _play_suppression_flash(actor: Actor) -> void:
+	var origin: Vector3 = actor.global_position + Vector3.UP * actor.get_eye_height()
+	var target_position: Vector3 = origin + actor.global_transform.basis.z * -8.0
+	if _suppression_target != null:
+		target_position = _suppression_target.global_position + Vector3.UP * _suppression_target.get_eye_height()
+	var direction: Vector3 = target_position - origin
+	if direction.length_squared() < 0.01:
+		direction = Vector3.FORWARD
+	else:
+		direction = direction.normalized()
+
+	var muzzle: MeshInstance3D = MeshInstance3D.new()
+	muzzle.name = "SuppressionMuzzleFlash"
+	var muzzle_mesh: SphereMesh = SphereMesh.new()
+	muzzle_mesh.radius = 0.07
+	muzzle_mesh.height = 0.14
+	muzzle.mesh = muzzle_mesh
+	muzzle.material_override = _make_suppression_material(Color(1.0, 0.72, 0.18))
+	add_child(muzzle)
+	muzzle.global_position = origin + direction * 0.55
+	var muzzle_tween: Tween = create_tween()
+	muzzle_tween.tween_interval(0.07)
+	muzzle_tween.tween_callback(muzzle.queue_free)
+
+	var tracer: MeshInstance3D = MeshInstance3D.new()
+	tracer.name = "SuppressionTracer"
+	var tracer_mesh: BoxMesh = BoxMesh.new()
+	tracer_mesh.size = Vector3(0.025, 0.025, 4.0)
+	tracer.mesh = tracer_mesh
+	tracer.material_override = _make_suppression_material(Color(1.0, 0.82, 0.35))
+	add_child(tracer)
+	tracer.global_position = origin + direction * 2.0
+	tracer.look_at(origin + direction * 8.0, Vector3.UP)
+	var tracer_tween: Tween = create_tween()
+	tracer_tween.tween_interval(0.10)
+	tracer_tween.tween_callback(tracer.queue_free)
+
+
+func _make_suppression_material(color: Color) -> StandardMaterial3D:
+	var material: StandardMaterial3D = StandardMaterial3D.new()
+	material.albedo_color = color
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = 2.0
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return material
+
+
+func _update_objective_marker() -> void:
+	if _objective_marker == null:
+		return
+	var target_position: Vector3 = selected_actor.global_position if selected_actor != null else Vector3.ZERO
+	var marker_text: String = "OBJECTIVE"
+	match objective_phase:
+		ObjectivePhase.EXIT:
+			target_position = WINDOW_EXIT_POSITION
+			marker_text = "F: EXIT WINDOW"
+		ObjectivePhase.HOOD:
+			target_position = VAULT_START_POSITION
+			marker_text = "F: VAULT CUTLASS"
+		ObjectivePhase.COVER:
+			target_position = COVER_POSITION
+			marker_text = "REACH COVER"
+		ObjectivePhase.ENGAGE:
+			target_position = ENGAGE_POSITION
+			marker_text = "ENGAGE BUICK"
+		ObjectivePhase.ESCAPE:
+			target_position = ESCAPE_POSITION
+			marker_text = "ESCAPE IN BUICK"
+		ObjectivePhase.COMPLETE:
+			marker_text = "ESCAPE COMPLETE"
+		ObjectivePhase.FAILED:
+			marker_text = "MISSION FAILED"
+	_objective_marker.text = marker_text
+	_objective_marker.global_position = target_position + Vector3.UP * 2.6
+
+
+func _finish_vault() -> void:
+	_active_tween = null
+	_vaulting = false
+	if _player_controller != null:
+		_player_controller.set_movement_locked(false)
+	if selected_actor == null:
+		return
+	selected_actor.global_position = VAULT_END_POSITION
+	objective_phase = ObjectivePhase.COVER
+	objective_message = "Reach cover beside the parked vehicles."
+	_record("OBJECTIVE: Platt crossed the hood; advance to cover.")
+
+
+func _finish_window_exit() -> void:
+	_active_tween = null
+	_exiting_window = false
+	if _player_controller != null:
+		_player_controller.set_movement_locked(false)
+	if selected_actor == null:
+		return
+	selected_actor.global_position = WINDOW_EXIT_POSITION
+	selected_actor.set_seated(false, 0.0)
+	objective_phase = ObjectivePhase.HOOD
+	objective_message = "Approach the Cutlass and press F to vault its hood."
+	_record("OBJECTIVE: reach the Cutlass hood.")
+	_record("WINDOW EXIT: Platt crosses from the driver seat and exits through the passenger-side window.")
+
+
+func _check_opponents_down() -> void:
+	if objective_phase != ObjectivePhase.ENGAGE:
+		return
+	for opponent: Actor in _opponents:
+		if opponent.current_state != Actor.ActorState.DEAD:
+			return
+	objective_phase = ObjectivePhase.ESCAPE
+	objective_message = "Reach the Grogan/Dove Buick and attempt escape."
+	_record("OBJECTIVE: Grogan and Dove are down; reach the Buick escape position.")
+
+
+func _fail(message: String) -> void:
+	if is_complete or objective_phase == ObjectivePhase.FAILED:
+		return
+	objective_phase = ObjectivePhase.FAILED
+	is_complete = true
+	objective_message = message
+	_record("MISSION FAILED: %s" % message)
+
+
+func _player_exclusions() -> Array[RID]:
+	var exclusions: Array[RID] = []
+	if selected_actor == null:
+		return exclusions
+	var collider: CollisionObject3D = selected_actor.get_node_or_null(
+		"VisualPivot/AgentCollider"
+	) as CollisionObject3D
+	if collider != null:
+		exclusions.append(collider.get_rid())
+	return exclusions
+
+
+func _objective_phase_name() -> String:
+	match objective_phase:
+		ObjectivePhase.EXIT:
+			return "WINDOW EXIT"
+		ObjectivePhase.HOOD:
+			return "HOOD CROSSING"
+		ObjectivePhase.COVER:
+			return "COVER ADVANCE"
+		ObjectivePhase.ENGAGE:
+			return "BUICK ENGAGEMENT"
+		ObjectivePhase.ESCAPE:
+			return "ESCAPE ATTEMPT"
+		ObjectivePhase.COMPLETE:
+			return "COMPLETE"
+		ObjectivePhase.FAILED:
+			return "FAILED"
+	return "TACTICAL"
+
+
+func _find_actor(actors: Array[Actor], actor_id: String) -> Actor:
+	for actor: Actor in actors:
+		if actor != null and actor.profile != null and actor.profile.actor_id == actor_id:
+			return actor
+	return null
 
 
 func _find_nearest_opponent(actors: Array[Actor], selected: Actor) -> Actor:
@@ -138,12 +721,11 @@ func _find_nearest_opponent(actors: Array[Actor], selected: Actor) -> Actor:
 	return nearest
 
 
-func _actor_from_collider(collider: Object) -> Actor:
-	var node: Node = collider as Node
-	while node != null:
-		if node is Actor:
-			return node as Actor
-		node = node.get_parent()
+func _find_suppression_target(actors: Array[Actor]) -> Actor:
+	for actor_id: String in SUPPRESSION_TARGET_IDS:
+		var actor: Actor = _find_actor(actors, actor_id)
+		if actor != null and actor.current_state != Actor.ActorState.DEAD:
+			return actor
 	return null
 
 
@@ -152,9 +734,9 @@ func _record(description: String) -> void:
 
 
 func _weapon_name() -> String:
-	if selected_actor == null or selected_actor.current_weapon == null:
+	if _weapon.weapon == null:
 		return "No weapon"
-	return selected_actor.current_weapon.display_name
+	return _weapon.weapon.display_name
 
 
 func _actor_name(actor: Actor) -> String:

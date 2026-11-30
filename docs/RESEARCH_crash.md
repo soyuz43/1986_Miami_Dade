@@ -130,9 +130,14 @@ what the simulation should follow, but this is a **known disputed point**.
     during the attempted stop. (FBI-1)
 
 ### Phase 5 — The gunfight begins (context only; not built in Milestone 1)
+
+> **Replay implementation decision.** The FBI-aligned roster records Platt as the Monte Carlo driver and Matix as the passenger, and the FBI OCR explicitly says Platt was "still in the driver's seat." The playable route keeps that seat assignment: Platt fires from the driver position, crosses the front cabin when his door is blocked, exits through the passenger-side window, and crosses the nearby Cutlass hood. Anderson later inferred that Matix regained consciousness and crawled through the same window before joining Platt in Grogan and Dove's Buick. The movement path and second-level timing are graybox reconstruction rather than surveyed coordinates.
 - FBI-1: "As the vehicles came to a halt, SA Manauzzi's vehicle was directly alongside the
   subjects' vehicle. SA Manauzzi was immediately taken under fire." The subjects fired from
   within the vehicle before agents could fully exit. (FBI-1, FBI-2)
+- The Miami Herald reconstruction places Platt firing roughly 13 Mini-14 rounds through the
+  vehicle window at Manauzzi, McNeill, and Mireles before he leaves the vehicle. The tactical
+  branch models this supported opening sequence before the disputed window exit.
 - Manauzzi's revolver, resting beside him on the seat, was knocked to the floor during the
   crash. He exited unarmed and took cover behind a wall on the west side of 82nd Avenue. (FBI-1)
 - Hanlon's revolver likewise went to the floor during the impact; he fought with a five-shot

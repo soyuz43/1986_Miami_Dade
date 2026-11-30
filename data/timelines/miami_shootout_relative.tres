@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="TimelineData" load_steps=19 format=3]
+[gd_resource type="Resource" script_class="TimelineData" load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/timeline_data.gd" id="1_timeline_data"]
 [ext_resource type="Script" path="res://scripts/data/timeline_event.gd" id="2_timeline_event"]
@@ -69,13 +69,26 @@ timestamp_confidence = 2
 disputed = true
 parameters = {"state": "WOUNDED", "bleed_timer": 600.0}
 
+[sub_resource type="Resource" id="TimelineEvent_MatixIncapacitated"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 50.0
+actor_id = "william_matix"
+event_type = 3
+event_id = "phase_1_matix_incapacitated"
+sequence = 6
+description = "McNeill's return fire strikes Matix in the head and neck, apparently knocking him unconscious in the passenger seat. The state change represents the sourced incapacity; the exact medical sequence is reconstructed rather than timed."
+source_account = "FBI incident report; Anderson chronology synthesis"
+source_reference = "FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology, Phase I"
+timestamp_confidence = 2
+parameters = {"state": "INCAPACITATED"}
+
 [sub_resource type="Resource" id="TimelineEvent_McNeighHoodFire"]
 script = ExtResource("2_timeline_event")
 timestamp_seconds = 60.0
 actor_id = "gordon_mcneill"
 event_type = 4
 event_id = "phase_1_mcneill_hood_fire"
-sequence = 6
+sequence = 7
 description = "McNeill armed and fired across Manauzzi's hood at the subject vehicle. Only the weapon transition is encoded; the credited head-and-neck wound to Matix stays unmodeled because the ballistic record is not yet source-governed. Renamed from phase_1_matix_mcneill_wounds so the id does not claim an outcome the simulation does not compute."
 source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; W. French Anderson chronology, Phase I"
@@ -87,13 +100,14 @@ script = ExtResource("2_timeline_event")
 timestamp_seconds = 65.0
 actor_id = "michael_platt"
 event_type = 1
-event_id = "phase_2_platt_exits"
-sequence = 7
-description = "Platt exits the Monte Carlo and moves around the passenger side. The graybox endpoint and intermediate waypoint route are estimates, not a documented track."
+event_id = "phase_2_platt_window_hood_cover"
+sequence = 8
+description = "Platt fires from the driver's position, crosses the front cabin, exits through the passenger-side window, rolls across the Cutlass hood, and advances to the passenger-side fender. The FBI account identifies Platt as the driver; the waypoint route is a graybox visualization of the reconstructed escape."
 source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology, Phase II"
 timestamp_confidence = 2
-parameters = {"position": Vector3(13.2, 0, -25.0), "stand_after_waypoint": 0, "waypoints": [Vector3(10.8, 0, -22.1), Vector3(12.4, 0, -23.5)]}
+disputed = true
+parameters = {"position": Vector3(19.5, 0, -18.0), "stand_after_waypoint": 1, "waypoints": [Vector3(10.02, 0, -22.45), Vector3(10.9, 0, -21.55), Vector3(10.9, 0, -21.95), Vector3(12.9, 0, -28.4)]}
 
 [sub_resource type="Resource" id="TimelineEvent_PlattTargetsRisnerOrrantia"]
 script = ExtResource("2_timeline_event")
@@ -101,7 +115,7 @@ timestamp_seconds = 80.0
 actor_id = "michael_platt"
 event_type = 4
 event_id = "phase_3_platt_targets_risner_orrantia"
-sequence = 8
+sequence = 9
 description = "Platt arms the Mini-14 before firing toward Risner and Orrantia across the street. The exact sequence within Phase III is reconstructed rather than timed."
 source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; W. French Anderson chronology, Phase III"
@@ -114,7 +128,7 @@ timestamp_seconds = 95.0
 actor_id = "john_hanlon"
 event_type = 1
 event_id = "phase_3_hanlon_mireles_cross"
-sequence = 9
+sequence = 10
 description = "Hanlon crossed from the west-side wall toward the fight. The endpoint and intermediate waypoint route are graybox estimates, not a documented track."
 source_account = "FBI incident report"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative"
@@ -127,7 +141,7 @@ timestamp_seconds = 95.0
 actor_id = "edmundo_mireles"
 event_type = 1
 event_id = "phase_3_mireles_cross"
-sequence = 10
+sequence = 11
 description = "Mireles crossed with Hanlon toward the fight while carrying the Remington 870. The endpoint and intermediate waypoint route are graybox estimates, not a documented track."
 source_account = "FBI incident report"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative"
@@ -140,7 +154,7 @@ timestamp_seconds = 120.0
 actor_id = "michael_platt"
 event_type = 5
 event_id = "phase_3_platt_attacks_grogan_dove_vehicle"
-sequence = 11
+sequence = 12
 description = "Platt attacks Grogan and Dove's vehicle from the passenger side, killing Grogan and Dove and wounding Hanlon. Kept as an annotation: those outcomes are sourced facts the current ballistic and wound models cannot reproduce without fabricating results. Occurs within Anderson's approximately one-and-a-half-minute third phase."
 source_account = "FBI incident report; FBI historical summary; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami; W. French Anderson chronology, Phase III"
@@ -152,7 +166,7 @@ timestamp_seconds = 155.0
 actor_id = "edmundo_mireles"
 event_type = 4
 event_id = "phase_4_mireles_shotgun"
-sequence = 12
+sequence = 13
 description = "Mireles arms the Remington 870 he carried. Anderson credits the first buckshot blast with wounding Platt in both feet; that outcome stays unmodeled, so the event encodes the weapon transition only. The FBI report documents the shotgun attack but not this precise injury timing."
 source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; W. French Anderson chronology, Phase IV"
@@ -160,13 +174,41 @@ timestamp_confidence = 2
 disputed = true
 parameters = {"weapon_slot": "starting"}
 
+[sub_resource type="Resource" id="TimelineEvent_MatixRecovers"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 145.0
+actor_id = "william_matix"
+event_type = 3
+event_id = "phase_4_matix_regains_consciousness"
+sequence = 14
+description = "Matix regains consciousness after the earlier head and neck wounds. The FBI report confirms that he later joined Platt in Grogan and Dove's Buick; Anderson infers that Matix crawled out of the Monte Carlo during the gunfight."
+source_account = "FBI incident report; Anderson chronology synthesis"
+source_reference = "FBI Shooting Incident (June 5, 1986), escape narrative; W. French Anderson chronology, Phase IV"
+timestamp_confidence = 2
+disputed = true
+parameters = {"state": "IDLE"}
+
+[sub_resource type="Resource" id="TimelineEvent_MatixExit"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 150.0
+actor_id = "william_matix"
+event_type = 1
+event_id = "phase_4_matix_crawls_from_patient"
+sequence = 15
+description = "Matix crawls from the passenger seat through the passenger-side window after regaining consciousness and remains near the passenger-side front fender. The graybox endpoint and route are estimates; the FBI report confirms that he subsequently joined Platt in the Buick."
+source_account = "Anderson chronology synthesis; FBI incident report"
+source_reference = "W. French Anderson chronology, Phase IV; FBI Shooting Incident (June 5, 1986), escape narrative"
+timestamp_confidence = 2
+disputed = true
+parameters = {"position": Vector3(10.9, 0, -21.55), "waypoints": [Vector3(10.02, 0, -22.45)]}
+
 [sub_resource type="Resource" id="TimelineEvent_SuspectsEnterBuick"]
 script = ExtResource("2_timeline_event")
 timestamp_seconds = 180.0
 actor_id = "william_matix"
 event_type = 1
 event_id = "phase_4_suspects_enter_buick"
-sequence = 13
+sequence = 16
 description = "Matix enters Grogan and Dove's Buick and attempts to escape. The endpoint marks the vehicle; intermediate waypoints are illustrative estimates, and vehicle entry is not modeled."
 source_account = "FBI incident report; FBI historical summary"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami"
@@ -179,7 +221,7 @@ timestamp_seconds = 180.0
 actor_id = "michael_platt"
 event_type = 1
 event_id = "phase_4_platt_enters_buick"
-sequence = 14
+sequence = 17
 description = "Platt enters the same Buick with Matix. The endpoint marks the vehicle; intermediate waypoints are illustrative estimates, and vehicle entry is not modeled."
 source_account = "FBI incident report; FBI historical summary"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami"
@@ -192,7 +234,7 @@ timestamp_seconds = 185.0
 actor_id = "edmundo_mireles"
 event_type = 4
 event_id = "phase_4_mireles_revolver_advance"
-sequence = 15
+sequence = 18
 description = "Mireles draws his service revolver and advances roughly 15 feet toward the Buick. This event records only the sourced weapon transition; it does not encode the advance as a MOVE_TO. Anderson reconstructs the advance but provides no witnessed clock time."
 source_account = "Anderson chronology synthesis"
 source_reference = "W. French Anderson chronology, Phase IV"
@@ -205,7 +247,7 @@ timestamp_seconds = 300.0
 actor_id = "edmundo_mireles"
 event_type = 5
 event_id = "phase_4_final_rounds"
-sequence = 16
+sequence = 19
 description = "Mireles fires six revolver rounds into the Buick; both suspects are killed and the gunfight ends. Kept as an annotation for the same reason as the other sourced outcomes. The endpoint combines Anderson's estimated Phase IV duration with the FBI and Miami Herald accounts of a gunfight lasting more than five minutes."
 source_account = "FBI incident report; Miami Herald; FBI historical summary; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative and radio transcript; Miami Herald April 12 report (MH-2); FBI Fatal Firefight in Miami; W. French Anderson chronology, Phase IV"
@@ -219,4 +261,4 @@ source_account = "FBI incident report cross-checked against the Miami Herald, FB
 source_reference = "FBI Shooting Incident (June 5, 1986); Miami Herald April 12 report (MH-2); FBI Fatal Firefight in Miami; W. French Anderson chronology"
 source_notes = "Time zero is the first gunfire, not a wall-clock time. Offsets are estimated from phase durations and event order. The FBI places the attempted stop near 9:32 a.m.; the Miami Herald places the shooting near 9:35 a.m. and says it lasted more than five minutes. These accounts are not precise enough for exact second-level reconstruction. Executable events encode sourced actions (movement, arming, wound state); outcomes the ballistic model cannot yet reproduce remain annotations. MOVE_TO positions are graybox estimates, not surveyed coordinates."
 duration_seconds = 300.0
-events = Array[ExtResource("2_timeline_event")]([SubResource("TimelineEvent_OpeningFire"), SubResource("TimelineEvent_ManauzziWounded"), SubResource("TimelineEvent_ManauzziCover"), SubResource("TimelineEvent_MatixShotgun"), SubResource("TimelineEvent_MatixForearmWound"), SubResource("TimelineEvent_McNeighHoodFire"), SubResource("TimelineEvent_PlattExits"), SubResource("TimelineEvent_PlattTargetsRisnerOrrantia"), SubResource("TimelineEvent_HanlonMirelesCross"), SubResource("TimelineEvent_MirelesCross"), SubResource("TimelineEvent_PlattAttacksVehicle"), SubResource("TimelineEvent_MirelesShotgun"), SubResource("TimelineEvent_SuspectsEnterBuick"), SubResource("TimelineEvent_PlattEntersBuick"), SubResource("TimelineEvent_MirelesRevolverAdvance"), SubResource("TimelineEvent_FinalRounds")])
+events = Array[ExtResource("2_timeline_event")]([SubResource("TimelineEvent_OpeningFire"), SubResource("TimelineEvent_ManauzziWounded"), SubResource("TimelineEvent_ManauzziCover"), SubResource("TimelineEvent_MatixShotgun"), SubResource("TimelineEvent_MatixForearmWound"), SubResource("TimelineEvent_MatixIncapacitated"), SubResource("TimelineEvent_McNeighHoodFire"), SubResource("TimelineEvent_PlattExits"), SubResource("TimelineEvent_PlattTargetsRisnerOrrantia"), SubResource("TimelineEvent_HanlonMirelesCross"), SubResource("TimelineEvent_MirelesCross"), SubResource("TimelineEvent_PlattAttacksVehicle"), SubResource("TimelineEvent_MirelesShotgun"), SubResource("TimelineEvent_MatixRecovers"), SubResource("TimelineEvent_MatixExit"), SubResource("TimelineEvent_SuspectsEnterBuick"), SubResource("TimelineEvent_PlattEntersBuick"), SubResource("TimelineEvent_MirelesRevolverAdvance"), SubResource("TimelineEvent_FinalRounds")])

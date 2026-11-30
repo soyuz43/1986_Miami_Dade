@@ -57,6 +57,8 @@ func _ready() -> void:
 	_first_person.fire_requested.connect(_on_fire_requested)
 	_first_person.actor_moved.connect(_on_actor_moved)
 	_tactical_showcase = TacticalShowcase.new()
+	_tactical_showcase.name = "TacticalShowcase"
+	add_child(_tactical_showcase)
 	_build_run_mode_panel()
 	_build_tactical_hud()
 	_configure_camera()
@@ -95,6 +97,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_T:
 			if crash_sequence.is_finished():
 				_start_tactical_run()
+		KEY_F:
+			if _run_mode == RunMode.TACTICAL and not _overview_mode:
+				if not _tactical_showcase.request_window_exit():
+					_tactical_showcase.request_vault()
 		KEY_ESCAPE:
 			_first_person.set_mouse_captured(false)
 
@@ -214,10 +220,6 @@ func _start_baseline_replay() -> void:
 func _start_tactical_run() -> void:
 	if _selected_actor == null:
 		return
-	var movement_timeline: TimelineData = load(HISTORICAL_TIMELINE_PATH) as TimelineData
-	if movement_timeline == null:
-		push_error("CrashScene could not load the historical movement timeline at '%s'." % HISTORICAL_TIMELINE_PATH)
-		return
 	_run_mode_panel.visible = false
 	_run_mode = RunMode.TACTICAL
 	_inspect_mode = false
@@ -227,7 +229,6 @@ func _start_tactical_run() -> void:
 	SimulationManager.reset()
 	_rendered_log_size = -1
 	var actors: Array[Actor] = _get_scene_actors()
-	SimulationManager.reset(movement_timeline, true, _selected_actor.profile.actor_id)
 	if not _tactical_showcase.start(self, actors, _selected_actor):
 		push_error("Tactical showcase needs a selected actor and an opposing target.")
 		SimulationManager.active_timeline = null
@@ -237,10 +238,10 @@ func _start_tactical_run() -> void:
 		_run_mode_panel.visible = true
 		return
 	_first_person.configure(_selected_actor, camera, _get_selected_camera_height())
+	_tactical_showcase.configure_player(_first_person)
 	_first_person.set_active(true)
 	_first_person.look_at_world_position(_tactical_showcase.target_actor.global_position + Vector3.UP * 0.85)
 	_first_person.set_mouse_captured(true)
-	SimulationManager.play_from_next_event()
 	_player_active = true
 	_tactical_status_label.visible = true
 	_tactical_log_label.visible = true
@@ -499,8 +500,8 @@ func _update_labels() -> void:
 			help_label.text = "Overview camera  |  T try a tactical run  |  R replay this baseline  |  C inspect camera  |  %s" % COORDINATE_NOTE
 		RunMode.TACTICAL:
 			status_label.text = "MODELED TACTICAL RUN"
-			source_label.text = "MODELED TACTICAL BRANCH — not a historical replay. Other participants follow source-labeled movement routes; NPC combat is disabled."
-			help_label.text = "NPC routes run automatically  |  WASD move  |  Mouse look  |  Left click fire  |  R reload  |  B baseline  |  T restart  |  C overview  |  Esc release mouse"
+			source_label.text = "MODELED TACTICAL BRANCH — not a historical replay. Platt drives, crosses the cabin when his door is blocked, exits through the passenger window, and crosses the Cutlass hood."
+			help_label.text = "WASD move  |  Shift sprint  |  Ctrl crouch  |  Q/E lean  |  F vault hood  |  Mouse look  |  Left click fire  |  R reload  |  B baseline  |  T restart  |  C overview  |  Esc release mouse"
 		_:
 			status_label.text = "Crash settled  |  Press R to replay  |  Press C for camera toggle"
 			source_label.text = "Blockout reconstruction - not a photographic reconstruction. %s" % SOURCE_NOTE
