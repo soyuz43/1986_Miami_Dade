@@ -51,9 +51,9 @@ static func build_occupants() -> Array[SceneOccupant]:
 	occupants.append(_make(
 		"william_matix", "William Russell Matix", "Subject - passenger",
 		ActorProfile.Faction.SUSPECT, VEHICLE_SUBJECT, SeatAnchor.SeatId.FRONT_PASSENGER,
-		"", false,
-		"Disputed Mini-14 carrier: FBI-1/FBI-2 say Platt, MH-1 says Matix. " \
-		+ "No weapon is assigned here because the attribution is disputed."
+		"sw_model_3000", false,
+		"Carried a Smith & Wesson Model 3000 12-gauge shotgun. The Mini-14 " \
+		+ "attribution is disputed: FBI-1/FBI-2 say Platt, MH-1 says Matix."
 	))
 
 	# --- The FBI agents ----------------------------------------------
@@ -63,7 +63,7 @@ static func build_occupants() -> Array[SceneOccupant]:
 	occupants.append(_make(
 		"richard_manauzzi", "Richard A. Manauzzi", "FBI - agent, Car B",
 		ActorProfile.Faction.FBI, VEHICLE_MANAUZZI, SeatAnchor.SeatId.DRIVER,
-		"", true,
+		"service_revolver_38", true,
 		"Performed the first and second rams (FBI-2). FBI-1 records that his " \
 		+ "revolver was knocked to the floor during the crash and that he exited " \
 		+ "unarmed, taking cover behind the wall west of 82nd Avenue."
@@ -74,7 +74,7 @@ static func build_occupants() -> Array[SceneOccupant]:
 	occupants.append(_make(
 		"john_hanlon", "John F. Hanlon Jr.", "FBI - agent, Car A",
 		ActorProfile.Faction.FBI, VEHICLE_HANLON_MIRELES, SeatAnchor.SeatId.DRIVER,
-		"", true,
+		"sw_model_36_38", true,
 		"Swing his unit abreast of the subject vehicle and rammed it to stop it " \
 		+ "(FBI-2). FBI-1 records his revolver went to the floor during the " \
 		+ "impact; he exited and crossed the street to assist."
@@ -82,7 +82,7 @@ static func build_occupants() -> Array[SceneOccupant]:
 	occupants.append(_make(
 		"edmundo_mireles", "Edmundo Mireles Jr.", "FBI - agent, Car A",
 		ActorProfile.Faction.FBI, VEHICLE_HANLON_MIRELES, SeatAnchor.SeatId.FRONT_PASSENGER,
-		"", false,
+		"remington_870", false,
 		"Occupant of the vehicle that struck the FPL substation wall. " \
 		+ "Seat position is an ASSUMPTION: the sources name him as an occupant " \
 		+ "but do not state which seat he held."
@@ -110,7 +110,7 @@ static func build_occupants() -> Array[SceneOccupant]:
 	occupants.append(_make(
 		"gordon_mcneill", "Gordon McNeill", "FBI - agent, Car D",
 		ActorProfile.Faction.FBI, VEHICLE_MCNEILL, SeatAnchor.SeatId.DRIVER,
-		"", false,
+		"sw_model_19_357", false,
 		"Per FBI-1, McNeill came into the area after the crash. He observed the " \
 		+ "subjects loading weapons before the stop and transmitted that."
 	))
@@ -120,7 +120,7 @@ static func build_occupants() -> Array[SceneOccupant]:
 	occupants.append(_make(
 		"gilbert_orrantia", "Gilbert Orrantia", "FBI - agent, Car E",
 		ActorProfile.Faction.FBI, VEHICLE_RISNER_ORRANTIA, SeatAnchor.SeatId.DRIVER,
-		"sw_model_459", false,
+		"service_revolver_357", false,
 		"Per FBI-2, this unit arrived after the crash and staged on the west " \
 		+ "side of 82nd Avenue. Seat position is an ASSUMPTION."
 	))

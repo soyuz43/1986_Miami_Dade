@@ -26,15 +26,18 @@ The project already has a useful code foundation:
 - A `SimulationManager` autoload and a small test timeline.
 - Three weapon resources and two actor profile resources.
 
-Milestone 1 now provides a role-selection startup menu, runnable crash scene, scripted opening, blockout environment, and overview interface. The reconstruction is a graybox based on written sources, not validated vehicle physics; the existing simulation systems are prototypes, not historically validated models.
+Milestone 1 now provides a role-selection startup menu, runnable crash scene, scripted opening, blockout environment, and overview interface. A historical-spawn slice now follows the crash cinematic: all ten participants have source-tagged vehicle-seat or on-foot opening positions, and the selected participant receives prototype first-person control. The reconstruction is a graybox based on written sources, not validated vehicle physics; the existing simulation systems are prototypes, not historically validated models.
+
+The spawn slice distinguishes two historical phases. The pursuit/car-stop phase uses the vehicle and seat assignments already carried by `CrashLayout`. The gunfight-opening phase uses the settled crash arrangement because that is when the FBI narrative places the first exchange of fire. On-foot coordinates are grayout estimates derived from those descriptions and are labeled as such; they are not transcribed from Exhibit A.
 
 ### Known Gaps to Address Before Relying on Replay
 
-- The timeline manager currently triggers an event only when its timestamp is within a narrow time window. At higher playback speeds or larger time steps, it can skip events. Seeking changes the clock but does not reconstruct actors into the state they should have at that time.
-- Random number generators exist in the actor and ballistic code, but a coordinated reset/seed policy is still needed for identical reruns.
+- The timeline manager now detects every event crossed between simulation updates, preserves stable equal-timestamp order, and executes each event exactly once per run.
+- Seeking resets and replays timeline-driven state from zero. Frame-level physics and AI are not reconstructed.
+- Actor and ballistic random number generators are reset centrally at the start of each replay.
 - `MOVE_TO` currently changes an actor’s position immediately rather than moving them over a duration.
 - The ballistic solver currently uses a simple barrier value and randomized hit location; it does not yet raycast through multiple scene barriers.
-- Timeline-level source labels exist, but individual event provenance and uncertainty are not yet represented.
+- Timeline events now carry source account/reference, confidence, description, stable ID/order, and dispute metadata.
 - Weapon and wound values are prototype inputs. They should not be treated as validated historical or medical conclusions without supporting sources.
 
 ## Roadmap
@@ -59,7 +62,7 @@ provide first-person control or alter the scripted playback. `R` restarts the op
 toggles the camera. See `docs/MILESTONE_1.md` for the implementation notes, the assumptions
 made, and how to verify it.
 
-### Milestone 2 — Make Time and Replay Reliable
+### Milestone 2 — Make Time and Replay Reliable (COMPLETE)
 
 **Goal:** A short sequence of timeline events plays once, in order, and can be repeated.
 
@@ -71,7 +74,13 @@ made, and how to verify it.
 
 **Done when:** A small test timeline produces the same ordered log and actor state on repeated runs at normal and faster playback speeds. Reset is reliable; unsupported seek behavior is clearly disabled or limited.
 
-### Milestone 3 — Build One Source-Labeled Historical Slice
+**Status:** Complete. `SimulationManager` uses reset-and-replay semantics, restores
+actor position/state/health/weapon/ammo/bleed/motor state, resets coordinated RNGs,
+executes timestamp-zero events exactly once, crosses every event inside a large
+time step, logs executed events, and reconstructs timeline-driven seek state by
+replaying from zero. `scenes/simulation_clock_verifier.tscn` verifies these rules.
+
+### Milestone 3 — Build One Source-Labeled Historical Slice (IN PROGRESS)
 
 **Goal:** Connect the crash scene to a short, researched sequence after the impact.
 
@@ -81,6 +90,12 @@ made, and how to verify it.
 - Keep a clear separation between what a source reports, what the simulation assumes, and what the model calculates.
 
 **Done when:** The selected passage plays in the graybox scene, its events are visible in the log, and a reviewer can tell which source or assumption supports each important event.
+
+**Status:** In progress. `data/timelines/miami_shootout_relative.tres` contains a
+source-tagged, relative gunfight timeline with stable event IDs/order, confidence,
+and disputed-claim flags. The timeline currently uses annotations rather than
+simulated shots so the record is not obscured by randomized ballistic output.
+The next work is to connect it to the scene handoff and visible log.
 
 ### Milestone 4 — Improve the Blockout and Actor Movement
 

@@ -1,0 +1,176 @@
+[gd_resource type="Resource" script_class="TimelineData" load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/timeline_data.gd" id="1_timeline_data"]
+[ext_resource type="Script" path="res://scripts/data/timeline_event.gd" id="2_timeline_event"]
+
+[sub_resource type="Resource" id="TimelineEvent_OpeningFire"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 0.0
+actor_id = "michael_platt"
+event_type = 5
+event_id = "phase_1_opening_fire"
+sequence = 1
+description = "Relative anchor: first gunfire as the stopped vehicles begin the gunfight. The FBI account says the suspects opened fire; the Anderson reconstruction places Platt firing first from the Monte Carlo. The Mini-14 carrier remains disputed in the wider record."
+source_account = "FBI incident report; Miami Herald; Anderson chronology synthesis"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative and radio transcript; Miami Herald April 20 reconstruction (MH-1); Miami Herald April 12 report (MH-2); W. French Anderson chronology"
+timestamp_confidence = 0
+disputed = true
+
+[sub_resource type="Resource" id="TimelineEvent_ManauzziWounded"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 15.0
+actor_id = "richard_manauzzi"
+event_type = 5
+event_id = "phase_1_manauzzi_wounded"
+sequence = 2
+description = "Manauzzi is struck by shotgun fire while exiting and seeks cover on the west side of 82nd Avenue. The 15-second offset is an estimated placement within Phase I, not a witnessed timestamp."
+source_account = "FBI incident report"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative"
+timestamp_confidence = 2
+
+[sub_resource type="Resource" id="TimelineEvent_MatixShotgun"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 30.0
+actor_id = "william_matix"
+event_type = 5
+event_id = "phase_1_matix_shotgun"
+sequence = 3
+description = "Matix fires the Model 3000 shotgun toward Grogan and Dove. The FBI report supports the shotgun exchange; Anderson places it after Platt's opening Mini-14 burst."
+source_account = "FBI incident report; Anderson chronology synthesis"
+source_reference = "FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology"
+timestamp_confidence = 2
+
+[sub_resource type="Resource" id="TimelineEvent_MatixForearmWound"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 45.0
+actor_id = "william_matix"
+event_type = 5
+event_id = "phase_1_matix_forearm_wound"
+sequence = 4
+description = "Matix receives a right-forearm wound during the exchange with Grogan and Dove. Anderson attributes this wound to Grogan, but that shooter attribution is an analytical reconstruction rather than a directly timed fact."
+source_account = "Anderson chronology synthesis"
+source_reference = "W. French Anderson chronology, Phase I"
+timestamp_confidence = 2
+disputed = true
+
+[sub_resource type="Resource" id="TimelineEvent_MatixMcNeillWounds"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 60.0
+actor_id = "gordon_mcneill"
+event_type = 5
+event_id = "phase_1_mc_neill_wounds_matix"
+sequence = 5
+description = "McNeill fires across Manauzzi's hood and is believed to strike Matix in the head and neck. This marks the end of Anderson's approximately one-minute first phase."
+source_account = "FBI incident report; Anderson chronology synthesis"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; W. French Anderson chronology, Phase I"
+timestamp_confidence = 2
+
+[sub_resource type="Resource" id="TimelineEvent_PlattExits"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 65.0
+actor_id = "michael_platt"
+event_type = 5
+event_id = "phase_2_platt_exits"
+sequence = 6
+description = "Platt exits the Monte Carlo and moves around the passenger side. Anderson assigns this transition only several seconds, so its placement is more reliable than the surrounding absolute times."
+source_account = "FBI incident report; Anderson chronology synthesis"
+source_reference = "FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology, Phase II"
+timestamp_confidence = 2
+
+[sub_resource type="Resource" id="TimelineEvent_PlattTargetsRisnerOrrantia"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 80.0
+actor_id = "michael_platt"
+event_type = 5
+event_id = "phase_3_platt_targets_risner_orrantia"
+sequence = 7
+description = "From cover beside the subject vehicle, Platt fires toward Risner and Orrantia across the street. The exact sequence within Phase III is reconstructed rather than timed."
+source_account = "FBI incident report; Anderson chronology synthesis"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; W. French Anderson chronology, Phase III"
+timestamp_confidence = 2
+
+[sub_resource type="Resource" id="TimelineEvent_HanlonMirelesCross"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 95.0
+actor_id = "john_hanlon"
+event_type = 5
+event_id = "phase_3_hanlon_mireles_cross"
+sequence = 8
+description = "Hanlon and Mireles cross toward the fight after their vehicle impacts the west-side wall. The FBI report establishes the movement but not a second-level timestamp."
+source_account = "FBI incident report"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative"
+timestamp_confidence = 2
+
+[sub_resource type="Resource" id="TimelineEvent_PlattAttacksVehicle"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 120.0
+actor_id = "michael_platt"
+event_type = 5
+event_id = "phase_3_platt_attacks_grogan_dove_vehicle"
+sequence = 9
+description = "Platt attacks Grogan and Dove's vehicle from the passenger side, killing Grogan and Dove and wounding Hanlon. This major event occurs within Anderson's approximately one-and-a-half-minute third phase."
+source_account = "FBI incident report; FBI historical summary; Anderson chronology synthesis"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami; W. French Anderson chronology, Phase III"
+timestamp_confidence = 2
+
+[sub_resource type="Resource" id="TimelineEvent_MirelesShotgun"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 155.0
+actor_id = "edmundo_mireles"
+event_type = 5
+event_id = "phase_4_mireles_shotgun"
+sequence = 10
+description = "Mireles fires the Remington 870 toward the suspects and is credited by Anderson with the buckshot that wounds Platt in both feet. The FBI report documents the shotgun attack but not this precise injury timing."
+source_account = "FBI incident report; Anderson chronology synthesis"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; W. French Anderson chronology, Phase IV"
+timestamp_confidence = 2
+disputed = true
+
+[sub_resource type="Resource" id="TimelineEvent_SuspectsEnterBuick"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 180.0
+actor_id = "william_matix"
+event_type = 5
+event_id = "phase_4_suspects_enter_buick"
+sequence = 11
+description = "Platt and Matix enter Grogan and Dove's Buick and attempt to escape. The FBI report and FBI historical summary agree on this sequence."
+source_account = "FBI incident report; FBI historical summary"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami"
+timestamp_confidence = 2
+
+[sub_resource type="Resource" id="TimelineEvent_MirelesRevolverAdvance"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 185.0
+actor_id = "edmundo_mireles"
+event_type = 5
+event_id = "phase_4_mireles_revolver_advance"
+sequence = 12
+description = "Mireles rises, draws his service revolver, and advances roughly 15 feet toward the Buick. Anderson reconstructs this movement in detail but does not provide a witnessed clock time."
+source_account = "Anderson chronology synthesis"
+source_reference = "W. French Anderson chronology, Phase IV"
+timestamp_confidence = 2
+
+[sub_resource type="Resource" id="TimelineEvent_FinalRounds"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 300.0
+actor_id = "edmundo_mireles"
+event_type = 5
+event_id = "phase_4_final_rounds"
+sequence = 13
+description = "Mireles fires six revolver rounds into the Buick; both suspects are killed and the gunfight ends. The endpoint combines Anderson's estimated Phase IV duration with the FBI and Miami Herald accounts of a gunfight lasting more than five minutes."
+source_account = "FBI incident report; Miami Herald; FBI historical summary; Anderson chronology synthesis"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative and radio transcript; Miami Herald April 12 report (MH-2); FBI Fatal Firefight in Miami; W. French Anderson chronology, Phase IV"
+timestamp_confidence = 2
+disputed = true
+
+[resource]
+script = ExtResource("1_timeline_data")
+timeline_name = "Miami Shootout — Relative Gunfight Timeline"
+source_account = "FBI incident report cross-checked against the Miami Herald, FBI historical summary, and W. French Anderson chronology"
+source_reference = "FBI Shooting Incident (June 5, 1986); Miami Herald April 12 report (MH-2); FBI Fatal Firefight in Miami; W. French Anderson chronology"
+source_notes = "Time zero is the first gunfire, not a wall-clock time. Offsets are estimated from phase durations and event order. The FBI places the attempted stop near 9:32 a.m.; the Miami Herald places the shooting near 9:35 a.m. and says it lasted more than five minutes. These accounts are not precise enough for exact second-level reconstruction."
+duration_seconds = 300.0
+events = Array[ExtResource("2_timeline_event")]([SubResource("TimelineEvent_OpeningFire"), SubResource("TimelineEvent_ManauzziWounded"), SubResource("TimelineEvent_MatixShotgun"), SubResource("TimelineEvent_MatixForearmWound"), SubResource("TimelineEvent_MatixMcNeillWounds"), SubResource("TimelineEvent_PlattExits"), SubResource("TimelineEvent_PlattTargetsRisnerOrrantia"), SubResource("TimelineEvent_HanlonMirelesCross"), SubResource("TimelineEvent_PlattAttacksVehicle"), SubResource("TimelineEvent_MirelesShotgun"), SubResource("TimelineEvent_SuspectsEnterBuick"), SubResource("TimelineEvent_MirelesRevolverAdvance"), SubResource("TimelineEvent_FinalRounds")])
+
+
+

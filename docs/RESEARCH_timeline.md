@@ -1,0 +1,163 @@
+# Miami Shootout Timeline Research
+
+## Scope
+
+This document records the evidence used for
+`data/timelines/miami_shootout_relative.tres`. The timeline covers the gunfight
+after the vehicles stopped. It does not claim to reconstruct the pursuit or the
+crash at wall-clock precision, and it does not yet encode every individual shot.
+
+The timeline is deliberately **relative**. Time zero is the first gunfire in the
+gunfight. Seconds after that anchor are editorial estimates used to order and
+pace the simulation, not witnessed timestamps.
+
+## Primary and contemporaneous sources
+
+### FBI-1 — incident report
+
+The FBI's June 5, 1986 *Shooting Incident, 4/11/86 Miami, FL* report states:
+
+- At approximately **9:30 a.m.**, Grogan reported the subjects under observation.
+- At approximately **9:32 a.m.**, agents attempted to stop the subjects near
+  Southwest 122nd Street.
+- The subjects opened fire as the vehicles stopped.
+- Manauzzi was shot while exiting; McNeill fired across Manauzzi's hood;
+  Mireles and Hanlon crossed toward the fight; Platt moved around the passenger
+  side and attacked Grogan and Dove's vehicle; both suspects entered that
+  vehicle; Mireles used his shotgun and then his revolver to kill them.
+
+The report also contains the FBI radio transcript. Its operational order is
+important even where it has no clock time: felony car stop, subjects observed
+loading something in the front, "PEOPLE DOWN", then emergency medical response.
+
+Source:
+`https://archive.org/stream/MiamiShootingIncident/shooting1a_djvu.txt`
+
+### FBI historical summary
+
+The FBI's later historical summary agrees with the report on the major sequence:
+Manauzzi is wounded and seeks cover; McNeill returns fire and strikes Matix;
+Mireles and Hanlon approach under rifle fire; Platt kills Grogan and Dove at
+close range; the suspects enter Grogan and Dove's car; Mireles kills both while
+they attempt to escape.
+
+Source:
+`https://www.fbi.gov/news/stories/fatal-firefight-in-miami`
+
+### MH-2 — Miami Herald, April 12, 1986 report
+
+This report says the shooting began at about **9:35 a.m.** and lasted **more than
+five minutes**. Rescue units began arriving at **9:42 a.m.** It therefore
+supports a gunfight duration of at least roughly five minutes, but does not
+provide second-level timestamps for individual exchanges.
+
+Source:
+`https://www.miamiherald.com/news/local/crime/article247748275.html`
+
+### MH-1 — Miami Herald, April 20, 1986 reconstruction
+
+The later reconstruction gives a different wall-clock sequence: Grogan reported
+the Monte Carlo at **9:17 a.m.**, ordered the felony car stop at **9:19 a.m.**,
+and the shootout began seconds after the crash at about **9:20 a.m.** It also
+states that FBI agents identified Matix as the Mini-14 carrier, while noting
+that the identification remained in doubt and that ballistics had not settled
+the question.
+
+This is not the same article or editorial version as the April 12 report. The
+two publications can therefore both be accurate about what their respective
+versions reported.
+
+Source:
+`https://archive.org/stream/MiamiShootingIncident/shooting1c_djvu.txt`
+
+### W. French Anderson — forensic chronology
+
+Anderson's 1996 forensic analysis is a secondary synthesis built from the case
+record. It estimates:
+
+- Approximately **9.5 minutes** from the initial sighting to the last shot.
+- More than **four minutes** of gun battle.
+- Phase I, Platt and Matix in the Monte Carlo: approximately **one minute**.
+- Phase II, Platt exiting: **several seconds**.
+- Phase III, Platt's attack outside the vehicle: approximately **1.5 minutes**.
+- Phase IV, the final fusillade: approximately **1.5–2 minutes**.
+
+His reconstructed order is used for the timeline, but his shot-level attributions
+remain analytical conclusions rather than direct observations.
+
+Source:
+`https://holtz.org/Library/Social%20Science/History/Atomic%20Age/FBI%20Miami%201986%20shootout.htm`
+
+## Reconciled event order
+
+The simulation timeline uses this conservative order:
+
+1. First gunfire from the stopped subject vehicle.
+2. Manauzzi is wounded while exiting and seeks cover.
+3. Matix fires the Model 3000 shotgun toward Grogan and Dove.
+4. Matix receives a right-forearm wound during that exchange.
+5. McNeill fires across Manauzzi's hood and is credited with striking Matix in
+   the head and neck.
+6. Platt exits the Monte Carlo and moves around the passenger side.
+7. Platt fires toward Risner and Orrantia across the street.
+8. Hanlon and Mireles cross toward the fight.
+9. Platt attacks Grogan and Dove's vehicle from the passenger side, killing
+   Grogan and Dove and wounding Hanlon.
+10. Mireles fires the Remington 870 toward the suspects; Anderson credits the
+    first blast with Platt's foot wounds.
+11. Platt and Matix enter Grogan and Dove's Buick and attempt to escape.
+12. Mireles rises, draws his revolver, advances roughly 15 feet, and fires six
+    rounds.
+13. Both suspects are killed and the gunfight ends.
+
+## How the offsets were chosen
+
+The **300-second** duration is a conservative representation of the Herald's
+"more than five minutes" and Anderson's approximately 4.5–5.5 minute phase
+total. Intermediate offsets follow the phase boundaries and event order, not
+clock readings.
+
+- The first-gunfire anchor has **high confidence** as a relative anchor.
+- Intermediate second-level offsets have **low confidence**.
+- Disputed claims carry `disputed = true`.
+- The Mini-14 opening burst is marked disputed because the FBI report and
+  Anderson chronology attribute it to Platt, while the Herald reconstruction
+  attributed the Mini-14 to Matix.
+- Matix's forearm wound and Mireles's shotgun injury timing carry dispute
+  flags because they depend on analytical shooter or injury attribution.
+
+The timeline uses annotation events rather than simulated weapon fire. The
+current ballistic model would generate random hit locations and would not
+honestly represent the record. Firing must be added only after shot outcomes,
+actors, positions, and source rules are modeled more carefully.
+
+## Clock semantics implemented in the project
+
+`SimulationManager` now has the following contract:
+
+- `reset(timeline)` stops playback, clears the log, restores captured actor
+  state, resets the actor and ballistic random generators, and executes
+  timestamp-zero events once.
+- `advance(delta)` advances simulation time and executes every event in
+  `(previous_time, next_time]`, even when a large step crosses several events.
+- Events with equal timestamps use an explicit stable `sequence` value, then
+  source-array order as a tie-breaker.
+- `pause()` freezes time; `play()` resumes; `set_speed()` scales simulated time.
+- `seek_to(time)` resets and replays from zero. This reconstructs timeline-driven
+  state, but does not reconstruct frame-level physics, AI, particles, or other
+  non-timeline state.
+- The event log records simulation time, event ID, actor, target, event type,
+  result, description, source account/reference, confidence, and dispute status.
+
+## Verification
+
+Run:
+
+```powershell
+& "E:\Video_Games\Godot_4.7.2\Godot_v4.7.2-stable_win64_console.exe" --headless --path . res://scenes/simulation_clock_verifier.tscn
+```
+
+The verifier checks timestamp-zero execution, large-step event crossing, stable
+equal-timestamp ordering, pause/resume, speed scaling, exactly-once execution,
+normal-versus-fast log equality, reset restoration, seek replay, repeated replay
+determinism, and historical metadata.

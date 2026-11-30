@@ -15,12 +15,17 @@ honestly rather than presented as a settled reconstruction.
 |----|--------|------|-------|
 | **FBI-1** | FBI, *Shooting Incident, 4/11/86 Miami, FL*, Report of Inspector, June 5, 1986. BUFile 62-121996. (FBI Vault, Part 1 of 4) | Primary — official investigative report | Narrative of the shooting incident and radio traffic transcript |
 | **FBI-2** | FBI, *William Russell Matix, et al.*, Part 08 (case synopsis with Exhibits) | Primary — official case file | Detailed vehicle-stop narrative and Exhibit A reference (final vehicle positions) |
-| **MH-1** | *The Miami Herald*, April 12, 1986, "A Reconstruction: The Bloodiest Day in FBI History" | Secondary — contemporaneous news reconstruction | Detailed physical description of the pursuit and collisions; explicitly labeled a reconstruction |
+| **MH-1** | *The Miami Herald*, April 20, 1986, The FBI Shoot-Out: A Reconstruction | Secondary — contemporaneous news reconstruction | Detailed physical description of the pursuit and collisions; explicitly labeled a reconstruction |
+| **MH-2** | *The Miami Herald*, April 12, 1986, Worst shootings in Miami, Florida | Secondary — same-day news report | Places gunfire at about 9:35 a.m. and says the gunfight lasted more than five minutes |
 
 **Note on source hierarchy:** FBI-1 and FBI-2 are official investigative findings. MH-1 is a
 newspaper reconstruction assembled from FBI agents, eyewitnesses, and a tape of agent radio
 conversations obtained by the Herald. MH-1 adds physical detail that FBI-1 omits (specific
 trees, posts, fences, vehicle colors), but it is not an official determination.
+
+MH-2 is the April 12 same-day news report. It is a separate editorial version and is used for
+the reported gunfight start near 9:35 a.m. and duration of more than five minutes. The 9:19
+a.m. car-stop time belongs to the April 20 reconstruction, MH-1.
 
 **Not consulted:** Exhibit A (the official diagram of final vehicle positions) and the aerial
 photographs are referenced in FBI-1/FBI-2 but are images within the released PDF pages. They

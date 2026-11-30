@@ -31,8 +31,7 @@ func _ready() -> void:
 	print("Deterministic random seed: %d" % SIMULATION_SEED)
 	print("Press R in the game window to replay this test timeline.")
 
-	Actor.set_random_seed(SIMULATION_SEED)
-	BallisticSolver.set_random_seed(SIMULATION_SEED)
+	SimulationManager.simulation_seed = SIMULATION_SEED
 	_platt_actor = _spawn_actor(platt_profile, Vector3(0.0, 0.0, 0.0), Color(0.78, 0.28, 0.18))
 	_spawn_actor(dove_profile, Vector3(10.0, 0.0, 0.0), Color(0.2, 0.43, 0.78))
 	_last_platt_ammo = _platt_actor.current_ammo

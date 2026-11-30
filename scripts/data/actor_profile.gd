@@ -12,3 +12,4 @@ enum Faction {
 @export var starting_health: float = 100.0
 @export var starting_weapon: WeaponData = null
 @export var backup_weapon: WeaponData = null
+@export var source_note: String = ""

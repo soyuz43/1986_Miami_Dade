@@ -19,3 +19,4 @@ enum WeaponClass {
 @export var damage_base: float = 0.0
 @export var can_fire_one_handed: bool = false
 @export_range(0.0, 1.0) var malfunction_chance: float = 0.0
+@export var source_note: String = ""
