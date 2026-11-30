@@ -112,10 +112,11 @@ func execute_event(event: TimelineEvent) -> String:
 			return "RELOADED"
 		TimelineEvent.EventType.STATE_CHANGE:
 			var state_value: Variant = event.parameters.get("state", "")
-			if _apply_state_change(actor, state_value):
-				print("[T:%.2f] %s state -> %s." % [current_time, _actor_display_name(actor), str(state_value).to_upper()])
-				return "STATE_CHANGED"
-			return "INVALID_STATE"
+			if not _apply_state_change(actor, state_value):
+				return "INVALID_STATE"
+			_apply_state_parameters(actor, event.parameters)
+			print("[T:%.2f] %s state -> %s." % [current_time, _actor_display_name(actor), str(state_value).to_upper()])
+			return "STATE_CHANGED"
 		TimelineEvent.EventType.WEAPON_TRANSITION:
 			var weapon_slot: String = str(event.parameters.get("weapon_slot", "backup"))
 			if actor.transition_weapon(weapon_slot):
@@ -287,6 +288,17 @@ func _actor_id(actor: Actor) -> String:
 	if actor.profile != null and not actor.profile.actor_id.is_empty():
 		return actor.profile.actor_id
 	return actor.name
+
+
+func _apply_state_parameters(actor: Actor, parameters: Dictionary) -> void:
+	var bleed_value: Variant = parameters.get("bleed_timer", null)
+	if bleed_value == null:
+		return
+	var bleed_seconds: float = float(bleed_value)
+	if bleed_seconds <= 0.0:
+		push_warning("STATE_CHANGE '%s' has a non-positive bleed_timer; the wound would bleed out immediately." % actor.name)
+		return
+	actor.bleed_timer = bleed_seconds
 
 
 func _apply_state_change(actor: Actor, state_value: Variant) -> bool:

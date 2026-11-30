@@ -8,6 +8,8 @@ extends Node3D
 ## sequence without changing the selected character.
 
 const SOURCE_NOTE: String = "Layout estimated from written sources, not from the official Exhibit A diagram."
+const HISTORICAL_TIMELINE_PATH: String = "res://data/timelines/miami_shootout_relative.tres"
+const EVENT_LOG_LINES: int = 6
 
 @onready var camera: Camera3D = $Camera3D
 @onready var status_label: Label = $CanvasLayer/StatusLabel
@@ -15,6 +17,7 @@ const SOURCE_NOTE: String = "Layout estimated from written sources, not from the
 @onready var perspective_label: Label = $CanvasLayer/PerspectiveLabel
 @onready var help_label: Label = $CanvasLayer/HelpLabel
 @onready var crash_sequence: CrashSequence = $CrashSequence
+@onready var event_log_label: Label = _build_event_log_label()
 
 var _inspect_mode: bool = false
 var _player_active: bool = false
@@ -22,6 +25,7 @@ var _overview_mode: bool = false
 var _selected_actor: Actor = null
 var _selected_spawn: HistoricalSpawn = null
 var _first_person: FirstPersonController = null
+var _rendered_log_size: int = -1
 
 
 func _ready() -> void:
@@ -41,6 +45,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	_render_event_log()
 	if _inspect_mode or _player_active:
 		return
 	_follow_subject_vehicle()
@@ -68,6 +73,7 @@ func _restart() -> void:
 	_first_person.set_active(false)
 	_first_person.set_mouse_captured(false)
 	HistoricalSpawnSystem.clear_actors(self)
+	SimulationManager.reset()
 	crash_sequence.start()
 	_configure_camera()
 	_update_labels()
@@ -124,7 +130,71 @@ func _on_phase_changed(_phase_name: String, _phase_index: int) -> void:
 
 func _on_sequence_finished() -> void:
 	_spawn_historical_actors()
+	if _selected_actor != null:
+		_start_historical_timeline()
 	_update_labels()
+
+
+func _start_historical_timeline() -> void:
+	var timeline: TimelineData = load(HISTORICAL_TIMELINE_PATH) as TimelineData
+	if timeline == null:
+		push_error("CrashScene could not load the historical timeline at '%s'." % HISTORICAL_TIMELINE_PATH)
+		return
+	SimulationManager.active_timeline = timeline
+	SimulationManager.reset()
+	SimulationManager.play()
+
+
+func _build_event_log_label() -> Label:
+	var label: Label = Label.new()
+	label.name = "EventLogLabel"
+	label.size = Vector2(1156.0, 160.0)
+	label.position = Vector2(24.0, 158.0)
+	label.z_index = 1
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_color_override("font_color", Color(0.80, 0.86, 0.90, 1.0))
+	label.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.08, 1.0))
+	label.add_theme_constant_override("outline_size", 5)
+	label.add_theme_font_size_override("font_size", 12)
+	$CanvasLayer.add_child(label)
+	return label
+
+
+func _render_event_log() -> void:
+	if event_log_label == null:
+		return
+	var entries: Array[TimelineEventLogEntry] = SimulationManager.event_log
+	if entries.size() == _rendered_log_size:
+		return
+	_rendered_log_size = entries.size()
+	var lines: Array[String] = []
+	var start: int = maxi(entries.size() - EVENT_LOG_LINES, 0)
+	for index: int in range(start, entries.size()):
+		var entry: TimelineEventLogEntry = entries[index]
+		lines.append("[%05.1f] %s %s (%s)" % [
+			entry.simulation_time,
+			_format_event_type(entry.event_type),
+			entry.event_id,
+			entry.result,
+		])
+	event_log_label.text = "\n".join(lines)
+
+
+func _format_event_type(event_type: int) -> String:
+	match event_type:
+		TimelineEvent.EventType.FIRE_WEAPON:
+			return "FIRE"
+		TimelineEvent.EventType.MOVE_TO:
+			return "MOVE"
+		TimelineEvent.EventType.RELOAD:
+			return "RELOAD"
+		TimelineEvent.EventType.STATE_CHANGE:
+			return "STATE"
+		TimelineEvent.EventType.WEAPON_TRANSITION:
+			return "WEAPON"
+		TimelineEvent.EventType.ANNOTATION:
+			return "NOTE"
+	return "?"
 
 
 func _spawn_historical_actors() -> void:
