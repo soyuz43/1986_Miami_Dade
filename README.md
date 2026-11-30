@@ -2,24 +2,24 @@
 
 A first-person-capable, source-aware historical simulation prototype of the April 11, 1986 FBI Miami shootout. Built in Godot 4.7.
 
-The current build is a forensic visualization prototype: it offers a role-selection menu, a deterministic crash reconstruction, and a first-person historical-spawn slice. The selected participant is placed at a source-tagged opening position after the crash cinematic.
+The current build is a forensic visualization prototype: it offers a role-selection menu, a deterministic crash reconstruction, and a first-person historical-spawn slice. The selected participant is placed at a source-tagged opening position after the crash cinematic, then the source-labeled relative gunfight timeline plays on the simulation clock and its event log appears in the HUD.
 
 ---
 
-## Current Status: Milestone 2 + Historical Spawn Slice
+## Current Status: Milestones 1-3 Complete + Milestone 4 Movement
 
 **Press Play = role-selection menu.** Choose any of the eight FBI agents or either subject, Michael Lee Platt or William Russell Matix, to open the crash reconstruction.
 
 | Control | Action |
 |---------|--------|
 | Role buttons | Start as the selected character |
-| R | Restart the opening sequence |
+| R | Restart the opening sequence and reset the simulation clock |
 | C | Toggle tracking camera <-> fixed inspection overview, or first-person <-> historical overview |
 | WASD | Move the selected participant after the crash handoff |
 | Mouse | Look around in first-person mode |
 | Esc | Release the captured mouse cursor |
 
-The sequence is a **keyframed animation**, not a physics simulation. It runs deterministically -- same seed, same result every time.
+The sequence is a **keyframed animation**, not a physics simulation. It runs deterministically -- same seed, same result every time. After the handoff, `MOVE_TO` events interpolate actor positions over `distance / movement_speed` on the simulation clock, so movement is replay-safe rather than a teleport.
 
 ### What Runs Now
 - A graybox reconstruction of the pursuit and crash on Southwest 82nd Avenue
@@ -32,6 +32,9 @@ The sequence is a **keyframed animation**, not a physics simulation. It runs det
 - A second headless harness asserting all ten historical spawns, profiles, weapon resources, and player handoff
 - A replay-safe simulation clock with large-step event dispatch, deterministic seed resets, actor-state restoration, relative seek, and a source-aware event log
 - A source-tagged relative Miami gunfight timeline with explicit confidence and disputed-claim flags
+- Thirteen executable timeline events (movement, weapon arming, wound state) plus three annotations kept for sourced outcomes the ballistic model cannot yet reproduce; no FIRE_WEAPON events until shot outcomes are source-governed
+- A live event-log HUD showing simulation time, event kind, id, and result for the most recent events
+- A third headless harness asserting the Miami timeline data is executable, every event resolves, and each MOVE_TO actor ends within 0.1 m of its target
 - HUD that explicitly labels: blockout reconstruction, estimated from written sources (not Exhibit A), time is account-dependent
 
 ---
@@ -132,8 +135,8 @@ Outputs to user data directory under crash_shots/.
 |-----------|------|--------|
 | 1 -- Graybox Crash | Play -> deterministic crash opening, restart, camera toggle | Complete |
 | 2 -- Reliable Time & Replay | Timeline events fire in order, reset restores state, seed reset, relative seek | Complete |
-| 3 -- Source-Labeled Timeline | Event-level provenance, uncertainty flags, compare accounts | In progress -- first relative slice added |
-| 4 -- Blockout & Movement | Spatial clarity for selected passage, time-based movement | Planned |
+| 3 -- Source-Labeled Timeline | Event-level provenance, uncertainty flags, timeline plays after handoff, visible event log | Complete |
+| 4 -- Blockout & Movement | Spatial clarity for selected passage, time-based movement | In progress -- movement done; blockout refinement open |
 | 5 -- Weapons, Barriers, Wounds | Scene raycasts, multi-barrier penetration, reproducible hits | Planned |
 | 6 -- Actor Possession | Take control of one actor, branch log, baseline preserved | Planned |
 | 7 -- Compare & Counterfactuals | Side-by-side runs, controlled changes, reproducible from inputs | Planned |
@@ -161,21 +164,24 @@ The official Exhibit A diagram and aerial photographs were not transcribed -- al
 
 ---
 
-## Known Limitations (Milestone 1)
+## Known Limitations
 
 - Not a validated reconstruction. Spatial layout = estimates from text, not Exhibit A transcription.
 - No wall-clock time in the gunfight timeline. The first-gunfire relative anchor is used because the contemporary accounts differ in both clock time and editorial version.
 - Camera is a visualization choice. No camera existed at the actual event.
 - Not modeled: radiator fluid, bollards/posts, tree species, vehicle paint, glass, injuries, gunfight, round count.
 - Vehicle letter designations (FBI Car A/B/C/D/E) are inconsistent in FBI-1 -- simulation uses occupant names instead.
+- Movement speeds are estimates. `ActorProfile.movement_speed` defaults to 2.5 m/s as an explicit upper bound; the sources measure no one's pace.
+- Timeline wound events carry an explicit `bleed_timer` estimate (600 s) so the state persists; it is not a sourced medical fact.
+- `MOVE_TO` positions are graybox estimates and movement is straight-line; barriers, cover geometry, and paths are not yet modeled.
 
 ---
 
 ## Next Steps
 
-1. Milestone 3: connect the relative Miami gunfight timeline to the crash handoff and visible event log.
-2. Replace annotation events with source-governed shot events and explicit weapon-state transitions.
-3. Add time-based movement before animating the documented positions.
+1. Milestone 4 remainder: refine the blockout around the documented passage and record coordinate axes, units, and uncertain placements.
+2. Milestone 5: add source-governed shot events (FIRE_WEAPON) with scene raycasts and multi-barrier penetration before any simulated fire; keep outcomes the record states as annotations until then.
+3. Add time-based movement for any newly documented positions, keeping the crash cinematic separate.
 
 See ROADMAP.md for full detail, docs/MILESTONE_1.md for the crash opening, and docs/RESEARCH_timeline.md for the event-clock research and source reconciliation.
 

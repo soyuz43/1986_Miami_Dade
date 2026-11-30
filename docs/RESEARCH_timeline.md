@@ -126,10 +126,15 @@ clock readings.
 - Matix's forearm wound and Mireles's shotgun injury timing carry dispute
   flags because they depend on analytical shooter or injury attribution.
 
-The timeline uses annotation events rather than simulated weapon fire. The
-current ballistic model would generate random hit locations and would not
-honestly represent the record. Firing must be added only after shot outcomes,
-actors, positions, and source rules are modeled more carefully.
+The timeline encodes thirteen executable events and keeps three annotations.
+Executables carry only sourced actions: MOVE_TO placements, WEAPON_TRANSITION
+arming, and STATE_CHANGE wounds with an explicit bleed_timer estimate. The
+opening-fire anchor, Platt's attack on the Grogan/Dove vehicle, and Mireles's
+final rounds stay annotations because they assert outcomes (hits, wounds,
+deaths) the current ballistic model would fabricate: it draws random hit
+locations from an unsourced distribution, so simulated weapon fire would not
+honestly represent the record. FIRE_WEAPON events must be added only after
+shot outcomes, actors, positions, and source rules are modeled more carefully.
 
 ## Clock semantics implemented in the project
 
