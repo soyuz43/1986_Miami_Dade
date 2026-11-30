@@ -91,6 +91,7 @@ func _cancel_move() -> void:
 func capture_state_snapshot() -> Dictionary:
 	return {
 		"global_position": global_position,
+		"global_rotation": global_rotation,
 		"current_state": current_state,
 		"current_health": current_health,
 		"current_weapon": current_weapon,
@@ -110,6 +111,9 @@ func restore_state_snapshot(snapshot: Dictionary) -> void:
 	var position_value: Variant = snapshot.get("global_position", global_position)
 	if position_value is Vector3:
 		global_position = position_value
+	var rotation_value: Variant = snapshot.get("global_rotation", global_rotation)
+	if rotation_value is Vector3:
+		global_rotation = rotation_value
 	current_state = int(snapshot.get("current_state", current_state))
 	current_health = float(snapshot.get("current_health", current_health))
 	var weapon_value: Variant = snapshot.get("current_weapon", current_weapon)

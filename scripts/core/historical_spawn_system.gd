@@ -51,6 +51,21 @@ static func clear_actors(parent: Node3D) -> void:
 			child.free()
 
 
+static func add_actor_visual(actor: Actor) -> void:
+	if actor == null or actor.get_node_or_null("Body") != null:
+		return
+	_add_actor_visual(actor)
+
+
+static func remove_actor_visual(actor: Actor) -> void:
+	if actor == null:
+		return
+	for child: Node in actor.get_children():
+		if child.name in ["Body", "Head", "Name", "Weapon"]:
+			actor.remove_child(child)
+			child.free()
+
+
 static func _apply_spawn_transform(
 		actor: Actor,
 		spawn: HistoricalSpawn,
