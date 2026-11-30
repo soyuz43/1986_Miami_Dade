@@ -13,8 +13,8 @@ assignments are already represented by `CrashRoster` and `CrashLayout`:
 
 | Participant | Vehicle | Seat | Confidence / basis |
 |---|---|---|---|
-| Michael Platt | Subject Monte Carlo | Driver | Documented; FBI-1/FBI-2 |
-| William Matix | Subject Monte Carlo | Front passenger | Documented; FBI-1/FBI-2 |
+| Michael Platt | Subject Monte Carlo | Front passenger | Modeled reconstruction; FBI-1/FBI-2 ballistics |
+| William Matix | Subject Monte Carlo | Driver | Modeled reconstruction; FBI-1/FBI-2 ballistics |
 | Benjamin Grogan | Grogan/Dove Buick | Driver | Documented; FBI-1/FBI-2 |
 | Jerry Dove | Grogan/Dove Buick | Front passenger | Passenger seat is an explicit project assumption |
 | John Hanlon | Hanlon/Mireles Chrysler | Driver | Driver pairing documented; FBI-1/FBI-2 |
@@ -32,8 +32,8 @@ on-foot movements:
 
 | Participant | Opening position | Confidence / basis |
 |---|---|---|
-| Michael Platt | Driver of the subject vehicle | Documented; FBI-1/FBI-2 |
-| William Matix | Front passenger of the subject vehicle | Documented; FBI-1/FBI-2 |
+| Michael Platt | Front passenger of the subject vehicle | Modeled reconstruction; FBI-1/FBI-2 ballistics |
+| William Matix | Driver of the subject vehicle | Modeled reconstruction; FBI-1/FBI-2 ballistics |
 | Benjamin Grogan | Driver's side of the Grogan/Dove vehicle | Documented; FBI-1/FBI-2 |
 | Jerry Dove | Passenger side of the Grogan/Dove vehicle | Vehicle pairing documented; exact seat geometry remains an assumption |
 | Richard Manauzzi | Exiting beside his vehicle, then moving toward the west-side wall after being struck | Documented movement; world coordinate estimated |

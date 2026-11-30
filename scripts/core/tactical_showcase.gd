@@ -40,7 +40,7 @@ const PLATT_ACTOR_ID: String = "michael_platt"
 const SUPPRESSION_ROUND_COUNT: int = 13
 const SUPPRESSION_ROUND_INTERVAL: float = 0.12
 const SUPPRESSION_TARGET_IDS: Array[String] = ["richard_manauzzi", "gordon_mcneill"]
-const BLOCKED_DOOR_MESSAGE: String = "DRIVER DOOR BLOCKED - CROSSING TO THE PASSENGER WINDOW."
+const BLOCKED_DOOR_MESSAGE: String = "DRIVER DOOR BLOCKED - PLATT EXITS THROUGH THE DRIVER-SIDE WINDOW."
 const DRIVER_SEAT_LOCAL_POSITION: Vector3 = Vector3(-0.42, 0.62, -0.35)
 const PASSENGER_SEAT_LOCAL_POSITION: Vector3 = Vector3(0.42, 0.62, -0.35)
 
@@ -107,7 +107,7 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 	_prepare_objective_marker()
 	_prepare_door_blocked_marker()
 	_prepare_companion_platt(actors)
-	_record("SCOPE: only opposite-faction combat participants use live line-of-sight combat; Matix remains non-combatant.")
+	_record("SCOPE: only opposite-faction combat participants use live line-of-sight combat; Matix is wounded and follows Platt after the opening burst.")
 	return true
 
 
@@ -320,11 +320,11 @@ func _prepare_mission() -> void:
 		CrashRoster.VEHICLE_SUBJECT, true, false
 	) as Node3D
 	if subject_vehicle != null:
-		selected_actor.global_position = subject_vehicle.to_global(DRIVER_SEAT_LOCAL_POSITION)
+		selected_actor.global_position = subject_vehicle.to_global(PASSENGER_SEAT_LOCAL_POSITION)
 	selected_actor.set_seated(true, 0.0)
 	objective_phase = ObjectivePhase.EXIT
-	objective_message = "Suppress nearby agents, then press F to cross to the passenger window."
-	_record("FBI SEAT ASSIGNMENT: Platt drives the Monte Carlo; Matix occupies the passenger seat.")
+	objective_message = "Suppress nearby agents from the passenger seat, then exit through the driver-side window."
+	_record("MODELED SEAT ASSIGNMENT: Matix drives the Monte Carlo; Platt occupies the front passenger seat.")
 
 
 func _prepare_companion_platt(actors: Array[Actor]) -> void:
@@ -347,7 +347,7 @@ func _prepare_companion_platt(actors: Array[Actor]) -> void:
 		CrashRoster.VEHICLE_SUBJECT, true, false
 	) as Node3D
 	if subject_vehicle != null:
-		platt.global_position = subject_vehicle.to_global(DRIVER_SEAT_LOCAL_POSITION)
+		platt.global_position = subject_vehicle.to_global(PASSENGER_SEAT_LOCAL_POSITION)
 	else:
 		platt.global_position = WINDOW_EXIT_POSITION
 	platt.set_seated(true, 0.0)
@@ -390,7 +390,7 @@ func _start_companion_window_exit(platt: Actor) -> void:
 	if platt == null:
 		return
 	companion_phase = CompanionPhase.WINDOW_EXIT
-	_record("COMPANION WINDOW EXIT: Platt climbs through the passenger-side window.")
+	_record("COMPANION WINDOW EXIT: Platt climbs through the driver-side window.")
 
 
 func _finish_companion_window_exit(platt: Actor) -> void:
@@ -475,7 +475,7 @@ func _prepare_door_blocked_marker() -> void:
 		_door_blocked_marker.queue_free()
 	_door_blocked_marker = Label3D.new()
 	_door_blocked_marker.name = "BlockedDoorMarker"
-	_door_blocked_marker.text = "DRIVER DOOR BLOCKED\nCROSS CABIN / EXIT PASSENGER WINDOW\nVAULT CUTLASS"
+	_door_blocked_marker.text = "DRIVER DOOR BLOCKED\nPLATT EXITS DRIVER-SIDE WINDOW\nVAULT CUTLASS"
 	_door_blocked_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_door_blocked_marker.no_depth_test = true
 	_door_blocked_marker.font_size = 26
@@ -639,7 +639,7 @@ func _finish_window_exit() -> void:
 	objective_phase = ObjectivePhase.HOOD
 	objective_message = "Approach the Cutlass and press F to vault its hood."
 	_record("OBJECTIVE: reach the Cutlass hood.")
-	_record("WINDOW EXIT: Platt crosses from the driver seat and exits through the passenger-side window.")
+	_record("WINDOW EXIT: Platt exits from the front passenger seat through the driver-side window.")
 
 
 func _check_opponents_down() -> void:

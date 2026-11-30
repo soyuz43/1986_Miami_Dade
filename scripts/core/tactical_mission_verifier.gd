@@ -146,7 +146,7 @@ func _test_mission_flow() -> void:
 	add_child(mission_root)
 	var subject_vehicle: Node3D = _create_subject_vehicle(mission_root)
 	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
-	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
 	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
 	var showcase: TacticalShowcase = TacticalShowcase.new()
@@ -155,10 +155,10 @@ func _test_mission_flow() -> void:
 	var actors: Array[Actor] = [platt, matix, grogan, dove]
 	_check(showcase.start(mission_root, actors, platt), "Platt mission starts")
 	showcase.set_process(false)
-	_check(platt.global_position.is_equal_approx(Vector3(9.18, 0.62, -22.45)), "Platt starts in the FBI-aligned driver seat")
-	_check(matix.global_position.is_equal_approx(Vector3(10.02, 0.62, -22.45)), "Matix remains in the passenger seat")
-	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.EXIT, "mission begins at the passenger-window exit")
-	_check(showcase.request_window_exit(), "passenger-window exit is available at mission start")
+	_check(platt.global_position.is_equal_approx(Vector3(10.02, 0.62, -22.45)), "Platt starts in the modeled front passenger seat")
+	_check(matix.global_position.is_equal_approx(subject_vehicle.to_global(TacticalShowcase.DRIVER_SEAT_LOCAL_POSITION)), "Matix remains in the driver seat")
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.EXIT, "mission begins at the driver-side window exit")
+	_check(showcase.request_window_exit(), "driver-side window exit is available at mission start")
 	await get_tree().create_timer(2.6).timeout
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.HOOD, "window exit advances to hood crossing")
 	platt.global_position = TacticalShowcase.VAULT_START_POSITION
@@ -182,8 +182,9 @@ func _test_mission_flow() -> void:
 func _test_companion_platt_traversal() -> void:
 	var mission_root: Node3D = Node3D.new()
 	add_child(mission_root)
+	_create_subject_vehicle(mission_root)
 	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
-	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
 	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
 	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
@@ -192,9 +193,11 @@ func _test_companion_platt_traversal() -> void:
 	await get_tree().process_frame
 	var actors: Array[Actor] = [platt, matix, grogan, dove, manauzzi]
 	_check(showcase.start(mission_root, actors, grogan), "non-Platt tactical mission starts")
+	var subject_vehicle: Node3D = mission_root.find_child(CrashRoster.VEHICLE_SUBJECT, true, false) as Node3D
+	_check(matix.global_position.is_equal_approx(subject_vehicle.to_global(TacticalShowcase.DRIVER_SEAT_LOCAL_POSITION)), "Matix starts in the modeled driver seat")
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.ENGAGE, "non-Platt player retains the combat objective")
 	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.SUPPRESSION, "Platt companion begins with the vehicle suppression phase")
-	_check(not showcase._opponents.has(matix), "Matix remains a wounded non-combatant in the passenger seat")
+	_check(not showcase._opponents.has(matix), "Matix remains wounded in the driver seat and follows Platt")
 	await get_tree().create_timer(4.2).timeout
 	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.COMPLETE, "Platt companion completes the blocked-door escape route autonomously")
 	_check(showcase._opponents.has(platt), "Platt becomes the opposing combatant after his companion traversal")
@@ -220,7 +223,7 @@ func _test_faction_opponents() -> void:
 	var mission_root: Node3D = Node3D.new()
 	add_child(mission_root)
 	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
-	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
 	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
 	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
@@ -241,7 +244,7 @@ func _test_traversal_cancellation_and_failure() -> void:
 	var mission_root: Node3D = Node3D.new()
 	add_child(mission_root)
 	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
-	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
 	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
 	var showcase: TacticalShowcase = TacticalShowcase.new()
@@ -285,7 +288,7 @@ func _test_reload_during_opening_burst() -> void:
 	var mission_root: Node3D = Node3D.new()
 	add_child(mission_root)
 	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
-	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
 	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
 	var showcase: TacticalShowcase = TacticalShowcase.new()
