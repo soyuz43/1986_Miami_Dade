@@ -10,6 +10,9 @@ extends Node3D
 const SOURCE_NOTE: String = "Layout estimated from written sources, not from the official Exhibit A diagram."
 const HISTORICAL_TIMELINE_PATH: String = "res://data/timelines/miami_shootout_relative.tres"
 const EVENT_LOG_LINES: int = 6
+const EVENT_LOG_DESCRIPTION_LIMIT: int = 58
+const EVENT_LOG_SOURCE_LIMIT: int = 32
+const EVENT_LOG_ID_LIMIT: int = 36
 
 @onready var camera: Camera3D = $Camera3D
 @onready var status_label: Label = $CanvasLayer/StatusLabel
@@ -151,7 +154,7 @@ func _build_event_log_label() -> Label:
 	label.size = Vector2(1156.0, 160.0)
 	label.position = Vector2(24.0, 158.0)
 	label.z_index = 1
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
 	label.add_theme_color_override("font_color", Color(0.80, 0.86, 0.90, 1.0))
 	label.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.08, 1.0))
 	label.add_theme_constant_override("outline_size", 5)
@@ -168,16 +171,56 @@ func _render_event_log() -> void:
 		return
 	_rendered_log_size = entries.size()
 	var lines: Array[String] = []
+	var details: Array[String] = []
 	var start: int = maxi(entries.size() - EVENT_LOG_LINES, 0)
 	for index: int in range(start, entries.size()):
 		var entry: TimelineEventLogEntry = entries[index]
-		lines.append("[%05.1f] %s %s (%s)" % [
+		var markers: Array[String] = []
+		if entry.timestamp_confidence == TimelineEvent.TimestampConfidence.LOW:
+			markers.append("EST TIME")
+		if entry.disputed:
+			markers.append("DISPUTED")
+		var marker_text: String = " [%s]" % ", ".join(markers) if not markers.is_empty() else ""
+		var description: String = _truncate_log_text(entry.description, EVENT_LOG_DESCRIPTION_LIMIT)
+		var source: String = _truncate_log_text(entry.source_account, EVENT_LOG_SOURCE_LIMIT)
+		if source.is_empty():
+			source = "source not recorded"
+		lines.append("[%05.1f] %s %s (%s) | %s | %s%s" % [
 			entry.simulation_time,
 			_format_event_type(entry.event_type),
-			entry.event_id,
+			_truncate_log_text(entry.event_id, EVENT_LOG_ID_LIMIT),
 			entry.result,
+			description,
+			source,
+			marker_text,
+		])
+		details.append("%s\nDescription: %s\nSource account: %s\nSource reference: %s\nTimestamp confidence: %s%s" % [
+			entry.event_id,
+			entry.description,
+			entry.source_account,
+			entry.source_reference,
+			_format_timestamp_confidence(entry.timestamp_confidence),
+			"\nDisputed: yes" if entry.disputed else "\nDisputed: no",
 		])
 	event_log_label.text = "\n".join(lines)
+	event_log_label.tooltip_text = "\n\n".join(details)
+
+
+func _truncate_log_text(text: String, limit: int) -> String:
+	if text.length() <= limit:
+		return text
+	return "%s..." % text.substr(0, maxi(limit - 3, 0))
+
+
+func _format_timestamp_confidence(confidence: int) -> String:
+	match confidence:
+		TimelineEvent.TimestampConfidence.HIGH:
+			return "high"
+		TimelineEvent.TimestampConfidence.MEDIUM:
+			return "medium"
+		TimelineEvent.TimestampConfidence.LOW:
+			return "low / estimated"
+	return "unknown"
 
 
 func _format_event_type(event_type: int) -> String:

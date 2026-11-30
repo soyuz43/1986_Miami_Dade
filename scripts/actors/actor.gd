@@ -52,17 +52,21 @@ func _process(delta: float) -> void:
 	advance_simulation(delta)
 
 func advance_simulation(delta: float) -> void:
+	var elapsed_delta: float = maxf(delta, 0.0)
 	if move_duration > 0.0:
-		_step_move(maxf(delta, 0.0))
-	if current_state != ActorState.WOUNDED:
+		_step_move(elapsed_delta)
+	if not _is_bleeding():
 		return
 
-	bleed_timer = maxf(bleed_timer - maxf(delta, 0.0), 0.0)
+	bleed_timer = maxf(bleed_timer - elapsed_delta, 0.0)
 	if bleed_timer <= 0.0:
-		current_state = ActorState.INCAPACITATED
+		set_actor_state(ActorState.INCAPACITATED)
 
 
 func _step_move(delta: float) -> void:
+	if current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
+		_cancel_move()
+		return
 	move_elapsed = minf(move_elapsed + delta, move_duration)
 	var fraction: float = move_elapsed / move_duration
 	global_position = move_start_position.lerp(move_target_position, fraction)
@@ -70,7 +74,19 @@ func _step_move(delta: float) -> void:
 		move_duration = 0.0
 		move_elapsed = 0.0
 		global_position = move_target_position
-		current_state = move_pending_state
+		if current_state == ActorState.MOVING:
+			current_state = move_pending_state
+
+
+func _is_bleeding() -> bool:
+	return current_state == ActorState.WOUNDED or (
+		current_state == ActorState.MOVING and move_pending_state == ActorState.WOUNDED
+	)
+
+
+func _cancel_move() -> void:
+	move_duration = 0.0
+	move_elapsed = 0.0
 
 func capture_state_snapshot() -> Dictionary:
 	return {
@@ -129,7 +145,7 @@ func take_damage(damage: float, hit_location: String) -> void:
 	)
 	current_health = maxf(current_health - applied_damage, 0.0)
 	if wound_result.new_state == WoundCalculator.ActorState.DEAD or current_health <= 0.0:
-		current_state = ActorState.DEAD
+		set_actor_state(ActorState.DEAD)
 	elif wound_result.new_state == WoundCalculator.ActorState.WOUNDED and current_state != ActorState.INCAPACITATED:
 		current_state = ActorState.WOUNDED
 		bleed_timer = maxf(wound_result.bleed_timer, 0.0)
@@ -192,6 +208,8 @@ func reload_weapon() -> bool:
 
 func set_actor_state(new_state: ActorState) -> void:
 	current_state = new_state
+	if current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
+		_cancel_move()
 
 func transition_weapon(weapon_slot: String) -> bool:
 	if profile == null or current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
