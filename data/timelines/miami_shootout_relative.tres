@@ -107,7 +107,7 @@ source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology, Phase II"
 timestamp_confidence = 2
 disputed = true
-parameters = {"position": Vector3(19.5, 0, -18.0), "stand_after_waypoint": 1, "waypoints": [Vector3(10.02, 0, -22.45), Vector3(10.9, 0, -21.55), Vector3(10.9, 0, -21.95), Vector3(12.9, 0, -28.4)]}
+parameters = {"position": Vector3(19.5, 0, -18.0), "stand_after_waypoint": 1, "waypoints": [Vector3(10.02, 0, -22.45), Vector3(8.3, 0, -22.65), Vector3(8.3, 0, -25.3), Vector3(12.9, 0, -28.4)]}
 
 [sub_resource type="Resource" id="TimelineEvent_PlattTargetsRisnerOrrantia"]
 script = ExtResource("2_timeline_event")
@@ -200,7 +200,7 @@ source_account = "Anderson chronology synthesis; FBI incident report"
 source_reference = "W. French Anderson chronology, Phase IV; FBI Shooting Incident (June 5, 1986), escape narrative"
 timestamp_confidence = 2
 disputed = true
-parameters = {"position": Vector3(10.9, 0, -21.55), "waypoints": [Vector3(10.02, 0, -22.45)]}
+parameters = {"position": Vector3(8.3, 0, -25.3), "waypoints": [Vector3(9.18, 0, -22.45), Vector3(8.3, 0, -22.65)]}
 
 [sub_resource type="Resource" id="TimelineEvent_SuspectsEnterBuick"]
 script = ExtResource("2_timeline_event")

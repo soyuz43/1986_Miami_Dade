@@ -96,9 +96,10 @@ func _validate_subject_escape_order(timeline: TimelineData) -> void:
 	_check(matix_incapacitated != null and matix_recovers != null and matix_exit != null, "replay includes Matix's incapacitation, recovery, and crawl-out")
 	if platt_exit != null:
 		var waypoints: Array = platt_exit.parameters.get("waypoints", [])
-		_check(waypoints.size() >= 4 and (waypoints[0] as Vector3).is_equal_approx(Vector3(10.02, 0.0, -22.45)), "Platt crosses the cabin from the passenger-seat position")
-		_check(waypoints.size() >= 4 and (waypoints[2] as Vector3).is_equal_approx(Vector3(10.9, 0.0, -21.95)), "Platt's route reaches the driver-side window exit")
-		_check(waypoints.size() >= 4 and (waypoints[3] as Vector3).is_equal_approx(Vector3(12.9, 0.0, -28.4)), "Platt's route crosses the Cutlass hood")
+		_check(waypoints.size() >= 4 and (waypoints[0] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION), "Platt crosses the cabin from the passenger-seat position")
+		_check(waypoints.size() >= 4 and (waypoints[1] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION), "Platt's route reaches the driver-side window")
+		_check(waypoints.size() >= 4 and (waypoints[2] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_DRIVER_WINDOW_EXIT_POSITION), "Platt's route exits beyond the wedged driver-side vehicles")
+		_check(waypoints.size() >= 4 and (waypoints[3] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_VAULT_END_POSITION), "Platt's route crosses the Cutlass hood")
 	if matix_incapacitated != null and matix_recovers != null and matix_exit != null and matix_enters_buick != null:
 		_check(matix_incapacitated.timestamp_seconds < matix_recovers.timestamp_seconds, "Matix recovers after being incapacitated")
 		_check(matix_recovers.timestamp_seconds < matix_exit.timestamp_seconds, "Matix crawls out after regaining consciousness")

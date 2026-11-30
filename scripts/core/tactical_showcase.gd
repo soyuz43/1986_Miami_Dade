@@ -27,10 +27,11 @@ enum CompanionPhase {
 	COMPLETE,
 }
 
-const WINDOW_EXIT_POSITION: Vector3 = Vector3(10.90, 0.0, -21.55)
+const WINDOW_THROUGH_POSITION: Vector3 = CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION
+const WINDOW_EXIT_POSITION: Vector3 = CrashGeometry.SUBJECT_DRIVER_WINDOW_EXIT_POSITION
 const WINDOW_EXIT_DELAY: float = 0.85
-const VAULT_START_POSITION: Vector3 = Vector3(10.90, 0.0, -21.95)
-const VAULT_END_POSITION: Vector3 = Vector3(12.9, 0.0, -28.4)
+const VAULT_START_POSITION: Vector3 = CrashGeometry.SUBJECT_VAULT_START_POSITION
+const VAULT_END_POSITION: Vector3 = CrashGeometry.SUBJECT_VAULT_END_POSITION
 const COVER_POSITION: Vector3 = Vector3(19.5, 0.0, -18.0)
 const ENGAGE_POSITION: Vector3 = Vector3(2.0, 0.0, -15.8)
 const ESCAPE_POSITION: Vector3 = Vector3(-3.45, 0.0, -14.75)
@@ -249,6 +250,7 @@ func request_window_exit() -> bool:
 		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_property(selected_actor, "global_position", passenger_seat_position, 0.35)
+	tween.tween_property(selected_actor, "global_position", WINDOW_THROUGH_POSITION, 0.35)
 	tween.tween_property(selected_actor, "global_position", WINDOW_EXIT_POSITION, 0.35)
 	tween.tween_callback(_finish_window_exit)
 	return true
@@ -376,6 +378,7 @@ func _start_companion_traversal(platt: Actor) -> void:
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_callback(_start_companion_window_exit.bind(platt))
 	tween.tween_property(platt, "global_position", passenger_seat_position, 0.35)
+	tween.tween_property(platt, "global_position", WINDOW_THROUGH_POSITION, 0.35)
 	tween.tween_property(platt, "global_position", WINDOW_EXIT_POSITION, 0.35)
 	tween.tween_callback(_finish_companion_window_exit.bind(platt))
 	tween.tween_property(platt, "global_position", VAULT_START_POSITION, 0.20)
@@ -489,7 +492,7 @@ func _prepare_door_blocked_marker() -> void:
 		_door_blocked_marker.global_position = subject_vehicle.to_global(Vector3(-1.05, 1.75, -0.35))
 		_add_door_jam_visual(subject_vehicle)
 	else:
-		_door_blocked_marker.global_position = Vector3(10.9, 1.75, -21.55)
+		_door_blocked_marker.global_position = Vector3(WINDOW_EXIT_POSITION.x, 1.75, WINDOW_EXIT_POSITION.z)
 
 
 func _add_door_jam_visual(subject_vehicle: Node3D) -> void:
