@@ -198,14 +198,14 @@ func _start_baseline_replay() -> void:
 	_overview_mode = false
 	_inspect_mode = true
 	_run_mode = RunMode.BASELINE
-	HistoricalSpawnSystem.add_actor_visual(_selected_actor)
-	_place_inspection_camera()
 	var timeline: TimelineData = load(HISTORICAL_TIMELINE_PATH) as TimelineData
 	if timeline == null:
 		push_error("CrashScene could not load the historical timeline at '%s'." % HISTORICAL_TIMELINE_PATH)
 		return
 	SimulationManager.active_timeline = timeline
 	SimulationManager.reset()
+	HistoricalSpawnSystem.add_actor_visual(_selected_actor)
+	_place_inspection_camera()
 	SimulationManager.play()
 	_rendered_log_size = -1
 	_update_labels()
@@ -486,11 +486,11 @@ func _update_labels() -> void:
 			source_label.text = _selected_spawn_summary()
 			help_label.text = "Choose Replay Baseline for the source-labeled timeline, or Try Tactical Run for a separate modeled intervention. B = baseline  |  T = tactical  |  R = restart"
 		RunMode.BASELINE:
-			status_label.text = "HISTORICAL BASELINE REPLAY  |  B tactical run  |  R replay baseline"
+			status_label.text = "HISTORICAL BASELINE REPLAY  |  T tactical run  |  R replay baseline"
 			source_label.text = "Source-labeled relative gunfight timeline. Outcomes and placements retain their documented uncertainty. %s" % SOURCE_NOTE
-			help_label.text = "Overview camera  |  B try a tactical run  |  R replay this baseline  |  C inspect camera  |  %s" % COORDINATE_NOTE
+			help_label.text = "Overview camera  |  T try a tactical run  |  R replay this baseline  |  C inspect camera  |  %s" % COORDINATE_NOTE
 		RunMode.TACTICAL:
-			status_label.text = _tactical_showcase.get_status_text()
+			status_label.text = "MODELED TACTICAL RUN"
 			source_label.text = "MODELED TACTICAL BRANCH — not a historical replay. Direct hits apply fixed weapon damage; the raycast cover and target are demonstration geometry."
 			help_label.text = "WASD move  |  Mouse look  |  Left click fire  |  R reload  |  B return to baseline  |  T restart tactical  |  C overview  |  Esc release mouse"
 		_:

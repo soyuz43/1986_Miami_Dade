@@ -52,6 +52,11 @@ func _run() -> void:
 			crash_scene._start_baseline_replay()
 			_check(crash_scene._run_mode == CrashScene.RunMode.BASELINE, "baseline action enters historical replay mode")
 			_check(SimulationManager.active_timeline != null and SimulationManager.is_playing, "baseline replay owns the source timeline clock")
+			_check(
+				crash_scene.status_label.text.contains("T tactical run")
+				and crash_scene.help_label.text.contains("T try a tactical run"),
+				"baseline HUD advertises the tactical shortcut"
+			)
 			crash_scene._start_tactical_run()
 			await get_tree().physics_frame
 			_check(crash_scene._run_mode == CrashScene.RunMode.TACTICAL, "tactical action enters a separate run mode")
@@ -65,10 +70,38 @@ func _run() -> void:
 			var second_tactical_log: String = await _exercise_tactical_run(crash_scene)
 			_check(first_tactical_log == second_tactical_log, "tactical reset reproduces the same actions and outcomes")
 		else:
+			var opening_rotation: Vector3 = Vector3.ZERO
+			if occupant.occupant_id == "richard_manauzzi":
+				opening_rotation = crash_scene._selected_actor.global_rotation
+				_check(
+					crash_scene._selected_actor.current_weapon == null,
+					"Manauzzi begins the historical baseline unarmed"
+				)
 			crash_scene._start_tactical_run()
 			await get_tree().physics_frame
 			_check(crash_scene._tactical_showcase.target_actor != null, "%s has an opposing tactical target" % occupant.occupant_id)
 			_check(crash_scene._selected_actor.current_weapon != null, "%s has a modeled tactical weapon" % occupant.occupant_id)
+			if occupant.occupant_id == "richard_manauzzi":
+				_check(crash_scene._selected_actor.current_weapon == crash_scene._selected_actor.profile.starting_weapon, "Manauzzi receives the modeled tactical weapon")
+				var aimed_yaw: float = wrapf(opening_rotation.y + PI * 0.5, -PI, PI)
+				var aim_direction: Vector3 = Vector3(-sin(aimed_yaw), 0.0, -cos(aimed_yaw))
+				crash_scene._first_person.look_at_world_position(
+					crash_scene._selected_actor.global_position
+					+ aim_direction * 10.0
+					+ Vector3.UP * crash_scene._first_person.eye_height
+				)
+				_check(
+					not crash_scene._selected_actor.global_rotation.is_equal_approx(opening_rotation),
+					"tactical aiming changes Manauzzi's facing"
+				)
+				crash_scene._start_baseline_replay()
+				_check(crash_scene._run_mode == CrashScene.RunMode.BASELINE, "return from Manauzzi's tactical run enters baseline replay")
+				_check(crash_scene._selected_actor.current_weapon == null, "baseline reset restores Manauzzi's unarmed state")
+				_check(crash_scene._selected_actor.get_node_or_null("Weapon") == null, "baseline visual matches the restored unarmed state")
+				_check(
+					crash_scene._selected_actor.global_rotation.is_equal_approx(opening_rotation),
+					"baseline reset restores Manauzzi's opening facing"
+				)
 
 		crash_scene._restart()
 		_check(sequence.is_running(), "%s restart begins the crash sequence" % occupant.occupant_id)
@@ -148,6 +181,13 @@ func _exercise_tactical_run(scene: CrashScene) -> String:
 	scene._on_fire_requested()
 	_check(target.current_health < health_before_hit, "clear raycast applies modeled damage to the target (%s)" % tactical.intervention_log.back())
 	_check(SimulationManager.event_log.is_empty(), "player shots remain outside the canonical timeline log")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(scene.status_label.text == "MODELED TACTICAL RUN", "tactical top HUD remains a fixed mode heading")
+	_check(
+		scene._tactical_status_label.text == tactical.get_status_text(),
+		"tactical HUD readout stays synchronized with ammo and target health"
+	)
 	return str(tactical.intervention_log)
 
 
