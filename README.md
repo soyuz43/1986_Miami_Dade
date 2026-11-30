@@ -41,6 +41,7 @@ The sequence is a **keyframed animation**, not a physics simulation. It runs det
 
 ## Project Structure
 
+```text
 new-game-project/
 |-- project.godot                 # Godot 4.7 project config
 |-- icon.svg                      # Window icon
@@ -88,6 +89,7 @@ new-game-project/
     |-- historical_spawn_verifier.tscn # Historical spawn test scene
     |-- simulation_clock_verifier.tscn # Deterministic clock test scene
     |-- main.tscn                # Crash sequence: camera, lighting, environment, HUD
+```
 
 ---
 
@@ -97,20 +99,26 @@ new-game-project/
 - Godot 4.7.2 (Forward Plus renderer, Jolt Physics)
 
 ### Editor
+```sh
 godot --path .
+```
 
 Press Play (F5) to open the role-selection menu. Open `scenes/title_menu.tscn` to run the menu directly.
 
 ### Headless Verification
+```sh
 godot --headless --path . res://scenes/title_menu_verifier.tscn
 godot --headless --path . --script res://scripts/crash/crash_verifier.gd
 godot --headless --path . res://scenes/historical_spawn_verifier.tscn
 godot --headless --path . res://scenes/simulation_clock_verifier.tscn
+```
 
 The menu verifier checks role buttons, invalid-role handling, selection persistence, and the launch/HUD flow. The crash verifier checks determinism, end-state geometry, restart behavior, no vehicle pass-through, and contact bounds. The spawn verifier checks all ten participant profiles, weapon resources, historical position kinds, and actor handoff. The clock verifier checks event crossing, ordering, pause/speed behavior, exactly-once execution, reset restoration, relative seek, and repeated replay determinism.
 
 ### Staging Screenshots
+```sh
 godot --path . scenes/capture_shots.tscn --resolution 1280x720
+```
 
 Outputs to user data directory under crash_shots/.
 
