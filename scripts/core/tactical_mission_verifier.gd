@@ -197,7 +197,7 @@ func _test_companion_platt_traversal() -> void:
 	_check(matix.global_position.is_equal_approx(subject_vehicle.to_global(TacticalShowcase.DRIVER_SEAT_LOCAL_POSITION)), "Matix starts in the modeled driver seat")
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.ENGAGE, "non-Platt player retains the combat objective")
 	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.SUPPRESSION, "Platt companion begins with the vehicle suppression phase")
-	_check(not showcase._opponents.has(matix), "Matix remains wounded in the driver seat and follows Platt")
+	_check(not showcase._opponents.has(matix), "Matix remains a non-combat participant in the driver seat")
 	await get_tree().create_timer(5.0).timeout
 	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.COMPLETE, "Platt companion completes the blocked-door escape route autonomously")
 	_check(showcase._opponents.has(platt), "Platt becomes the opposing combatant after his companion traversal")
@@ -212,7 +212,7 @@ func _test_companion_platt_traversal() -> void:
 
 	var first_log: String = showcase.get_log_text(20)
 	showcase.start(mission_root, actors, grogan)
-	await get_tree().create_timer(4.2).timeout
+	await get_tree().create_timer(5.0).timeout
 	var second_log: String = showcase.get_log_text(20)
 	_check(first_log == second_log, "deterministic restart reproduces the companion route and log")
 	mission_root.queue_free()
@@ -336,18 +336,36 @@ func _test_real_controller_route() -> void:
 		_create_vehicle_at(mission_root, CrashRoster.VEHICLE_PARKED_TRANSAM, parked_position)
 	var platt: Actor = _create_actor("michael_platt", TacticalShowcase.WINDOW_EXIT_POSITION, mission_root)
 	platt.ensure_agent_collider()
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
 	var camera: Camera3D = Camera3D.new()
 	mission_root.add_child(camera)
 	var controller: FirstPersonController = FirstPersonController.new()
 	mission_root.add_child(controller)
 	controller.configure(platt, camera, Actor.STANDING_EYE_HEIGHT)
 	controller.set_active(true)
+	showcase.selected_actor = platt
+	showcase.objective_phase = TacticalShowcase.ObjectivePhase.HOOD
+	var manauzzi_east_edge: float = CrashGeometry.MANAUZZI_FINAL.x + CrashGeometry.VEHICLE_WIDTH * 0.5
+	var passenger_to_window: float = (CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION.x - manauzzi_east_edge) \
+		/ (CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION.x - CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION.x)
+	var clearance_at_manauzzi_edge: float = lerpf(
+		CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION.y,
+		CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION.y,
+		passenger_to_window
+	)
+	_check(clearance_at_manauzzi_edge > 1.59, "driver-window crossing clears the neighboring vehicle cabin before entering its occupied side")
+	_check(TacticalShowcase.WINDOW_CLEAR_POSITION.y > 1.59, "driver-window route remains elevated until it clears the neighboring vehicle")
 	var start_position: Vector3 = platt.global_position
 	var moved: bool = controller.move_actor(Vector3(0.0, 0.0, -0.25))
 	_check(moved, "real first-person controller can move the player along the blockout")
 	_check(platt.global_position.distance_to(start_position) > 0.0, "real controller movement changes the player position")
+	platt.global_position = TacticalShowcase.VAULT_START_POSITION
+	_check(showcase.request_vault(), "real route exercises the scripted Cutlass hood vault")
+	await get_tree().create_timer(0.9).timeout
+	_check(platt.global_position.distance_to(TacticalShowcase.VAULT_END_POSITION) <= 0.12, "scripted vault reaches the far side of the Cutlass hood")
 	var route_points: Array[Vector3] = [
-		TacticalShowcase.VAULT_START_POSITION,
 		Vector3(19.5, 0.0, -28.4),
 		Vector3(19.5, 0.0, -18.0),
 		Vector3(2.0, 0.0, -15.8),
@@ -355,18 +373,21 @@ func _test_real_controller_route() -> void:
 		Vector3(-3.45, 0.0, -11.2),
 		Vector3(-3.45, 0.0, -14.75),
 	]
-	platt.global_position = TacticalShowcase.VAULT_END_POSITION
 	var route_position: Vector3 = platt.global_position
-	for route_point: Vector3 in route_points:
+	for route_index: int in range(route_points.size()):
+		var route_point: Vector3 = route_points[route_index]
 		var route_distance: float = route_point.distance_to(route_position)
 		var route_direction: Vector3 = (route_point - route_position).normalized()
 		var route_attempts: int = 0
+		var route_blocked: bool = false
 		while platt.global_position.distance_to(route_point) > 0.08 and route_attempts < 500:
 			route_attempts += 1
 			if not controller.move_actor(route_direction * minf(0.25, route_distance)):
+				route_blocked = true
 				break
 			route_distance = route_point.distance_to(platt.global_position)
 		route_position = platt.global_position
+		_check(not route_blocked and platt.global_position.distance_to(route_point) <= 0.12, "real controller reaches forward escape stop %d" % (route_index + 1))
 	_check(platt.global_position.distance_to(TacticalShowcase.ESCAPE_POSITION) <= 0.12, "real controller can walk the full vehicle escape route")
 	controller.set_movement_locked(true)
 	var blocked_position: Vector3 = platt.global_position

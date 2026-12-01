@@ -11,4 +11,4 @@ display_name = "Michael Lee Platt"
 faction = 1
 starting_weapon = ExtResource("2_starting_weapon")
 backup_weapon = ExtResource("3_backup_weapon")
-source_note = "Driver of the Monte Carlo. FBI ballistics attribute the Mini-14 to Platt; the Miami Herald reported a conflicting identification."
+source_note = "Front passenger of the Monte Carlo in the modeled reconstruction. He leans across Matix to fire through the driver-side window. FBI ballistics attribute the Mini-14 to Platt; the Miami Herald reported a conflicting identification."

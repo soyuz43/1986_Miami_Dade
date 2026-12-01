@@ -28,6 +28,7 @@ enum CompanionPhase {
 }
 
 const WINDOW_THROUGH_POSITION: Vector3 = CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION
+const WINDOW_CLEAR_POSITION: Vector3 = CrashGeometry.SUBJECT_DRIVER_WINDOW_CLEAR_POSITION
 const WINDOW_EXIT_POSITION: Vector3 = CrashGeometry.SUBJECT_DRIVER_WINDOW_EXIT_POSITION
 const WINDOW_EXIT_DELAY: float = 0.85
 const VAULT_START_POSITION: Vector3 = CrashGeometry.SUBJECT_VAULT_START_POSITION
@@ -108,7 +109,7 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 	_prepare_objective_marker()
 	_prepare_door_blocked_marker()
 	_prepare_companion_platt(actors)
-	_record("SCOPE: only opposite-faction combat participants use live line-of-sight combat; Matix is wounded and follows Platt after the opening burst.")
+	_record("SCOPE: only opposite-faction combat participants use live line-of-sight combat; Matix does not perform a separate follow movement in tactical runs.")
 	return true
 
 
@@ -251,6 +252,7 @@ func request_window_exit() -> bool:
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_property(selected_actor, "global_position", passenger_seat_position, 0.35)
 	tween.tween_property(selected_actor, "global_position", WINDOW_THROUGH_POSITION, 0.35)
+	tween.tween_property(selected_actor, "global_position", WINDOW_CLEAR_POSITION, 0.35)
 	tween.tween_property(selected_actor, "global_position", WINDOW_EXIT_POSITION, 0.35)
 	tween.tween_callback(_finish_window_exit)
 	return true
@@ -379,6 +381,7 @@ func _start_companion_traversal(platt: Actor) -> void:
 	tween.tween_callback(_start_companion_window_exit.bind(platt))
 	tween.tween_property(platt, "global_position", passenger_seat_position, 0.35)
 	tween.tween_property(platt, "global_position", WINDOW_THROUGH_POSITION, 0.35)
+	tween.tween_property(platt, "global_position", WINDOW_CLEAR_POSITION, 0.35)
 	tween.tween_property(platt, "global_position", WINDOW_EXIT_POSITION, 0.35)
 	tween.tween_callback(_finish_companion_window_exit.bind(platt))
 	tween.tween_property(platt, "global_position", VAULT_START_POSITION, 0.20)

@@ -9,4 +9,4 @@ actor_id = "william_matix"
 display_name = "William Russell Matix"
 faction = 1
 starting_weapon = ExtResource("2_starting_weapon")
-source_note = "Subject passenger in the Monte Carlo. The Mini-14 attribution is disputed in the sources."
+source_note = "Driver of the Monte Carlo in the modeled reconstruction. The Mini-14 attribution is disputed in the sources."
