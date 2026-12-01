@@ -40,6 +40,7 @@ func _run() -> void:
 			divergence_text += label.text + "\n"
 	_check(divergence_text.contains("phase_3_manauzzi_cover"), "debrief displays the divergence event id")
 	_check(divergence_text.contains("Manauzzi moved behind the wall early"), "debrief displays the historical beat description")
+	_check(divergence_text.contains("Second divergence."), "debrief displays the explanation when a beat description is missing")
 
 	var hud: CanvasLayer = DIVERGENCE_HUD_SCRIPT.new()
 	get_tree().root.add_child(hud)

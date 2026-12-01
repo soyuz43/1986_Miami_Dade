@@ -104,7 +104,7 @@ func _populate_divergences(divergences: Array) -> void:
 		var detail: Label = Label.new()
 		var description: String = str(divergence.get("event_description", ""))
 		var explanation: String = str(divergence.get("detail", "Historical sequence altered."))
-		detail.text = description if description.is_empty() else "%s\n%s" % [description, explanation]
+		detail.text = explanation if description.is_empty() else "%s\n%s" % [description, explanation]
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		detail.add_theme_color_override("font_color", COLOR_TEXT)
 		detail.add_theme_font_size_override("font_size", 14)
