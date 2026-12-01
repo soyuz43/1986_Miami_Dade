@@ -2,8 +2,8 @@ class_name TraversalController
 extends RefCounted
 
 ## Small state machine for the modeled Platt vehicle traversal. It does not
-## rewrite historical seat data; it represents the FBI-aligned tactical route
-## from the driver's seat to the passenger-window exit and hood crossing.
+## rewrite historical seat data; it represents the reconstruction route from
+## the front passenger seat to the driver-side window exit and hood crossing.
 
 enum Phase {
 	EXIT,
@@ -22,7 +22,7 @@ var message: String = ""
 func start_from(position: Vector3) -> void:
 	route_position = position
 	phase = Phase.EXIT
-	message = "Exit the Monte Carlo through the passenger-side window."
+	message = "Exit the Monte Carlo through the driver-side window."
 
 
 func update(position: Vector3) -> void:

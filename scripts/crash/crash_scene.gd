@@ -500,7 +500,7 @@ func _update_labels() -> void:
 			help_label.text = "Overview camera  |  T try a tactical run  |  R replay this baseline  |  C inspect camera  |  %s" % COORDINATE_NOTE
 		RunMode.TACTICAL:
 			status_label.text = "MODELED TACTICAL RUN"
-			source_label.text = "MODELED TACTICAL BRANCH — not a historical replay. Platt drives, crosses the cabin when his door is blocked, exits through the passenger window, and crosses the Cutlass hood."
+			source_label.text = "MODELED TACTICAL BRANCH — not a historical replay. Matix drives, Platt leans across to fire, exits through the driver-side window, and crosses the Cutlass hood."
 			help_label.text = "WASD move  |  Shift sprint  |  Ctrl crouch  |  Q/E lean  |  F vault hood  |  Mouse look  |  Left click fire  |  R reload  |  B baseline  |  T restart  |  C overview  |  Esc release mouse"
 		_:
 			status_label.text = "Crash settled  |  Press R to replay  |  Press C for camera toggle"

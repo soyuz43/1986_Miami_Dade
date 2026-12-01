@@ -5,9 +5,9 @@ extends RefCounted
 ##
 ## Seat positions are in vehicle-local space, with the vehicle's forward axis
 ## along -Z. A vehicle's driver sits on the left, which is -X in that frame,
-## so the driver's door is on the -X side. That matters for the crash: the
-## FBI report has the subject vehicle's driver door jammed against the parked
-## Cutlass, and Manauzzi's rams land on that same side.
+## so the driver's door is on the -X side. That matters for the crash: this
+## reconstruction has the subject vehicle's driver door jammed against the
+## parked Cutlass, and Manauzzi's rams land on that same side.
 ##
 ## Occupant-to-seat assignment comes from CrashRoster, so the two stay in
 ## step. Seat geometry itself is an ASSUMPTION: the sources name occupants
@@ -28,8 +28,8 @@ static func build_vehicle_specs() -> Dictionary:
 		4.90, 1.90,
 		Color(0.07, 0.07, 0.08), Color(0.05, 0.05, 0.06),
 		{
-			SeatAnchor.SeatId.DRIVER: ["michael_platt"],
-			SeatAnchor.SeatId.FRONT_PASSENGER: ["william_matix"],
+			SeatAnchor.SeatId.DRIVER: ["william_matix"],
+			SeatAnchor.SeatId.FRONT_PASSENGER: ["michael_platt"],
 		}
 	)
 
@@ -89,7 +89,8 @@ static func build_vehicle_specs() -> Dictionary:
 	# --- Civilian vehicles in the scene -------------------------------
 	# MH-1: "Matix could not open his door because it was wedged against a
 	# shiny black Cutlass parked in the driveway, belonging to resident
-	# Cory Sukert." The Cutlass is the parked car the driver door jams against.
+	# Cory Sukert." The Cutlass is the parked car the driver door jams against
+	# in this reconstruction.
 	specs[CrashRoster.VEHICLE_PARKED_CUTLASS] = _make_spec(
 		CrashRoster.VEHICLE_PARKED_CUTLASS,
 		"Parked civilian car - Cutlass",

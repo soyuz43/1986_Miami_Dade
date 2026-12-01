@@ -76,7 +76,7 @@ actor_id = "william_matix"
 event_type = 3
 event_id = "phase_1_matix_incapacitated"
 sequence = 6
-description = "McNeill's return fire strikes Matix in the head and neck, apparently knocking him unconscious in the passenger seat. The state change represents the sourced incapacity; the exact medical sequence is reconstructed rather than timed."
+description = "McNeill's return fire strikes Matix in the head and neck, apparently knocking him unconscious in the driver seat. The state change represents the sourced incapacity; the exact medical sequence is reconstructed rather than timed."
 source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology, Phase I"
 timestamp_confidence = 2
@@ -102,12 +102,12 @@ actor_id = "michael_platt"
 event_type = 1
 event_id = "phase_2_platt_window_hood_cover"
 sequence = 8
-description = "Platt fires from the driver's position, crosses the front cabin, exits through the passenger-side window, rolls across the Cutlass hood, and advances to the passenger-side fender. The FBI account identifies Platt as the driver; the waypoint route is a graybox visualization of the reconstructed escape."
+description = "Platt leans across Matix and fires the Mini-14 through the driver-side window, exits through that window, rolls across the Cutlass hood, and advances along the fender. The seat assignment and waypoint route are modeled reconstruction; FBI ballistics identify Platt as the Mini-14 shooter."
 source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology, Phase II"
 timestamp_confidence = 2
 disputed = true
-parameters = {"position": Vector3(19.5, 0, -18.0), "stand_after_waypoint": 1, "waypoints": [Vector3(10.02, 0, -22.45), Vector3(10.9, 0, -21.55), Vector3(10.9, 0, -21.95), Vector3(12.9, 0, -28.4)]}
+parameters = {"position": Vector3(19.5, 0, -18.0), "stand_after_waypoint": 1, "waypoints": [Vector3(10.02, 0, -22.45), Vector3(8.3, 2, -22.65), Vector3(8.3, 2, -25.3), Vector3(8.3, 0, -25.3), Vector3(12.9, 0, -28.4)]}
 
 [sub_resource type="Resource" id="TimelineEvent_PlattTargetsRisnerOrrantia"]
 script = ExtResource("2_timeline_event")
@@ -195,12 +195,12 @@ actor_id = "william_matix"
 event_type = 1
 event_id = "phase_4_matix_crawls_from_patient"
 sequence = 15
-description = "Matix crawls from the passenger seat through the passenger-side window after regaining consciousness and remains near the passenger-side front fender. The graybox endpoint and route are estimates; the FBI report confirms that he subsequently joined Platt in the Buick."
+description = "Matix, wounded in the driver seat, crawls through the driver-side window after regaining consciousness and remains near the front fender. The graybox endpoint and route are estimates; the FBI report confirms that he subsequently joined Platt in the Buick."
 source_account = "Anderson chronology synthesis; FBI incident report"
 source_reference = "W. French Anderson chronology, Phase IV; FBI Shooting Incident (June 5, 1986), escape narrative"
 timestamp_confidence = 2
 disputed = true
-parameters = {"position": Vector3(10.9, 0, -21.55), "waypoints": [Vector3(10.02, 0, -22.45)]}
+parameters = {"position": Vector3(8.3, 0, -25.3), "waypoints": [Vector3(9.18, 0, -22.45), Vector3(9.18, 2, -22.45), Vector3(8.3, 2, -22.65), Vector3(8.3, 2, -25.3), Vector3(8.3, 0, -25.3)]}
 
 [sub_resource type="Resource" id="TimelineEvent_SuspectsEnterBuick"]
 script = ExtResource("2_timeline_event")

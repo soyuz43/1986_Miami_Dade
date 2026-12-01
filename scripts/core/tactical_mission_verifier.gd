@@ -146,7 +146,7 @@ func _test_mission_flow() -> void:
 	add_child(mission_root)
 	var subject_vehicle: Node3D = _create_subject_vehicle(mission_root)
 	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
-	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
 	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
 	var showcase: TacticalShowcase = TacticalShowcase.new()
@@ -155,11 +155,11 @@ func _test_mission_flow() -> void:
 	var actors: Array[Actor] = [platt, matix, grogan, dove]
 	_check(showcase.start(mission_root, actors, platt), "Platt mission starts")
 	showcase.set_process(false)
-	_check(platt.global_position.is_equal_approx(Vector3(9.18, 0.62, -22.45)), "Platt starts in the FBI-aligned driver seat")
-	_check(matix.global_position.is_equal_approx(Vector3(10.02, 0.62, -22.45)), "Matix remains in the passenger seat")
-	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.EXIT, "mission begins at the passenger-window exit")
-	_check(showcase.request_window_exit(), "passenger-window exit is available at mission start")
-	await get_tree().create_timer(2.6).timeout
+	_check(platt.global_position.is_equal_approx(Vector3(10.02, 0.62, -22.45)), "Platt starts in the modeled front passenger seat")
+	_check(matix.global_position.is_equal_approx(subject_vehicle.to_global(TacticalShowcase.DRIVER_SEAT_LOCAL_POSITION)), "Matix remains in the driver seat")
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.EXIT, "mission begins at the driver-side window exit")
+	_check(showcase.request_window_exit(), "driver-side window exit is available at mission start")
+	await get_tree().create_timer(3.1).timeout
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.HOOD, "window exit advances to hood crossing")
 	platt.global_position = TacticalShowcase.VAULT_START_POSITION
 	_check(showcase.request_vault(), "hood vault is available at the Cutlass")
@@ -182,8 +182,9 @@ func _test_mission_flow() -> void:
 func _test_companion_platt_traversal() -> void:
 	var mission_root: Node3D = Node3D.new()
 	add_child(mission_root)
+	_create_subject_vehicle(mission_root)
 	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
-	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
 	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
 	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
@@ -192,10 +193,12 @@ func _test_companion_platt_traversal() -> void:
 	await get_tree().process_frame
 	var actors: Array[Actor] = [platt, matix, grogan, dove, manauzzi]
 	_check(showcase.start(mission_root, actors, grogan), "non-Platt tactical mission starts")
+	var subject_vehicle: Node3D = mission_root.find_child(CrashRoster.VEHICLE_SUBJECT, true, false) as Node3D
+	_check(matix.global_position.is_equal_approx(subject_vehicle.to_global(TacticalShowcase.DRIVER_SEAT_LOCAL_POSITION)), "Matix starts in the modeled driver seat")
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.ENGAGE, "non-Platt player retains the combat objective")
 	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.SUPPRESSION, "Platt companion begins with the vehicle suppression phase")
-	_check(not showcase._opponents.has(matix), "Matix remains a wounded non-combatant in the passenger seat")
-	await get_tree().create_timer(4.2).timeout
+	_check(not showcase._opponents.has(matix), "Matix remains a non-combat participant in the driver seat")
+	await get_tree().create_timer(5.0).timeout
 	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.COMPLETE, "Platt companion completes the blocked-door escape route autonomously")
 	_check(showcase._opponents.has(platt), "Platt becomes the opposing combatant after his companion traversal")
 	_check(not showcase._opponents.has(grogan), "selected FBI actor remains excluded from opponents after traversal")
@@ -209,7 +212,7 @@ func _test_companion_platt_traversal() -> void:
 
 	var first_log: String = showcase.get_log_text(20)
 	showcase.start(mission_root, actors, grogan)
-	await get_tree().create_timer(4.2).timeout
+	await get_tree().create_timer(5.0).timeout
 	var second_log: String = showcase.get_log_text(20)
 	_check(first_log == second_log, "deterministic restart reproduces the companion route and log")
 	mission_root.queue_free()
@@ -220,7 +223,7 @@ func _test_faction_opponents() -> void:
 	var mission_root: Node3D = Node3D.new()
 	add_child(mission_root)
 	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
-	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
 	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
 	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
@@ -241,7 +244,7 @@ func _test_traversal_cancellation_and_failure() -> void:
 	var mission_root: Node3D = Node3D.new()
 	add_child(mission_root)
 	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
-	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
 	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
 	var showcase: TacticalShowcase = TacticalShowcase.new()
@@ -285,7 +288,7 @@ func _test_reload_during_opening_burst() -> void:
 	var mission_root: Node3D = Node3D.new()
 	add_child(mission_root)
 	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
-	var matix: Actor = _create_actor("william_matix", Vector3(10.02, 0.62, -22.45), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
 	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
 	var showcase: TacticalShowcase = TacticalShowcase.new()
@@ -331,22 +334,38 @@ func _test_real_controller_route() -> void:
 	_create_vehicle_at(mission_root, CrashRoster.VEHICLE_RISNER_ORRANTIA, CrashGeometry.RISNER_FINAL)
 	for parked_position: Vector3 in CrashGeometry.PARKED_ROW:
 		_create_vehicle_at(mission_root, CrashRoster.VEHICLE_PARKED_TRANSAM, parked_position)
-	var platt: Actor = _create_actor("michael_platt", Vector3(10.9, 0.0, -21.55), mission_root)
+	var platt: Actor = _create_actor("michael_platt", TacticalShowcase.WINDOW_EXIT_POSITION, mission_root)
 	platt.ensure_agent_collider()
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
 	var camera: Camera3D = Camera3D.new()
 	mission_root.add_child(camera)
 	var controller: FirstPersonController = FirstPersonController.new()
 	mission_root.add_child(controller)
 	controller.configure(platt, camera, Actor.STANDING_EYE_HEIGHT)
 	controller.set_active(true)
+	showcase.selected_actor = platt
+	showcase.objective_phase = TacticalShowcase.ObjectivePhase.HOOD
+	var manauzzi_east_edge: float = CrashGeometry.MANAUZZI_FINAL.x + CrashGeometry.VEHICLE_WIDTH * 0.5
+	var passenger_to_window: float = (CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION.x - manauzzi_east_edge) \
+		/ (CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION.x - CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION.x)
+	var clearance_at_manauzzi_edge: float = lerpf(
+		CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION.y,
+		CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION.y,
+		passenger_to_window
+	)
+	_check(clearance_at_manauzzi_edge > 1.59, "driver-window crossing clears the neighboring vehicle cabin before entering its occupied side")
+	_check(TacticalShowcase.WINDOW_CLEAR_POSITION.y > 1.59, "driver-window route remains elevated until it clears the neighboring vehicle")
 	var start_position: Vector3 = platt.global_position
 	var moved: bool = controller.move_actor(Vector3(0.0, 0.0, -0.25))
 	_check(moved, "real first-person controller can move the player along the blockout")
 	_check(platt.global_position.distance_to(start_position) > 0.0, "real controller movement changes the player position")
+	platt.global_position = TacticalShowcase.VAULT_START_POSITION
+	_check(showcase.request_vault(), "real route exercises the scripted Cutlass hood vault")
+	await get_tree().create_timer(0.9).timeout
+	_check(platt.global_position.distance_to(TacticalShowcase.VAULT_END_POSITION) <= 0.12, "scripted vault reaches the far side of the Cutlass hood")
 	var route_points: Array[Vector3] = [
-		Vector3(10.9, 0.0, -21.95),
-		Vector3(13.1, 0.0, -21.95),
-		Vector3(13.1, 0.0, -28.4),
 		Vector3(19.5, 0.0, -28.4),
 		Vector3(19.5, 0.0, -18.0),
 		Vector3(2.0, 0.0, -15.8),
@@ -355,16 +374,20 @@ func _test_real_controller_route() -> void:
 		Vector3(-3.45, 0.0, -14.75),
 	]
 	var route_position: Vector3 = platt.global_position
-	for route_point: Vector3 in route_points:
+	for route_index: int in range(route_points.size()):
+		var route_point: Vector3 = route_points[route_index]
 		var route_distance: float = route_point.distance_to(route_position)
 		var route_direction: Vector3 = (route_point - route_position).normalized()
 		var route_attempts: int = 0
+		var route_blocked: bool = false
 		while platt.global_position.distance_to(route_point) > 0.08 and route_attempts < 500:
 			route_attempts += 1
 			if not controller.move_actor(route_direction * minf(0.25, route_distance)):
+				route_blocked = true
 				break
 			route_distance = route_point.distance_to(platt.global_position)
 		route_position = platt.global_position
+		_check(not route_blocked and platt.global_position.distance_to(route_point) <= 0.12, "real controller reaches forward escape stop %d" % (route_index + 1))
 	_check(platt.global_position.distance_to(TacticalShowcase.ESCAPE_POSITION) <= 0.12, "real controller can walk the full vehicle escape route")
 	controller.set_movement_locked(true)
 	var blocked_position: Vector3 = platt.global_position

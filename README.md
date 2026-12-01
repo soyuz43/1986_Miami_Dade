@@ -10,7 +10,7 @@ The current build is a forensic visualization prototype with a playable first-pe
 - Mouse look aims; left click fires; `R` reloads; `F` performs the current traversal action.
 - `C` toggles the overview camera, `B` returns to baseline replay, `T` restarts the tactical run, and `Esc` releases the mouse.
 
-The replay and tactical mission use the FBI-aligned seat assignment: **Platt drives and Matix occupies the passenger seat**. With Platt's driver door blocked, the playable route has him cross the cabin, exit through the passenger-side window, and cross the Cutlass hood. The historical replay then shows Matix regaining consciousness and crawling out before he joins Platt in Grogan and Dove's Buick. Exact second-level timing and some movement waypoints remain modeled estimates.
+The replay and tactical mission use a **modeled reconstruction** of the subject seats: **Matix drives and Platt occupies the front passenger seat**. Platt leans across Matix and fires the Mini-14 through the driver-side window, then exits first through the driver-side window and crosses the Cutlass hood. The historical replay then shows Matix, wounded and incapacitated, regaining consciousness and following Platt before both enter Grogan and Dove's Buick. The seat assignment, exact second-level timing, and movement waypoints are modeled estimates, not directly documented FBI facts.
 
 ---
 
@@ -41,7 +41,7 @@ The crash sequence is a **keyframed animation**, not a physics simulation. The b
 - An overview-only historical baseline replay that leaves the canonical event log intact
 - A deterministic tactical reset to the cached gunfight opening state, with the canonical timeline paused
 - One controllable participant, one stationary opposing target, raycast fire, reload, and collision-backed modeled cover
-- A deterministic Platt companion route for non-Platt roles: 13-round vehicle suppression burst, jammed driver-door cue, cross-cabin passenger-window exit, Cutlass-hood vault, and fender cover advance
+- A deterministic Platt companion route for non-Platt roles: 13-round vehicle suppression burst, jammed driver-door cue, driver-side window exit from the front passenger seat, Cutlass-hood vault, and fender cover advance
 - A separate intervention log for movement checkpoints, shots, reloads, and any modeled loadout override
 - Fixed-damage tactical hits and explicit miss/cover-block outcomes; this is not yet the ballistic or multi-barrier model
 - Source labels and explicit estimates for approximate on-foot coordinates

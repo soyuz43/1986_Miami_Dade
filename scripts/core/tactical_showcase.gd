@@ -27,10 +27,12 @@ enum CompanionPhase {
 	COMPLETE,
 }
 
-const WINDOW_EXIT_POSITION: Vector3 = Vector3(10.90, 0.0, -21.55)
+const WINDOW_THROUGH_POSITION: Vector3 = CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION
+const WINDOW_CLEAR_POSITION: Vector3 = CrashGeometry.SUBJECT_DRIVER_WINDOW_CLEAR_POSITION
+const WINDOW_EXIT_POSITION: Vector3 = CrashGeometry.SUBJECT_DRIVER_WINDOW_EXIT_POSITION
 const WINDOW_EXIT_DELAY: float = 0.85
-const VAULT_START_POSITION: Vector3 = Vector3(10.90, 0.0, -21.95)
-const VAULT_END_POSITION: Vector3 = Vector3(12.9, 0.0, -28.4)
+const VAULT_START_POSITION: Vector3 = CrashGeometry.SUBJECT_VAULT_START_POSITION
+const VAULT_END_POSITION: Vector3 = CrashGeometry.SUBJECT_VAULT_END_POSITION
 const COVER_POSITION: Vector3 = Vector3(19.5, 0.0, -18.0)
 const ENGAGE_POSITION: Vector3 = Vector3(2.0, 0.0, -15.8)
 const ESCAPE_POSITION: Vector3 = Vector3(-3.45, 0.0, -14.75)
@@ -40,7 +42,7 @@ const PLATT_ACTOR_ID: String = "michael_platt"
 const SUPPRESSION_ROUND_COUNT: int = 13
 const SUPPRESSION_ROUND_INTERVAL: float = 0.12
 const SUPPRESSION_TARGET_IDS: Array[String] = ["richard_manauzzi", "gordon_mcneill"]
-const BLOCKED_DOOR_MESSAGE: String = "DRIVER DOOR BLOCKED - CROSSING TO THE PASSENGER WINDOW."
+const BLOCKED_DOOR_MESSAGE: String = "DRIVER DOOR BLOCKED - PLATT EXITS THROUGH THE DRIVER-SIDE WINDOW."
 const DRIVER_SEAT_LOCAL_POSITION: Vector3 = Vector3(-0.42, 0.62, -0.35)
 const PASSENGER_SEAT_LOCAL_POSITION: Vector3 = Vector3(0.42, 0.62, -0.35)
 
@@ -107,7 +109,7 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 	_prepare_objective_marker()
 	_prepare_door_blocked_marker()
 	_prepare_companion_platt(actors)
-	_record("SCOPE: only opposite-faction combat participants use live line-of-sight combat; Matix remains non-combatant.")
+	_record("SCOPE: only opposite-faction combat participants use live line-of-sight combat; Matix does not perform a separate follow movement in tactical runs.")
 	return true
 
 
@@ -249,6 +251,8 @@ func request_window_exit() -> bool:
 		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_property(selected_actor, "global_position", passenger_seat_position, 0.35)
+	tween.tween_property(selected_actor, "global_position", WINDOW_THROUGH_POSITION, 0.35)
+	tween.tween_property(selected_actor, "global_position", WINDOW_CLEAR_POSITION, 0.35)
 	tween.tween_property(selected_actor, "global_position", WINDOW_EXIT_POSITION, 0.35)
 	tween.tween_callback(_finish_window_exit)
 	return true
@@ -320,11 +324,11 @@ func _prepare_mission() -> void:
 		CrashRoster.VEHICLE_SUBJECT, true, false
 	) as Node3D
 	if subject_vehicle != null:
-		selected_actor.global_position = subject_vehicle.to_global(DRIVER_SEAT_LOCAL_POSITION)
+		selected_actor.global_position = subject_vehicle.to_global(PASSENGER_SEAT_LOCAL_POSITION)
 	selected_actor.set_seated(true, 0.0)
 	objective_phase = ObjectivePhase.EXIT
-	objective_message = "Suppress nearby agents, then press F to cross to the passenger window."
-	_record("FBI SEAT ASSIGNMENT: Platt drives the Monte Carlo; Matix occupies the passenger seat.")
+	objective_message = "Suppress nearby agents from the passenger seat, then exit through the driver-side window."
+	_record("MODELED SEAT ASSIGNMENT: Matix drives the Monte Carlo; Platt occupies the front passenger seat.")
 
 
 func _prepare_companion_platt(actors: Array[Actor]) -> void:
@@ -347,7 +351,7 @@ func _prepare_companion_platt(actors: Array[Actor]) -> void:
 		CrashRoster.VEHICLE_SUBJECT, true, false
 	) as Node3D
 	if subject_vehicle != null:
-		platt.global_position = subject_vehicle.to_global(DRIVER_SEAT_LOCAL_POSITION)
+		platt.global_position = subject_vehicle.to_global(PASSENGER_SEAT_LOCAL_POSITION)
 	else:
 		platt.global_position = WINDOW_EXIT_POSITION
 	platt.set_seated(true, 0.0)
@@ -376,6 +380,8 @@ func _start_companion_traversal(platt: Actor) -> void:
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_callback(_start_companion_window_exit.bind(platt))
 	tween.tween_property(platt, "global_position", passenger_seat_position, 0.35)
+	tween.tween_property(platt, "global_position", WINDOW_THROUGH_POSITION, 0.35)
+	tween.tween_property(platt, "global_position", WINDOW_CLEAR_POSITION, 0.35)
 	tween.tween_property(platt, "global_position", WINDOW_EXIT_POSITION, 0.35)
 	tween.tween_callback(_finish_companion_window_exit.bind(platt))
 	tween.tween_property(platt, "global_position", VAULT_START_POSITION, 0.20)
@@ -390,7 +396,7 @@ func _start_companion_window_exit(platt: Actor) -> void:
 	if platt == null:
 		return
 	companion_phase = CompanionPhase.WINDOW_EXIT
-	_record("COMPANION WINDOW EXIT: Platt climbs through the passenger-side window.")
+	_record("COMPANION WINDOW EXIT: Platt climbs through the driver-side window.")
 
 
 func _finish_companion_window_exit(platt: Actor) -> void:
@@ -475,7 +481,7 @@ func _prepare_door_blocked_marker() -> void:
 		_door_blocked_marker.queue_free()
 	_door_blocked_marker = Label3D.new()
 	_door_blocked_marker.name = "BlockedDoorMarker"
-	_door_blocked_marker.text = "DRIVER DOOR BLOCKED\nCROSS CABIN / EXIT PASSENGER WINDOW\nVAULT CUTLASS"
+	_door_blocked_marker.text = "DRIVER DOOR BLOCKED\nPLATT EXITS DRIVER-SIDE WINDOW\nVAULT CUTLASS"
 	_door_blocked_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_door_blocked_marker.no_depth_test = true
 	_door_blocked_marker.font_size = 26
@@ -489,7 +495,7 @@ func _prepare_door_blocked_marker() -> void:
 		_door_blocked_marker.global_position = subject_vehicle.to_global(Vector3(-1.05, 1.75, -0.35))
 		_add_door_jam_visual(subject_vehicle)
 	else:
-		_door_blocked_marker.global_position = Vector3(10.9, 1.75, -21.55)
+		_door_blocked_marker.global_position = Vector3(WINDOW_EXIT_POSITION.x, 1.75, WINDOW_EXIT_POSITION.z)
 
 
 func _add_door_jam_visual(subject_vehicle: Node3D) -> void:
@@ -639,7 +645,7 @@ func _finish_window_exit() -> void:
 	objective_phase = ObjectivePhase.HOOD
 	objective_message = "Approach the Cutlass and press F to vault its hood."
 	_record("OBJECTIVE: reach the Cutlass hood.")
-	_record("WINDOW EXIT: Platt crosses from the driver seat and exits through the passenger-side window.")
+	_record("WINDOW EXIT: Platt exits from the front passenger seat through the driver-side window.")
 
 
 func _check_opponents_down() -> void:

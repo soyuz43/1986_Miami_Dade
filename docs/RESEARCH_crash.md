@@ -38,7 +38,7 @@ an *estimate derived from written description*, not a transcription of the offic
 
 | Vehicle | Occupants | Description | Source |
 |---------|-----------|-------------|--------|
-| **Suspect vehicle** | Michael Lee Platt (driver), William R. Matix (passenger) | 1982 Chevrolet Monte Carlo, black two-door, FL tag NTJ-891. Stolen March 12, 1986. | FBI-1, FBI-2, MH-1 |
+| **Suspect vehicle** | Michael Lee Platt (front passenger), William R. Matix (driver) | 1982 Chevrolet Monte Carlo, black two-door, FL tag NTJ-891. Stolen March 12, 1986. | Modeled reconstruction; FBI-1/FBI-2 ballistics, MH-1 physical detail |
 | **FBI Car C** | SA Benjamin Grogan (driver), SA Jerry Dove (passenger) | Buick Century, described by MH-1 as lemon-yellow with a brown roof. Initiated the felony car stop. | FBI-1 (roles confirmed), MH-1 (color) |
 | **FBI Car A** | SA John F. Hanlon Jr. (driver), SA Edmundo Mireles Jr. (passenger) | Chrysler, described by MH-1 as gold, 1983 model. | FBI-1 (roles confirmed), MH-1 (make/color) |
 | **FBI Car B** | SA Richard A. Manauzzi (driver) | Buick, described by MH-1 as gray. Performed the decisive ram. | FBI-1 (role confirmed), MH-1 (color) |
@@ -131,7 +131,7 @@ what the simulation should follow, but this is a **known disputed point**.
 
 ### Phase 5 — The gunfight begins (context only; not built in Milestone 1)
 
-> **Replay implementation decision.** The FBI-aligned roster records Platt as the Monte Carlo driver and Matix as the passenger, and the FBI OCR explicitly says Platt was "still in the driver's seat." The playable route keeps that seat assignment: Platt fires from the driver position, crosses the front cabin when his door is blocked, exits through the passenger-side window, and crosses the nearby Cutlass hood. Anderson later inferred that Matix regained consciousness and crawled through the same window before joining Platt in Grogan and Dove's Buick. The movement path and second-level timing are graybox reconstruction rather than surveyed coordinates.
+> **Replay implementation decision.** FBI-1/FBI-2 establish the ballistic roles: Platt fired the Mini-14 and Matix fired the shotgun. The exact seat assignment is not stated clearly in the retrieved FBI passages. This reconstruction places Matix in the driver seat and Platt in the front passenger seat: Platt leans across Matix to fire through the driver-side window, exits first through that window, and crosses the nearby Cutlass hood. Matix is wounded and incapacitated, then regains consciousness and follows Platt before both enter Grogan and Dove's Buick. The seats, movement path, and second-level timing are graybox reconstruction rather than surveyed coordinates.
 - FBI-1: "As the vehicles came to a halt, SA Manauzzi's vehicle was directly alongside the
   subjects' vehicle. SA Manauzzi was immediately taken under fire." The subjects fired from
   within the vehicle before agents could fully exit. (FBI-1, FBI-2)

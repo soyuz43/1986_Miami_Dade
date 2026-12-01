@@ -7,6 +7,8 @@ extends RefCounted
 ## PURSUIT_START uses the vehicle and seat assignments already supported by
 ## CrashLayout. GUNFIGHT_OPENING uses the settled crash arrangement because
 ## the documented first exchange of fire happened as the vehicles stopped.
+## Subject seats are a modeled reconstruction: Matix drives and Platt is the
+## front passenger.
 ##
 ## World-space coordinates for people on foot are grayout estimates derived
 ## from the FBI narrative. They are not transcribed from Exhibit A and must
@@ -69,9 +71,9 @@ static func _build_pursuit_spawn(occupant: SceneOccupant) -> HistoricalSpawn:
 static func _build_gunfight_spawn(occupant: SceneOccupant) -> HistoricalSpawn:
 	match occupant.occupant_id:
 		"michael_platt":
-			return _seat_spawn(occupant, "Driver, subject vehicle", "FBI-1/FBI-2")
+			return _seat_spawn(occupant, "Front passenger, subject vehicle", "Modeled reconstruction; FBI-1/FBI-2 ballistics")
 		"william_matix":
-			return _seat_spawn(occupant, "Front passenger, subject vehicle", "FBI-1/FBI-2")
+			return _seat_spawn(occupant, "Driver, subject vehicle", "Modeled reconstruction; FBI-1/FBI-2 ballistics")
 		"benjamin_grogan":
 			return _seat_spawn(occupant, "Driver's side, Grogan/Dove vehicle", "FBI-1/FBI-2")
 		"jerry_dove":

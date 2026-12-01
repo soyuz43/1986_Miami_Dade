@@ -34,26 +34,26 @@ static func build_occupants() -> Array[SceneOccupant]:
 	var occupants: Array[SceneOccupant] = []
 
 	# --- The subjects -------------------------------------------------
-	# FBI-1/FBI-2: Platt drove, Matix rode as passenger. FBI ballistics
-	# attribute the Mini-14 to Platt; MH-1 reported agents on scene thought
-	# Matix carried it and said the identification was in doubt. The FBI
-	# attribution governs, but the dispute is carried in the note so the
-	# simulation never presents it as settled.
+	# FBI-1/FBI-2 establish the ballistic roles: Platt fired the Mini-14 and
+	# Matix fired the shotgun. The exact seat assignment is not stated clearly
+	# in FBI-1. This reconstruction uses Matix as the driver and Platt as the
+	# front passenger so Platt can lean across Matix to fire, exit first, and
+	# leave Matix to follow after he is wounded.
 	occupants.append(_make(
-		"michael_platt", "Michael Lee Platt", "Subject - driver",
-		ActorProfile.Faction.SUSPECT, VEHICLE_SUBJECT, SeatAnchor.SeatId.DRIVER,
+		"michael_platt", "Michael Lee Platt", "Subject - front passenger",
+		ActorProfile.Faction.SUSPECT, VEHICLE_SUBJECT, SeatAnchor.SeatId.FRONT_PASSENGER,
 		"ruger_mini14", false,
 		"FBI ballistics attribute the Mini-14 to Platt (FBI-1, FBI-2). " \
-		+ "MH-1 reports agents at the scene identified Matix as the carrier " \
-		+ "and says the identification was in doubt. The FBI attribution governs; " \
-		+ "the dispute is unresolved and is surfaced, not hidden."
+		+ "Seat assignment is a modeled reconstruction: Platt is the front " \
+		+ "passenger and leans across Matix to fire through the driver-side window."
 	))
 	occupants.append(_make(
-		"william_matix", "William Russell Matix", "Subject - passenger",
-		ActorProfile.Faction.SUSPECT, VEHICLE_SUBJECT, SeatAnchor.SeatId.FRONT_PASSENGER,
+		"william_matix", "William Russell Matix", "Subject - driver",
+		ActorProfile.Faction.SUSPECT, VEHICLE_SUBJECT, SeatAnchor.SeatId.DRIVER,
 		"sw_model_3000", false,
-		"Carried a Smith & Wesson Model 3000 12-gauge shotgun. The Mini-14 " \
-		+ "attribution is disputed: FBI-1/FBI-2 say Platt, MH-1 says Matix."
+		"Carried a Smith & Wesson Model 3000 12-gauge shotgun and fired one " \
+		+ "or two #6-shot loads (FBI-1). Seat assignment is a modeled " \
+		+ "reconstruction: Matix is the driver and is wounded before Platt exits."
 	))
 
 	# --- The FBI agents ----------------------------------------------

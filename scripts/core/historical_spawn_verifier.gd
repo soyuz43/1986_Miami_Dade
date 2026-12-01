@@ -237,6 +237,10 @@ func _check_spawn(
 		_check(profile.actor_id == occupant.occupant_id, "%s profile ID matches roster" % occupant.occupant_id)
 		_check(profile.display_name == occupant.display_name, "%s profile name matches roster" % occupant.occupant_id)
 		_check(profile.starting_weapon != null, "%s profile has a starting weapon" % occupant.occupant_id)
+		if occupant.occupant_id == "michael_platt":
+			_check(profile.source_note.contains("Front passenger"), "Platt profile note matches the modeled front passenger seat")
+		elif occupant.occupant_id == "william_matix":
+			_check(profile.source_note.contains("Driver"), "Matix profile note matches the modeled driver seat")
 
 	if not occupant.starting_weapon_id.is_empty():
 		_check(
