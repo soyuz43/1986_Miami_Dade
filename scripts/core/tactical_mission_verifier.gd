@@ -28,6 +28,10 @@ func _run() -> void:
 	await _test_historical_fbi_neutralize_objective()
 	await _test_selected_actor_incapacitation()
 	await _test_companion_platt_traversal()
+	await _test_authored_reaction_registration_contract()
+	await _test_companion_terminal_interruption(Actor.ActorState.DEAD, "death")
+	await _test_companion_terminal_interruption(Actor.ActorState.INCAPACITATED, "incapacitation")
+	await _test_player_interruption_reaches_report()
 	await _test_faction_opponents()
 	await _test_ai_respects_cover()
 	await _test_ai_sighting_updates_after_cover_transition()
@@ -482,6 +486,144 @@ func _test_companion_platt_traversal() -> void:
 	await get_tree().create_timer(5.0).timeout
 	var second_log: String = showcase.get_log_text(20)
 	_check(first_log == second_log, "deterministic restart reproduces the companion route and log")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_authored_reaction_registration_contract() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	_create_subject_vehicle(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [platt, matix, grogan, dove, manauzzi]
+	_check(showcase.start(mission_root, actors, grogan), "authored reaction registration test starts the tactical mission")
+	var reaction: Dictionary = showcase._historical_director.get_active_authored_reaction(platt)
+	_check(
+		showcase._historical_director.has_active_authored_reaction(platt, TacticalShowcase.COMPANION_ROUTE_ID),
+		"Platt's authored traversal becomes active only with a registered reaction"
+	)
+	_check(reaction.get("actor", null) == platt, "authored reaction registration retains its actor")
+	var cancel_handle: Callable = reaction.get("cancel_handle", Callable())
+	_check(
+		cancel_handle.is_valid(),
+		"authored reaction registration retains a valid cancel handle"
+	)
+	var source_metadata: Dictionary = reaction.get("source_metadata", {}) as Dictionary
+	_check(
+		source_metadata.get("execution_path", "") == "non_historical_tactical",
+		"authored reaction registration retains source provenance"
+	)
+	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.SUPPRESSION, "companion route starts after registration succeeds")
+	showcase._cancel_companion_traversal()
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_companion_terminal_interruption(terminal_state: Actor.ActorState, label: String) -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	_create_subject_vehicle(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [platt, matix, grogan, dove, manauzzi]
+	_check(showcase.start(mission_root, actors, grogan), "%s interruption test starts the tactical mission" % label)
+	var deadline_msec: int = Time.get_ticks_msec() + 7000
+	while showcase.companion_phase != TacticalShowcase.CompanionPhase.HOOD_VAULT \
+			and showcase.companion_phase != TacticalShowcase.CompanionPhase.COVER \
+			and showcase.companion_phase not in [TacticalShowcase.CompanionPhase.COMPLETE, TacticalShowcase.CompanionPhase.INTERRUPTED] \
+			and Time.get_ticks_msec() < deadline_msec:
+		await get_tree().process_frame
+	_check(
+		showcase.companion_phase in [TacticalShowcase.CompanionPhase.HOOD_VAULT, TacticalShowcase.CompanionPhase.COVER],
+		"Platt reaches the hood vault before %s" % label
+	)
+	var position_at_interruption: Vector3 = platt.global_position
+	platt.set_actor_state(terminal_state)
+	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.INTERRUPTED, "terminal %s marks Platt's companion route interrupted" % label)
+	await get_tree().create_timer(1.7).timeout
+	_check(platt.global_position.is_equal_approx(position_at_interruption), "terminal %s cancels Platt's active Tween movement" % label)
+	_check(not showcase.intervention_log.any(func(entry: String) -> bool: return entry.contains("COMPANION COVER:")), "terminal %s does not log traversal completion" % label)
+	_check(not showcase._opponents.has(platt), "terminal %s does not activate Platt as a combatant after the cancelled route" % label)
+	showcase._finish_companion_traversal(platt)
+	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.INTERRUPTED, "terminal %s completion callback cannot overwrite the interrupted route" % label)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_player_interruption_reaches_report() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	_create_subject_vehicle(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [platt, matix, grogan, dove, manauzzi]
+	var notifications: Array[Dictionary] = []
+	showcase.historical_divergence_detected.connect(func(timestamp: float, title: String, detail: String) -> void:
+		notifications.append({"timestamp": timestamp, "title": title, "detail": detail})
+	)
+	_check(showcase.start(mission_root, actors, grogan), "player interruption test starts the tactical mission")
+	await get_tree().create_timer(0.15).timeout
+	var interruption_timestamp: float = showcase.tactical_run.elapsed_seconds
+	showcase._apply_player_damage(platt, 1000.0, "torso")
+	_check(platt.current_state == Actor.ActorState.DEAD, "player-caused interruption makes Platt terminal")
+	_check(not notifications.is_empty(), "player-caused interruption emits the live divergence notification")
+	var interruption_found: bool = false
+	for beat: Dictionary in showcase._historical_director.beat_log:
+		if str(beat.get("event_id", "")) != TacticalShowcase.COMPANION_ROUTE_ID:
+			continue
+		interruption_found = str(beat.get("result", "")) == "DIVERGED" \
+			and bool(beat.get("interruption", false)) \
+			and str(beat.get("actor_id", "")) == "michael_platt" \
+			and str(beat.get("cause", "")).contains("player gunfire") \
+			and is_equal_approx(float(beat.get("simulation_timestamp_seconds", -1.0)), interruption_timestamp)
+		break
+	_check(interruption_found, "director log records route, actor, cause, result, and simulation timestamp")
+	if not notifications.is_empty():
+		_check(notifications[0].get("title", "") == TacticalShowcase.COMPANION_ROUTE_DESCRIPTION, "live divergence notification identifies the interrupted route")
+	var later_beat: TimelineEvent = TimelineEvent.new()
+	later_beat.event_id = "phase_later_platt_action"
+	later_beat.actor_id = "michael_platt"
+	later_beat.description = "Platt performs a later authored action."
+	showcase._historical_director._emit_beats(later_beat, "SKIPPED", "The later action is blocked by Platt's terminal state.")
+	var later_log_entry: Dictionary = showcase._historical_director.beat_log[-1]
+	_check(
+		str(later_log_entry.get("interrupted_by_event_id", "")) == TacticalShowcase.COMPANION_ROUTE_ID,
+		"director links later skipped beats to their originating interruption"
+	)
+	showcase._finalize_tactical_run(
+		TacticalRunState.RunOutcome.TIMEOUT,
+		false,
+		"Interruption report test completed."
+	)
+	var key_divergences: Array = showcase.after_action_report.get("key_divergences", []) as Array
+	_check(key_divergences.size() == 1, "AAR reports the interruption once instead of double-counting its later skipped beat")
+	if not key_divergences.is_empty():
+		_check(key_divergences[0].get("event_id", "") == TacticalShowcase.COMPANION_ROUTE_ID, "AAR surfaces the interrupted companion route")
+		_check(str(key_divergences[0].get("detail", "")).contains("phase_later_platt_action"), "AAR links the later skipped beat to the interruption")
+		_check(
+			is_equal_approx(float(key_divergences[0].get("simulation_timestamp_seconds", -1.0)), interruption_timestamp),
+			"AAR preserves the interruption simulation timestamp"
+		)
+	showcase._cancel_companion_traversal()
 	mission_root.queue_free()
 	await get_tree().process_frame
 

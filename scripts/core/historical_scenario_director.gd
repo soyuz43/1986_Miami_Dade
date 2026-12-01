@@ -74,6 +74,8 @@ var _events: Array[TimelineEvent] = []
 var _event_cursor: int = 0
 var _actors_by_id: Dictionary = {}
 var _authored_terminal_actor_ids: Dictionary = {}
+var _active_reactions_by_actor: Dictionary = {}
+var _interrupted_reaction_by_actor: Dictionary = {}
 
 
 func start(
@@ -95,6 +97,8 @@ func start(
 	_event_cursor = 0
 	_actors_by_id.clear()
 	_authored_terminal_actor_ids.clear()
+	_active_reactions_by_actor.clear()
+	_interrupted_reaction_by_actor.clear()
 	for actor: Actor in actors:
 		if actor == null:
 			continue
@@ -144,6 +148,11 @@ func _advance_non_player_actors(timeline_delta: float) -> void:
 	for actor: Actor in _actors_by_id.values():
 		if actor != selected_actor:
 			actor.advance_simulation(timeline_delta)
+			var reaction: Dictionary = get_active_authored_reaction(actor)
+			var source_metadata: Dictionary = reaction.get("source_metadata", {}) as Dictionary
+			if actor.move_duration <= 0.0 \
+					and source_metadata.get("kind", "") == "historical_timeline_route":
+				complete_authored_reaction(actor, str(reaction.get("event_id", "")))
 
 
 func get_status_text() -> String:
@@ -155,6 +164,139 @@ func get_status_text() -> String:
 		modeled_shots_fired,
 		modeled_hits_landed,
 	]
+
+
+func get_active_authored_reaction(actor: Actor) -> Dictionary:
+	if actor == null:
+		return {}
+	return (_active_reactions_by_actor.get(_actor_id(actor), {}) as Dictionary).duplicate(true)
+
+
+func has_active_authored_reaction(actor: Actor, reaction_id: String = "") -> bool:
+	var reaction: Dictionary = get_active_authored_reaction(actor)
+	return not reaction.is_empty() and (reaction_id.is_empty() or str(reaction.get("event_id", "")) == reaction_id)
+
+
+func start_authored_reaction(
+		reaction_id: String,
+		reaction_description: String,
+		actor: Actor,
+		cancel_handle: Callable,
+		source_metadata: Dictionary,
+		start_action: Callable
+) -> bool:
+	if actor == null or reaction_id.is_empty() or not cancel_handle.is_valid() or not start_action.is_valid():
+		_invoke_cancel_handle(cancel_handle)
+		return false
+	if has_active_authored_reaction(actor):
+		cancel_authored_reaction(actor)
+	if not _register_authored_reaction(
+		reaction_id,
+		reaction_description,
+		actor,
+		cancel_handle,
+		source_metadata
+	):
+		_invoke_cancel_handle(cancel_handle)
+		return false
+	if not has_active_authored_reaction(actor, reaction_id):
+		_invoke_cancel_handle(cancel_handle)
+		return false
+	var action_result: Variant = start_action.call()
+	if not bool(action_result):
+		cancel_authored_reaction(actor)
+		return false
+	return true
+
+
+func complete_authored_reaction(actor: Actor, reaction_id: String = "") -> bool:
+	if actor == null:
+		return false
+	var actor_id: String = _actor_id(actor)
+	var reaction: Dictionary = _active_reactions_by_actor.get(actor_id, {}) as Dictionary
+	if reaction.is_empty() or (not reaction_id.is_empty() and str(reaction.get("event_id", "")) != reaction_id):
+		return false
+	_active_reactions_by_actor.erase(actor_id)
+	return true
+
+
+func cancel_authored_reaction(
+		actor: Actor,
+		cause: String = "",
+		simulation_timestamp_seconds: float = 0.0
+) -> Dictionary:
+	if actor == null:
+		return {}
+	var actor_id: String = _actor_id(actor)
+	var reaction: Dictionary = _active_reactions_by_actor.get(actor_id, {}) as Dictionary
+	if reaction.is_empty():
+		return {}
+	_active_reactions_by_actor.erase(actor_id)
+	var cancel_handle: Callable = reaction.get("cancel_handle", Callable())
+	_invoke_cancel_handle(cancel_handle)
+	if not cause.is_empty():
+		_record_reaction_interruption(reaction, actor, cause, simulation_timestamp_seconds)
+	return reaction
+
+
+func _register_authored_reaction(
+		reaction_id: String,
+		reaction_description: String,
+		actor: Actor,
+		cancel_handle: Callable,
+		source_metadata: Dictionary
+) -> bool:
+	if actor == null or reaction_id.is_empty() or not cancel_handle.is_valid():
+		return false
+	var actor_id: String = _actor_id(actor)
+	if actor_id.is_empty() or _active_reactions_by_actor.has(actor_id):
+		return false
+	_active_reactions_by_actor[actor_id] = {
+		"event_id": reaction_id,
+		"event_description": reaction_description,
+		"actor_id": actor_id,
+		"actor_name": _actor_display_name(actor),
+		"actor": actor,
+		"cancel_handle": cancel_handle,
+		"source_metadata": source_metadata.duplicate(true),
+	}
+	return true
+
+
+func _record_reaction_interruption(
+		reaction: Dictionary,
+		actor: Actor,
+		cause: String,
+		simulation_timestamp_seconds: float
+) -> void:
+	var reaction_id: String = str(reaction.get("event_id", ""))
+	if reaction_id.is_empty():
+		return
+	var event: TimelineEvent = TimelineEvent.new()
+	event.event_id = reaction_id
+	event.actor_id = str(reaction.get("actor_id", _actor_id(actor)))
+	event.timestamp_seconds = simulation_timestamp_seconds
+	event.description = str(reaction.get("event_description", ""))
+	_interrupted_reaction_by_actor[event.actor_id] = reaction_id
+	divergence_count += 1
+	_emit_beats(
+		event,
+		"DIVERGED",
+		"Player action (%s) interrupted %s's authored reaction." % [cause, _actor_display_name(actor)],
+		{
+			"actor_id": event.actor_id,
+			"actor_name": _actor_display_name(actor),
+			"cause": cause,
+			"interruption": true,
+			"simulation_timestamp_seconds": simulation_timestamp_seconds,
+			"source_metadata": (reaction.get("source_metadata", {}) as Dictionary).duplicate(true),
+		}
+	)
+
+
+func _invoke_cancel_handle(cancel_handle: Callable) -> void:
+	if cancel_handle.is_valid():
+		cancel_handle.call()
 
 
 func _resolve_event(event: TimelineEvent) -> void:
@@ -335,7 +477,30 @@ func _resolve_move(event: TimelineEvent, actor: Actor) -> void:
 		stand_after_waypoint = -1
 	var arrive_seated: bool = str(event.parameters.get("arrival_posture", "standing")).to_lower() == "seated"
 	var face_travel_direction: bool = bool(event.parameters.get("face_travel_direction", false))
-	if actor.move_along(destination, waypoints, stand_after_waypoint, arrive_seated, face_travel_direction):
+	var start_action: Callable = Callable(actor, "move_along").bind(
+		destination,
+		waypoints,
+		stand_after_waypoint,
+		arrive_seated,
+		face_travel_direction
+	)
+	var source_metadata: Dictionary = {
+		"kind": "historical_timeline_route",
+		"source_account": event.source_account,
+		"historical_timestamp_seconds": event.timestamp_seconds,
+		"timestamp_confidence": event.timestamp_confidence,
+		"disputed": event.disputed,
+	}
+	if start_authored_reaction(
+		event.event_id,
+		event.description,
+		actor,
+		Callable(actor, "cancel_authored_movement"),
+		source_metadata,
+		start_action
+	):
+		if actor.move_duration <= 0.0:
+			complete_authored_reaction(actor, event.event_id)
 		_emit_beats(event, "APPLIED", "Historical route applied to the non-player actor.")
 	else:
 		divergence_count += 1
@@ -390,14 +555,24 @@ func _resolve_state(event: TimelineEvent, actor: Actor) -> void:
 	_emit_beats(event, "APPLIED", "Historical state applied without inventing a damage amount.")
 
 
-func _emit_beats(event: TimelineEvent, result: String, detail: String) -> void:
-	beat_log.append({
+func _emit_beats(
+		event: TimelineEvent,
+		result: String,
+		detail: String,
+		metadata: Dictionary = {}
+) -> void:
+	var beat: Dictionary = {
 		"event_id": event.event_id,
 		"event_description": event.description,
 		"timestamp": event.timestamp_seconds,
 		"result": result,
 		"detail": detail,
-	})
+		"actor_id": event.actor_id,
+	}
+	if result == "SKIPPED" and _interrupted_reaction_by_actor.has(event.actor_id):
+		beat["interrupted_by_event_id"] = str(_interrupted_reaction_by_actor[event.actor_id])
+	beat.merge(metadata, true)
+	beat_log.append(beat)
 	beat_resolved.emit(event, result, detail)
 
 

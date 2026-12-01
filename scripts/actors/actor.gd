@@ -1,6 +1,8 @@
 class_name Actor
 extends Node3D
 
+signal terminal_state_entered(actor: Actor, state: ActorState)
+
 enum ActorState {
 	IDLE,
 	MOVING,
@@ -297,6 +299,10 @@ func _cancel_move() -> void:
 	move_arrival_seated = false
 	move_face_travel_direction = false
 
+
+func cancel_authored_movement() -> void:
+	_cancel_move()
+
 func capture_state_snapshot() -> Dictionary:
 	return {
 		"global_position": global_position,
@@ -549,9 +555,12 @@ func reload_weapon() -> bool:
 	return true
 
 func set_actor_state(new_state: ActorState) -> void:
+	var previous_state: ActorState = current_state
 	current_state = new_state
 	if current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
 		_cancel_move()
+		if previous_state != current_state:
+			terminal_state_entered.emit(self, current_state)
 	if current_state == ActorState.DEAD:
 		_death_fall_progress = 0.0
 		_ensure_dead_standin()

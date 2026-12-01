@@ -43,3 +43,10 @@ $patch = @'
 - Do not pipe the patch through PowerShell; the runner expects the patch as a command-line argument.
 - Do not use `applypatch` or `apply-patch`.
 - Review `git diff` and run `git diff --check` after patching.
+
+## Verifier output handling
+- Never hand-transcribe, reconstruct, or paraphrase terminal output in a report.
+- Tee every verifier run to a file, e.g. `... | Tee-Object -FilePath logs/<name>.log`
+- Report by citing the log path, or paste verbatim from the captured file.
+- If excerpting, label it as an excerpt and cite the full log path.
+- If a log line cannot be reproduced from a captured file, do not include it.
