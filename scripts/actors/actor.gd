@@ -58,6 +58,8 @@ var move_stand_distance: float = -1.0
 var move_arrival_seated: bool = false
 var move_face_travel_direction: bool = false
 var move_start_rotation_y: float = 0.0
+var move_footstep_style: String = "walk"
+var _next_footstep_distance: float = 0.0
 var posture: Posture = Posture.STANDING
 var body_height: float = AGENT_BODY_HEIGHT
 var _posture_start_height: float = AGENT_BODY_HEIGHT
@@ -230,6 +232,12 @@ func _step_move(delta: float) -> void:
 	move_elapsed = minf(move_elapsed + delta, move_duration)
 	var fraction: float = move_elapsed / move_duration
 	var current_distance: float = move_path_distance * fraction
+	while _next_footstep_distance > 0.0 and current_distance >= _next_footstep_distance:
+		SoundEffects.play_footstep(
+			_position_along_move_path(_next_footstep_distance),
+			move_footstep_style == "crawl"
+		)
+		_next_footstep_distance += 0.85
 	if move_stand_distance >= 0.0 and previous_distance < move_stand_distance \
 		and current_distance >= move_stand_distance:
 		set_seated(false)
@@ -322,6 +330,8 @@ func _cancel_move() -> void:
 	move_stand_distance = -1.0
 	move_arrival_seated = false
 	move_face_travel_direction = false
+	move_footstep_style = "walk"
+	_next_footstep_distance = 0.0
 
 
 func cancel_authored_movement() -> void:
@@ -348,6 +358,8 @@ func capture_state_snapshot() -> Dictionary:
 		"move_arrival_seated": move_arrival_seated,
 		"move_face_travel_direction": move_face_travel_direction,
 		"move_start_rotation_y": move_start_rotation_y,
+		"move_footstep_style": move_footstep_style,
+		"next_footstep_distance": _next_footstep_distance,
 		"posture": posture,
 		"body_height": body_height,
 		"posture_start_height": _posture_start_height,
@@ -388,6 +400,8 @@ func restore_state_snapshot(snapshot: Dictionary) -> void:
 	move_arrival_seated = bool(snapshot.get("move_arrival_seated", false))
 	move_face_travel_direction = bool(snapshot.get("move_face_travel_direction", false))
 	move_start_rotation_y = float(snapshot.get("move_start_rotation_y", global_rotation.y))
+	move_footstep_style = str(snapshot.get("move_footstep_style", "walk"))
+	_next_footstep_distance = float(snapshot.get("next_footstep_distance", 0.0))
 	posture = int(snapshot.get("posture", posture))
 	body_height = float(snapshot.get("body_height", body_height))
 	_posture_start_height = float(snapshot.get("posture_start_height", body_height))
@@ -459,15 +473,24 @@ func take_damage(damage: float, hit_location: String) -> void:
 		motor_degradation = clampf(wound_result.motor_degradation, 0.0, 1.0)
 	sync_visual_state()
 
-	print("[T:%.2f] %s takes %.1f damage to %s. Health: %.1f -> %.1f (%s)." % [
-		_get_simulation_time(),
-		actor_name,
-		applied_damage,
-		hit_location,
-		health_before,
-		current_health,
-		_get_state_name(current_state),
-	])
+	if current_state == ActorState.DEAD:
+		print("[T:%.2f] %s takes %s hit (lethal, severity %.1f) - residual health %.1f." % [
+			_get_simulation_time(),
+			actor_name,
+			hit_location.strip_edges().to_upper(),
+			applied_damage,
+			current_health,
+		])
+	else:
+		print("[T:%.2f] %s takes %.1f damage to %s. Health: %.1f -> %.1f (%s)." % [
+			_get_simulation_time(),
+			actor_name,
+			applied_damage,
+			hit_location,
+			health_before,
+			current_health,
+			_get_state_name(current_state),
+		])
 	if wound_result.new_state == WoundCalculator.ActorState.WOUNDED and current_state == ActorState.WOUNDED:
 		print("  -> WOUNDED. Bleed timer: %.1fs, motor degradation: %.2f." % [bleed_timer, motor_degradation])
 
@@ -480,7 +503,8 @@ func move_along(
 		intermediate_points: Array[Vector3],
 		stand_after_waypoint_index: int = -1,
 		arrive_seated: bool = false,
-		face_travel_direction: bool = false
+		face_travel_direction: bool = false,
+		footstep_style: String = "walk"
 ) -> bool:
 	if current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
 		return false
@@ -509,6 +533,8 @@ func move_along(
 	move_pending_state = ActorState.WOUNDED if current_state == ActorState.WOUNDED else ActorState.IDLE
 	move_arrival_seated = arrive_seated
 	move_face_travel_direction = face_travel_direction
+	move_footstep_style = footstep_style
+	_next_footstep_distance = 0.85
 	move_start_rotation_y = global_rotation.y
 	move_stand_distance = _distance_to_waypoint(stand_after_waypoint_index) \
 		if stand_after_waypoint_index >= 0 and stand_after_waypoint_index < intermediate_points.size() else -1.0
@@ -779,6 +805,7 @@ func fire_weapon(target: Node3D) -> bool:
 		ZERO_BARRIER_DENSITY
 	)
 	current_ammo -= 1
+	SoundEffects.play_gunshot(global_position + Vector3.UP * get_eye_height(), weapon)
 	trigger_fire_pose(target.global_position + Vector3.UP * 1.0)
 
 	if shot_result.hit_success:

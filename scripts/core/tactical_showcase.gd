@@ -260,6 +260,7 @@ func fire(camera: Camera3D) -> void:
 		return
 	selected_actor.current_ammo = _weapon.ammo
 	var origin: Vector3 = camera.global_position
+	SoundEffects.play_gunshot(origin, _weapon.weapon)
 	var direction: Vector3 = _weapon.apply_spread(-camera.global_transform.basis.z)
 	player_shots_fired += 1
 	var result: LiveShotResult = ShotResolver.resolve(
@@ -837,6 +838,10 @@ func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime, player_side: 
 	runtime.ammo -= 1
 	runtime.cooldown_remaining = 60.0 / maxf(runtime.weapon.rounds_per_minute, 180.0)
 	actor.current_ammo = runtime.ammo
+	SoundEffects.play_gunshot(
+		actor.global_position + Vector3.UP * actor.get_eye_height(),
+		runtime.weapon
+	)
 	if player_side:
 		player_shots_fired += 1
 	else:

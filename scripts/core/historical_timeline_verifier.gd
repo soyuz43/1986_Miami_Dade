@@ -35,6 +35,7 @@ func _run() -> void:
 		return
 	_validate_event_data(timeline)
 	_validate_mireles_final_advance(timeline)
+	_validate_authored_routes(timeline)
 	_validate_subject_escape_order(timeline)
 	_simulate_full_timeline(manager, timeline)
 	_finish()
@@ -137,6 +138,51 @@ func _validate_mireles_final_advance(timeline: TimelineData) -> void:
 	_check(advance_event.parameters.get("face_travel_direction", false) == true, "Mireles' final advance enables travel-facing behavior")
 
 
+func _validate_authored_routes(timeline: TimelineData) -> void:
+	var routes_by_id: Dictionary = {}
+	var route_count: int = 0
+	var waypoint_route_count: int = 0
+	for event: TimelineEvent in timeline.events:
+		if event.event_type != TimelineEvent.EventType.MOVE_TO:
+			continue
+		route_count += 1
+		routes_by_id[event.event_id] = event
+		var facing_value: Variant = event.parameters.get("face_travel_direction", null)
+		_check(
+			facing_value is bool and bool(facing_value),
+			"%s explicitly faces its travel direction" % event.event_id
+		)
+		if event.parameters.has("waypoints"):
+			waypoint_route_count += 1
+	_check(route_count > 0, "timeline includes authored movement routes")
+	_check(
+		waypoint_route_count == route_count,
+		"all %d authored routes carry explicit waypoints" % route_count
+	)
+
+	var hanlon_crossing: TimelineEvent = routes_by_id.get("phase_3_hanlon_mireles_cross") as TimelineEvent
+	var mireles_crossing: TimelineEvent = routes_by_id.get("phase_3_mireles_cross") as TimelineEvent
+	_check(hanlon_crossing != null, "timeline includes Hanlon's crossing route")
+	_check(mireles_crossing != null, "timeline includes Mireles' crossing route")
+	if hanlon_crossing != null and mireles_crossing != null:
+		_check(hanlon_crossing.actor_id == "john_hanlon", "crossing route belongs to Hanlon")
+		_check(mireles_crossing.actor_id == "edmundo_mireles", "crossing route belongs to Mireles")
+		_check(
+			is_equal_approx(hanlon_crossing.timestamp_seconds, 95.0)
+			and is_equal_approx(mireles_crossing.timestamp_seconds, 95.0),
+			"Hanlon and Mireles cross together at T:95"
+		)
+
+	var matix_crawl: TimelineEvent = routes_by_id.get("phase_4_matix_crawls_from_patient") as TimelineEvent
+	_check(matix_crawl != null, "timeline includes Matix's crawl route")
+	if matix_crawl != null:
+		var crawl_waypoints: Variant = matix_crawl.parameters.get("waypoints", [])
+		_check(matix_crawl.actor_id == "william_matix", "crawl route belongs to Matix")
+		_check(is_equal_approx(matix_crawl.timestamp_seconds, 150.0), "Matix's crawl starts at T:150")
+		_check(crawl_waypoints is Array and (crawl_waypoints as Array).size() == 5, "Matix's crawl retains its five waypoints")
+		_check(matix_crawl.parameters.get("movement_style", "") == "crawl", "Matix's route uses crawl footstep audio")
+
+
 func _validate_subject_escape_order(timeline: TimelineData) -> void:
 	var events_by_id: Dictionary = {}
 	for event: TimelineEvent in timeline.events:
@@ -181,14 +227,19 @@ func _simulate_full_timeline(manager: Node, timeline: TimelineData) -> void:
 	_verify_move_event_durations(manager, timeline, actors_by_id)
 	var move_targets: Dictionary = {}
 	var waypoint_event_count: int = 0
+	var movement_event_count: int = 0
 	for event: TimelineEvent in timeline.events:
 		if event.event_type != TimelineEvent.EventType.MOVE_TO:
 			continue
+		movement_event_count += 1
 		move_targets[event.actor_id] = event.parameters["position"] as Vector3
 		if event.parameters.has("waypoints"):
 			waypoint_event_count += 1
 	_check(move_targets.size() > 0, "timeline carries MOVE_TO events to verify")
-	_check(waypoint_event_count == 8, "all eight source-labeled movement events include explicit waypoints")
+	_check(
+		waypoint_event_count == movement_event_count,
+		"all %d source-labeled movement events include explicit waypoints" % movement_event_count
+	)
 	manager.reset(timeline)
 	manager.play()
 	while manager.is_playing:
@@ -212,6 +263,48 @@ func _simulate_full_timeline(manager: Node, timeline: TimelineData) -> void:
 		var stationary_actor: Actor = actors_by_id[actor_id]
 		_check(stationary_actor.global_position == Vector3.ZERO, "%s without a movement event remains at its opening position" % actor_id)
 	_verify_injury_during_movement(actors_by_id["richard_manauzzi"] as Actor)
+	_verify_authored_route_playback(manager, timeline, actors_by_id)
+
+
+func _verify_authored_route_playback(
+		manager: Node,
+		timeline: TimelineData,
+		actors_by_id: Dictionary
+) -> void:
+	var route_ids: Array[String] = [
+		"phase_3_hanlon_mireles_cross",
+		"phase_3_mireles_cross",
+		"phase_4_matix_crawls_from_patient",
+		"phase_4_mireles_final_advance",
+	]
+	for route_id: String in route_ids:
+		var route: TimelineEvent = null
+		for event: TimelineEvent in timeline.events:
+			if event.event_id == route_id:
+				route = event
+				break
+		_check(route != null, "%s is available for playback verification" % route_id)
+		if route == null:
+			continue
+		manager.reset(timeline)
+		manager.play()
+		manager.advance(route.timestamp_seconds)
+		var mover: Actor = actors_by_id.get(route.actor_id) as Actor
+		_check(mover != null, "%s has a live actor during playback" % route_id)
+		if mover == null:
+			continue
+		_check(mover.move_duration > 0.0, "%s starts movement during timeline playback" % route_id)
+		_check(mover.move_face_travel_direction, "%s applies travel-facing at runtime" % route_id)
+		if route_id == "phase_4_matix_crawls_from_patient":
+			_check(mover.move_footstep_style == "crawl", "Matix's live route uses crawl footstep audio")
+		if mover.move_duration <= 0.0:
+			continue
+		manager.advance(mover.move_duration + 0.05)
+		var destination: Vector3 = route.parameters.get("position") as Vector3
+		_check(
+			mover.global_position.distance_to(destination) <= 0.1,
+			"%s reaches its endpoint during playback" % route_id
+		)
 
 
 func _verify_actor_waypoint_movement(mover: Actor) -> void:

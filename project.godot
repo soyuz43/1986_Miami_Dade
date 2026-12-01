@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 
 GameSession="*res://scripts/core/game_session.gd"
 SimulationManager="*res://scripts/core/simulation_manager.gd"
+SoundEffects="*res://scripts/core/sound_effects.gd"
 
 [display]
 

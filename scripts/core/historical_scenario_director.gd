@@ -189,7 +189,8 @@ func start_authored_reaction(
 		_invoke_cancel_handle(cancel_handle)
 		return false
 	if has_active_authored_reaction(actor):
-		cancel_authored_reaction(actor)
+		var superseded_reaction: Dictionary = cancel_authored_reaction(actor)
+		_record_reaction_supersession(superseded_reaction, actor, reaction_id)
 	if not _register_authored_reaction(
 		reaction_id,
 		reaction_description,
@@ -289,6 +290,34 @@ func _record_reaction_interruption(
 			"cause": cause,
 			"interruption": true,
 			"simulation_timestamp_seconds": simulation_timestamp_seconds,
+			"source_metadata": (reaction.get("source_metadata", {}) as Dictionary).duplicate(true),
+		}
+	)
+
+
+func _record_reaction_supersession(
+		reaction: Dictionary,
+		actor: Actor,
+		replacement_event_id: String
+) -> void:
+	var event_id: String = str(reaction.get("event_id", ""))
+	if event_id.is_empty():
+		return
+	var event: TimelineEvent = TimelineEvent.new()
+	event.event_id = event_id
+	event.actor_id = str(reaction.get("actor_id", _actor_id(actor)))
+	event.timestamp_seconds = scenario_elapsed
+	event.description = str(reaction.get("event_description", ""))
+	_emit_beats(
+		event,
+		"SUPERSEDED",
+		"Authored reaction %s was replaced by %s for %s." % [
+			event_id,
+			replacement_event_id,
+			_actor_display_name(actor),
+		],
+		{
+			"superseded_by_event_id": replacement_event_id,
 			"source_metadata": (reaction.get("source_metadata", {}) as Dictionary).duplicate(true),
 		}
 	)
@@ -403,6 +432,7 @@ func _resolve_fire_beat(event: TimelineEvent) -> void:
 		modeled_shots_fired += 1
 		shooter.current_ammo = runtime.ammo
 		var origin: Vector3 = shooter.global_position + Vector3.UP * shooter.get_eye_height()
+		SoundEffects.play_gunshot(origin, runtime.weapon)
 		var target_position: Vector3 = target.global_position + Vector3.UP * (target.get_body_height() * 0.62)
 		shooter.trigger_fire_pose(target_position)
 		var direction: Vector3 = runtime.apply_spread((target_position - origin).normalized())
@@ -478,12 +508,14 @@ func _resolve_move(event: TimelineEvent, actor: Actor) -> void:
 		stand_after_waypoint = -1
 	var arrive_seated: bool = str(event.parameters.get("arrival_posture", "standing")).to_lower() == "seated"
 	var face_travel_direction: bool = bool(event.parameters.get("face_travel_direction", false))
+	var footstep_style: String = str(event.parameters.get("movement_style", "walk"))
 	var start_action: Callable = Callable(actor, "move_along").bind(
 		destination,
 		waypoints,
 		stand_after_waypoint,
 		arrive_seated,
-		face_travel_direction
+		face_travel_direction,
+		footstep_style
 	)
 	var source_metadata: Dictionary = {
 		"kind": "historical_timeline_route",

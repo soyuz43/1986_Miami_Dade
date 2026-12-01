@@ -50,6 +50,8 @@ var _crosshair_label: Label = null
 var _divergence_hud: CanvasLayer = null
 var _debrief_screen: Control = null
 var _rendered_log_size: int = -1
+var _street_ambience_player: AudioStreamPlayer3D = null
+var _engine_audio_player: AudioStreamPlayer3D = null
 
 
 func _ready() -> void:
@@ -77,14 +79,30 @@ func _ready() -> void:
 
 	crash_sequence.phase_changed.connect(_on_phase_changed)
 	crash_sequence.sequence_finished.connect(_on_sequence_finished)
+	_street_ambience_player = SoundEffects.play_loop(
+		"street_ambience", Vector3(0.0, 0.0, -18.0), -23.0
+	)
+	if crash_sequence.is_running():
+		_start_engine_audio()
 
 
 func _process(_delta: float) -> void:
 	_render_event_log()
 	_render_tactical_hud()
+	if _engine_audio_player != null and is_instance_valid(_engine_audio_player) \
+			and crash_sequence.subject_vehicle != null \
+			and is_instance_valid(crash_sequence.subject_vehicle):
+		_engine_audio_player.global_position = crash_sequence.subject_vehicle.global_position
 	if _inspect_mode or _player_active:
 		return
 	_follow_subject_vehicle()
+
+
+func _exit_tree() -> void:
+	SoundEffects.stop_loop(_street_ambience_player)
+	SoundEffects.stop_loop(_engine_audio_player)
+	_street_ambience_player = null
+	_engine_audio_player = null
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -142,6 +160,7 @@ func _restart() -> void:
 	SimulationManager.reset()
 	_rendered_log_size = -1
 	crash_sequence.start()
+	_start_engine_audio()
 	_configure_camera()
 	_update_labels()
 
@@ -191,11 +210,26 @@ func _configure_camera() -> void:
 	camera.look_at(Vector3(2.0, 0.6, -18.0), Vector3.UP)
 
 
-func _on_phase_changed(_phase_name: String, _phase_index: int) -> void:
+func _on_phase_changed(_phase_name: String, phase_index: int) -> void:
 	_update_labels()
+	var subject_position: Vector3 = crash_sequence.subject_vehicle.global_position \
+		if crash_sequence.subject_vehicle != null else global_position
+	match phase_index:
+		CrashSequence.PHASE_INITIAL_COLLISION:
+			SoundEffects.play_sound("crash_impact", subject_position, -2.0)
+			if crash_sequence.manauzzi_car != null:
+				SoundEffects.play_sound("crash_impact", crash_sequence.manauzzi_car.global_position, -6.0, 0.88)
+		CrashSequence.PHASE_SECOND_RAM:
+			SoundEffects.play_sound("crash_impact", subject_position, -1.0, 0.92)
+			if crash_sequence.grogan_dove_car != null:
+				SoundEffects.play_sound("crash_impact", crash_sequence.grogan_dove_car.global_position, -4.0, 1.08)
+		CrashSequence.PHASE_IMPACT:
+			SoundEffects.play_sound("crash_impact", subject_position, 0.0, 0.84)
 
 
 func _on_sequence_finished() -> void:
+	SoundEffects.stop_loop(_engine_audio_player)
+	_engine_audio_player = null
 	_spawn_historical_actors()
 	if _selected_actor != null:
 		_run_mode = RunMode.CHOOSING
@@ -206,6 +240,13 @@ func _on_sequence_finished() -> void:
 		_run_mode_panel.visible = true
 		_rendered_log_size = -1
 	_update_labels()
+
+
+func _start_engine_audio() -> void:
+	SoundEffects.stop_loop(_engine_audio_player)
+	var engine_position: Vector3 = crash_sequence.subject_vehicle.global_position \
+		if crash_sequence.subject_vehicle != null else global_position
+	_engine_audio_player = SoundEffects.play_loop("engine_idle", engine_position, -10.0)
 
 
 func _start_baseline_replay() -> void:

@@ -164,7 +164,10 @@ static func _key_divergences(divergence_log: Array[Dictionary]) -> Array[Diction
 		if bool(beat.get("interruption", false)):
 			interruption_event_ids[str(beat.get("event_id", ""))] = true
 	for beat: Dictionary in divergence_log:
-		if str(beat.get("result", "")) not in ["SKIPPED", "DIVERGED"]:
+		var beat_result: String = str(beat.get("result", ""))
+		if beat_result == "SUPERSEDED":
+			continue
+		if beat_result not in ["SKIPPED", "DIVERGED"]:
 			continue
 		var interrupted_by_event_id: String = str(beat.get("interrupted_by_event_id", ""))
 		if not interrupted_by_event_id.is_empty() and interruption_event_ids.has(interrupted_by_event_id):

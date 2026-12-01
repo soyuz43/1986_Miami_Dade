@@ -9,6 +9,7 @@ const HistoricalScenarioDirectorScript = preload("res://scripts/core/historical_
 
 var _failures: Array[String] = []
 var _finished_report: Dictionary = {}
+var _reaction_cancel_count: int = 0
 
 
 func _ready() -> void:
@@ -16,6 +17,7 @@ func _ready() -> void:
 
 
 func _run() -> void:
+	_test_audio_cue_loading()
 	_test_role_objectives_and_aar()
 	_test_weapon_runtime()
 	_test_traversal_controller()
@@ -29,6 +31,7 @@ func _run() -> void:
 	await _test_selected_actor_incapacitation()
 	await _test_companion_platt_traversal()
 	await _test_authored_reaction_registration_contract()
+	await _test_authored_reaction_supersession()
 	await _test_companion_terminal_interruption(Actor.ActorState.DEAD, "death")
 	await _test_companion_terminal_interruption(Actor.ActorState.INCAPACITATED, "incapacitation")
 	await _test_player_interruption_reaches_report()
@@ -52,6 +55,27 @@ func _run() -> void:
 	for failure: String in _failures:
 		printerr("VERIFY: FAIL - %s" % failure)
 	get_tree().quit(1)
+
+
+func _test_audio_cue_loading() -> void:
+	for cue: String in [
+		"rifle", "pistol", "shotgun", "footstep", "footstep_soft",
+		"street_ambience", "engine_idle", "crash_impact",
+	]:
+		_check(SoundEffects.has_cue(cue), "audio cue '%s' loads" % cue)
+	_check(SoundEffects.is_looping_cue("street_ambience"), "street ambience loops")
+	_check(SoundEffects.is_looping_cue("engine_idle"), "engine idle loops")
+	_check(not SoundEffects.is_looping_cue("rifle"), "rifle shot remains one-shot audio")
+	var mini14: WeaponData = WeaponRegistry.get_weapon("ruger_mini14")
+	var revolver: WeaponData = WeaponRegistry.get_weapon("service_revolver_38")
+	_check(
+		SoundEffects.gunshot_cue_for_weapon(mini14) == "rifle",
+		"Mini-14 selects the unsuppressed rifle cue"
+	)
+	_check(
+		SoundEffects.gunshot_volume_db_for_weapon(mini14) > SoundEffects.gunshot_volume_db_for_weapon(revolver),
+		"Mini-14 report volume exceeds revolver volume"
+	)
 
 
 func _test_weapon_runtime() -> void:
@@ -527,6 +551,62 @@ func _test_authored_reaction_registration_contract() -> void:
 	showcase._cancel_companion_traversal()
 	mission_root.queue_free()
 	await get_tree().process_frame
+
+
+func _test_authored_reaction_supersession() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var actor: Actor = _create_actor("michael_platt", Vector3.ZERO, mission_root)
+	var director: Node = HistoricalScenarioDirectorScript.new()
+	mission_root.add_child(director)
+	var actors: Array[Actor] = [actor]
+	_check(director.start(actors, actor), "reaction supersession test starts its director")
+	_reaction_cancel_count = 0
+	var first_started: bool = director.start_authored_reaction(
+		"first_route",
+		"Initial authored route.",
+		actor,
+		Callable(self, "_count_reaction_cancel"),
+		{"kind": "test"},
+		Callable(self, "_start_test_reaction")
+	)
+	var replacement_started: bool = director.start_authored_reaction(
+		"replacement_route",
+		"Replacement authored route.",
+		actor,
+		Callable(self, "_count_reaction_cancel"),
+		{"kind": "test"},
+		Callable(self, "_start_test_reaction")
+	)
+	_check(first_started and replacement_started, "replacement route starts after superseding the first")
+	_check(_reaction_cancel_count == 1, "superseded route invokes its cancel handle once")
+	_check(
+		director.has_active_authored_reaction(actor, "replacement_route"),
+		"replacement route remains the actor's active reaction"
+	)
+	_check(director.beat_log.size() == 1, "supersession writes one reaction-log entry")
+	if not director.beat_log.is_empty():
+		var supersession: Dictionary = director.beat_log[0]
+		_check(supersession.get("result", "") == "SUPERSEDED", "supersession has its own result type")
+		_check(
+			supersession.get("superseded_by_event_id", "") == "replacement_route",
+			"supersession identifies the replacement event"
+		)
+	_check(director.divergence_count == 0, "supersession does not increment historical divergences")
+	_check(
+		AfterActionReport._key_divergences(director.beat_log).is_empty(),
+		"AAR excludes superseded reactions from key divergences"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _count_reaction_cancel() -> void:
+	_reaction_cancel_count += 1
+
+
+func _start_test_reaction() -> bool:
+	return true
 
 
 func _test_companion_terminal_interruption(terminal_state: Actor.ActorState, label: String) -> void:

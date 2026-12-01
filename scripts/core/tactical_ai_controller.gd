@@ -96,6 +96,7 @@ func tick(delta: float) -> bool:
 	fire_cooldown = _next_fire_delay()
 	actor.current_ammo = weapon.ammo
 	actor.trigger_fire_pose(aim_position)
+	SoundEffects.play_gunshot(origin, weapon.weapon)
 	shots_fired += 1
 	var direction: Vector3 = weapon.apply_spread(
 		(aim_position - origin).normalized(), SUPPRESSIVE_SPREAD_DEGREES

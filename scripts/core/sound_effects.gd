@@ -1,0 +1,133 @@
+extends Node
+
+const CUE_PATHS: Dictionary = {
+	"rifle": "res://data/audio/rifle_crack.wav",
+	"pistol": "res://data/audio/pistol_crack.wav",
+	"shotgun": "res://data/audio/shotgun_boom.wav",
+	"footstep": "res://data/audio/footstep.wav",
+	"footstep_soft": "res://data/audio/footstep_soft.wav",
+	"street_ambience": "res://data/audio/street_ambience.wav",
+	"engine_idle": "res://data/audio/engine_idle.wav",
+	"crash_impact": "res://data/audio/crash_impact.wav",
+}
+
+const LOOPING_CUES: Array[String] = ["street_ambience", "engine_idle"]
+
+var _streams: Dictionary = {}
+var _random: RandomNumberGenerator = RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_random.randomize()
+	for cue_value: Variant in CUE_PATHS:
+		var cue: String = str(cue_value)
+		var stream: AudioStreamWAV = load(str(CUE_PATHS[cue])) as AudioStreamWAV
+		if stream == null:
+			push_error("SoundEffects could not load cue '%s'." % cue)
+			continue
+		if cue in LOOPING_CUES:
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_begin = 0
+			stream.loop_end = int(stream.data.size() / 2)
+		_streams[cue] = stream
+
+
+func has_cue(cue: String) -> bool:
+	return _streams.has(cue)
+
+
+func is_looping_cue(cue: String) -> bool:
+	var stream: AudioStreamWAV = _streams.get(cue) as AudioStreamWAV
+	return stream != null and stream.loop_mode == AudioStreamWAV.LOOP_FORWARD
+
+
+func gunshot_cue_for_weapon(weapon: WeaponData) -> String:
+	if weapon == null:
+		return ""
+	match weapon.weapon_class:
+		WeaponData.WeaponClass.SHOTGUN:
+			return "shotgun"
+		WeaponData.WeaponClass.PISTOL, WeaponData.WeaponClass.REVOLVER:
+			return "pistol"
+	return "rifle"
+
+
+func gunshot_volume_db_for_weapon(weapon: WeaponData) -> float:
+	if weapon == null:
+		return -3.0
+	match weapon.weapon_class:
+		WeaponData.WeaponClass.RIFLE:
+			return 0.0
+		WeaponData.WeaponClass.SHOTGUN:
+			return -1.0
+		WeaponData.WeaponClass.PISTOL, WeaponData.WeaponClass.REVOLVER:
+			return -4.0
+	return -3.0
+
+
+func play_gunshot(world_position: Vector3, weapon: WeaponData) -> void:
+	if weapon == null:
+		return
+	var cue: String = gunshot_cue_for_weapon(weapon)
+	play_sound(
+		cue,
+		world_position,
+		gunshot_volume_db_for_weapon(weapon),
+		_random.randf_range(0.96, 1.04)
+	)
+
+
+func play_footstep(world_position: Vector3, crawling: bool = false) -> void:
+	var cue: String = "footstep_soft" if crawling else "footstep"
+	var volume_db: float = -15.0 if crawling else -12.0
+	play_sound(cue, world_position, volume_db, _random.randf_range(0.94, 1.06))
+
+
+func play_sound(
+		cue: String,
+		world_position: Vector3,
+		volume_db: float = 0.0,
+		pitch_scale: float = 1.0
+) -> AudioStreamPlayer3D:
+	var stream: AudioStreamWAV = _streams.get(cue) as AudioStreamWAV
+	if stream == null or DisplayServer.get_name() == "headless":
+		return null
+	var player: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+	player.stream = stream
+	player.volume_db = volume_db
+	player.pitch_scale = pitch_scale
+	player.max_distance = 90.0
+	player.unit_size = 1.0
+	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(player)
+	player.global_position = world_position
+	player.finished.connect(player.queue_free)
+	player.play()
+	return player
+
+
+func play_loop(
+		cue: String,
+		world_position: Vector3,
+		volume_db: float = 0.0
+) -> AudioStreamPlayer3D:
+	var stream: AudioStreamWAV = _streams.get(cue) as AudioStreamWAV
+	if stream == null or not is_looping_cue(cue) or DisplayServer.get_name() == "headless":
+		return null
+	var player: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+	player.stream = stream
+	player.volume_db = volume_db
+	player.max_distance = 110.0
+	player.unit_size = 1.0
+	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(player)
+	player.global_position = world_position
+	player.play()
+	return player
+
+
+func stop_loop(player: AudioStreamPlayer3D) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	player.stop()
+	player.queue_free()
