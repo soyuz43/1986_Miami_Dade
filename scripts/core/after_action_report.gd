@@ -22,7 +22,7 @@ static func generate(
 	var objective_comparison: Dictionary = _objective_comparison(run, profile, timeline)
 	var outcome_comparison: Dictionary = _outcome_comparison(run, historical_outcome, divergence_log)
 	var overall_status: String = str(outcome_comparison["status"])
-	if overall_status == "UNDETERMINED" and not divergence_log.is_empty():
+	if overall_status == "UNDETERMINED" and _has_divergences(divergence_log):
 		overall_status = "DIVERGED"
 	var key_divergences: Array[Dictionary] = _key_divergences(divergence_log)
 
@@ -65,9 +65,7 @@ static func _historical_outcome(profile: ActorProfile, timeline: TimelineData) -
 	if timeline == null:
 		return _unknown_outcome("Historical timeline is unavailable.")
 
-	var last_name: String = profile.display_name.get_slice(
-		" ", maxi(profile.display_name.get_slice_count(" ") - 1, 0)
-	).to_lower()
+	var last_name: String = _surname(profile.display_name)
 	var wound_event: TimelineEvent = null
 	for event: TimelineEvent in timeline.events:
 		if event == null:
@@ -96,7 +94,7 @@ static func _historical_outcome(profile: ActorProfile, timeline: TimelineData) -
 				"source_account": event.source_account,
 				"source_reference": event.source_reference,
 			}
-		if wound_event == null and description.contains("wound"):
+		if wound_event == null and _describes_actor_wounded(description, last_name):
 			wound_event = event
 	if wound_event != null:
 		return {
@@ -154,8 +152,8 @@ static func _outcome_comparison(
 			return {"status": "MATCHED", "summary": "The player-controlled actor and the documented baseline outcome are both killed."}
 		if run.actor_fate.begins_with("ALIVE"):
 			return {"status": "DIVERGED", "summary": "The player-controlled actor remained alive at run end; the baseline documents this actor as killed."}
-	if not divergence_log.is_empty():
-		return {"status": "DIVERGED", "summary": "The historical scenario director recorded skipped historical beats."}
+	if _has_divergences(divergence_log):
+		return {"status": "DIVERGED", "summary": "The historical scenario director recorded skipped or diverged historical beats."}
 	return {"status": "UNDETERMINED", "summary": "The available timeline does not support a final-outcome comparison for this run."}
 
 
@@ -182,6 +180,8 @@ static func _player_outcome_summary(run: TacticalRunState, profile: ActorProfile
 				return "Reached the Buick escape marker at %.2f tactical seconds; vehicle departure is not modeled." % run.elapsed_seconds
 			return "Neutralized the opposing participants and remained alive at %.2f tactical seconds." % run.elapsed_seconds
 		TacticalRunState.RunOutcome.INCAPACITATED:
+			if run.actor_fate == "INCAPACITATED":
+				return "The selected actor was incapacitated at %.2f tactical seconds." % run.elapsed_seconds
 			return "The selected actor was killed at %.2f tactical seconds." % run.elapsed_seconds
 		TacticalRunState.RunOutcome.TIMEOUT:
 			return "The tactical run timed out at %.2f seconds." % run.elapsed_seconds
@@ -196,10 +196,35 @@ static func _description_mentions_actor(description: String, profile: ActorProfi
 	return description.contains(last_name) or description.contains(profile.actor_id.replace("_", " "))
 
 
+static func _surname(display_name: String) -> String:
+	var name_parts: PackedStringArray = display_name.split(" ", false)
+	var suffixes: Array[String] = ["jr.", "jr", "sr.", "sr", "ii", "iii", "iv"]
+	var part_index: int = name_parts.size() - 1
+	while part_index >= 0 and suffixes.has(name_parts[part_index].to_lower()):
+		part_index -= 1
+	if part_index < 0:
+		return ""
+	return name_parts[part_index].to_lower()
+
+
 static func _describes_actor_killed(description: String, last_name: String) -> bool:
 	return description.contains("killing " + last_name) \
 		or description.contains(last_name + " is killed") \
 		or description.contains(last_name + " was killed")
+
+
+static func _describes_actor_wounded(description: String, last_name: String) -> bool:
+	return description.contains("wounding " + last_name) \
+		or description.contains("wounded " + last_name) \
+		or description.contains(last_name + " is wounded") \
+		or description.contains(last_name + " was wounded")
+
+
+static func _has_divergences(divergence_log: Array[Dictionary]) -> bool:
+	for beat: Dictionary in divergence_log:
+		if str(beat.get("result", "")) in ["SKIPPED", "DIVERGED"]:
+			return true
+	return false
 
 
 static func _unknown_outcome(summary: String) -> Dictionary:

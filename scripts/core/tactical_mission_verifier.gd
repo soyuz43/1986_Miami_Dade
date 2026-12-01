@@ -23,6 +23,9 @@ func _run() -> void:
 	_test_vehicle_collision()
 	await _test_mission_flow()
 	await _test_tactical_timeout()
+	await _test_fbi_neutralize_objective()
+	await _test_historical_fbi_neutralize_objective()
+	await _test_selected_actor_incapacitation()
 	await _test_companion_platt_traversal()
 	await _test_faction_opponents()
 	await _test_ai_respects_cover()
@@ -268,6 +271,36 @@ func _test_role_objectives_and_aar() -> void:
 		"AAR includes recorded historical divergence details"
 	)
 
+	var non_divergent_log: Array[Dictionary] = [{
+		"event_id": "phase_4_final_rounds",
+		"timestamp": 300.0,
+		"result": "CONTEXT",
+		"detail": "Historical outcome retained as context only.",
+	}]
+	var hanlon_profile: ActorProfile = ActorProfileRegistry.get_profile("john_hanlon")
+	var hanlon_run: TacticalRunState = TacticalRunState.new()
+	hanlon_run.begin(hanlon_profile)
+	hanlon_run.finish(
+		TacticalRunState.RunOutcome.TIMELINE_ENDED,
+		TacticalRunState.ObjectiveStatus.FAILED,
+		"ALIVE_AT_TIMELINE_END",
+		"Historical scenario completed."
+	)
+	var non_divergent_report: Dictionary = AfterActionReport.generate(
+		hanlon_run,
+		hanlon_profile,
+		null,
+		non_divergent_log
+	)
+	_check(
+		non_divergent_report.get("comparison", {}).get("status", "") != "DIVERGED",
+		"AAR ignores non-divergence beat log entries"
+	)
+	_check(
+		non_divergent_report.get("historical_baseline", {}).get("outcome", {}).get("status", "") == "WOUNDED_FINAL_FATE_UNKNOWN",
+		"AAR matches suffixed surnames against documented wounds"
+	)
+
 
 func _test_tactical_timeout() -> void:
 	var mission_root: Node3D = Node3D.new()
@@ -287,6 +320,91 @@ func _test_tactical_timeout() -> void:
 	_check(
 		showcase.after_action_report.get("player_outcome", {}).get("result", "") == "TIMEOUT",
 		"AAR records timeout as the player outcome"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_fbi_neutralize_objective() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [selected, platt, matix]
+	_check(showcase.start(mission_root, actors, selected), "FBI neutralize objective mission starts")
+	showcase.set_process(false)
+	platt.set_actor_state(Actor.ActorState.DEAD)
+	showcase._check_objective_progress()
+	_check(not showcase.tactical_run.is_ended, "FBI objective does not complete while one subject remains alive")
+	matix.set_actor_state(Actor.ActorState.DEAD)
+	showcase._check_objective_progress()
+	_check(showcase.tactical_run.is_ended, "FBI objective completes when both subjects are neutralized")
+	_check(
+		showcase.tactical_run.outcome == TacticalRunState.RunOutcome.OBJECTIVE_MET,
+		"FBI objective records success without requiring escape movement"
+	)
+	_check(
+		showcase.after_action_report.get("objective", {}).get("status", "") == "SUCCEEDED",
+		"FBI objective AAR records success"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_historical_fbi_neutralize_objective() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [selected, platt, matix]
+	_check(showcase.start(mission_root, actors, selected, true), "historical FBI neutralize mission starts")
+	showcase.set_process(false)
+	showcase._historical_director.advance(60.0)
+	_check(showcase.tactical_run.is_ended, "historical FBI scenario finalizes at the timeline endpoint")
+	_check(
+		showcase.tactical_run.outcome == TacticalRunState.RunOutcome.OBJECTIVE_MET,
+		"historical FBI objective uses the recorded subject fates"
+	)
+	_check(
+		showcase.after_action_report.get("objective", {}).get("status", "") == "SUCCEEDED",
+		"historical FBI objective AAR records success"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_selected_actor_incapacitation() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	_check(showcase.start(mission_root, [selected, platt, matix], selected), "incapacitation test mission starts")
+	selected.set_actor_state(Actor.ActorState.INCAPACITATED)
+	showcase._process(0.0)
+	_check(showcase.tactical_run.is_ended, "incapacitation ends the tactical run")
+	_check(
+		showcase.tactical_run.outcome == TacticalRunState.RunOutcome.INCAPACITATED,
+		"incapacitation records the terminal tactical outcome"
+	)
+	_check(
+		showcase.tactical_run.actor_fate == "INCAPACITATED",
+		"incapacitation is not reported as survival"
+	)
+	_check(
+		showcase.after_action_report.get("objective", {}).get("status", "") == "FAILED",
+		"incapacitated actor cannot meet the survive objective"
 	)
 	mission_root.queue_free()
 	await get_tree().process_frame
