@@ -151,8 +151,18 @@ func _test_mission_flow() -> void:
 	var mission_root: Node3D = Node3D.new()
 	add_child(mission_root)
 	var subject_vehicle: Node3D = _create_subject_vehicle(mission_root)
-	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
-	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var platt: Actor = _create_actor(
+		"michael_platt",
+		subject_vehicle.to_global(TacticalShowcase.PASSENGER_SEAT_LOCAL_POSITION),
+		mission_root
+	)
+	var matix: Actor = _create_actor(
+		"william_matix",
+		subject_vehicle.to_global(TacticalShowcase.DRIVER_SEAT_LOCAL_POSITION),
+		mission_root
+	)
+	platt.set_seated(true, 0.0)
+	matix.set_seated(true, 0.0)
 	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
 	var showcase: TacticalShowcase = TacticalShowcase.new()
@@ -161,8 +171,10 @@ func _test_mission_flow() -> void:
 	var actors: Array[Actor] = [platt, matix, grogan, dove]
 	_check(showcase.start(mission_root, actors, platt), "Platt mission starts")
 	showcase.set_process(false)
-	_check(platt.global_position.is_equal_approx(Vector3(10.02, 0.62, -22.45)), "Platt starts in the modeled front passenger seat")
+	_check(platt.global_position.is_equal_approx(subject_vehicle.to_global(TacticalShowcase.PASSENGER_SEAT_LOCAL_POSITION)), "Platt stays in the modeled front passenger seat")
+	_check(platt.posture == Actor.Posture.SEATED, "Platt retains his historical seated posture")
 	_check(matix.global_position.is_equal_approx(subject_vehicle.to_global(TacticalShowcase.DRIVER_SEAT_LOCAL_POSITION)), "Matix remains in the driver seat")
+	_check(matix.posture == Actor.Posture.SEATED, "Matix retains his historical seated posture")
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.EXIT, "mission begins at the driver-side window exit")
 	_check(showcase.request_window_exit(), "driver-side window exit is available at mission start")
 	await get_tree().create_timer(3.1).timeout

@@ -229,6 +229,7 @@ func _start_tactical_run() -> void:
 	SimulationManager.reset()
 	_rendered_log_size = -1
 	var actors: Array[Actor] = _get_scene_actors()
+	HistoricalSpawnSystem.restore_gunfight_opening_spawns(actors, crash_sequence)
 	if not _tactical_showcase.start(self, actors, _selected_actor):
 		push_error("Tactical showcase needs a selected actor and an opposing target.")
 		SimulationManager.active_timeline = null

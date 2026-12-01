@@ -58,6 +58,7 @@ func _run() -> void:
 				"baseline HUD advertises the tactical shortcut"
 			)
 			crash_scene._start_tactical_run()
+			_check_tactical_opening_spawns(crash_scene, spawns, "tactical start")
 			await get_tree().physics_frame
 			_check(crash_scene._run_mode == CrashScene.RunMode.TACTICAL, "tactical action enters a separate run mode")
 			_check(SimulationManager.active_timeline == null and not SimulationManager.is_playing, "tactical run does not consume the historical timeline clock")
@@ -72,6 +73,7 @@ func _run() -> void:
 			)
 			var first_tactical_log: String = await _exercise_tactical_run(crash_scene)
 			crash_scene._start_tactical_run()
+			_check_tactical_opening_spawns(crash_scene, spawns, "tactical restart")
 			await get_tree().physics_frame
 			var second_tactical_log: String = await _exercise_tactical_run(crash_scene)
 			_check(first_tactical_log == second_tactical_log, "tactical reset reproduces the same actions and outcomes")
@@ -84,6 +86,7 @@ func _run() -> void:
 					"Manauzzi begins the historical baseline unarmed"
 				)
 			crash_scene._start_tactical_run()
+			_check_tactical_opening_spawns(crash_scene, spawns, "%s tactical start" % occupant.occupant_id)
 			await get_tree().physics_frame
 			_check(crash_scene._tactical_showcase.target_actor != null, "%s has an opposing tactical target" % occupant.occupant_id)
 			_check(crash_scene._selected_actor.current_weapon != null, "%s has a modeled tactical weapon" % occupant.occupant_id)
@@ -179,6 +182,37 @@ func _check_handoff(scene: CrashScene, occupant: SceneOccupant, handoff_name: St
 		_check(selected_actor.current_ammo == 5, "%s starts Hanlon with five backup rounds" % context)
 
 
+func _check_tactical_opening_spawns(
+		scene: CrashScene,
+		spawns: Array[HistoricalSpawn],
+		context: String
+) -> void:
+	var actors: Array[Actor] = scene._get_scene_actors()
+	for spawn: HistoricalSpawn in spawns:
+		var actor: Actor = null
+		for candidate: Actor in actors:
+			if candidate.profile != null and candidate.profile.actor_id == spawn.occupant_id:
+				actor = candidate
+				break
+		if actor == null:
+			_check(false, "%s keeps %s in the scene" % [context, spawn.occupant_id])
+			continue
+		var expected_position: Vector3 = spawn.position
+		if spawn.kind == HistoricalSpawn.Kind.VEHICLE_SEAT:
+			expected_position = scene.crash_sequence.get_seat_world_transform(
+				spawn.occupant_id,
+				HistoricalSpawnLayout.GUNFIGHT_OPENING_TIME
+			).origin
+		_check(
+			actor.global_position.is_equal_approx(expected_position),
+			"%s preserves %s historical opening position" % [context, spawn.occupant_id]
+		)
+		_check(
+			(actor.posture == Actor.Posture.SEATED) == (spawn.kind == HistoricalSpawn.Kind.VEHICLE_SEAT),
+			"%s preserves %s historical seated state" % [context, spawn.occupant_id]
+		)
+
+
 func _exercise_tactical_run(scene: CrashScene) -> String:
 	var selected_actor: Actor = scene._selected_actor
 	var tactical: TacticalShowcase = scene._tactical_showcase
@@ -193,7 +227,8 @@ func _exercise_tactical_run(scene: CrashScene) -> String:
 	)
 	var target_health: float = target.current_health
 	var movement_event_count: int = SimulationManager.event_log.size()
-	selected_actor.global_position = target.global_position + Vector3(6.0, 0.0, 0.0)
+	selected_actor.global_position = Vector3(100.0, 0.0, 0.0)
+	target.global_position = Vector3(100.0, 0.0, -10.0)
 	scene._first_person.look_at_world_position(target.global_position + Vector3.UP * 0.85)
 	await get_tree().physics_frame
 	scene._on_fire_requested()
