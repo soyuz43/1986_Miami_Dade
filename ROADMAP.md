@@ -10,12 +10,13 @@ The project already supports choosing and embodying a character in the tactical 
 
 - The title menu offers all eight FBI agents and both subjects. The selected role is spawned as an actor with profile, weapon, and historical-spawn data.
 - A deterministic, keyframed sequence presents the pursuit and crash. The player watches this sequence; first-person control begins after the crash.
-- After the crash, the player can choose the source-labeled baseline replay or the separate live tactical branch.
+- After the crash, the player can choose the source-labeled baseline replay, the evidence-guided Historical Scenario, or the separate live tactical sandbox.
 - The baseline uses a replay-safe simulation clock, relative event timeline, source/confidence metadata, actor snapshots, and an event log. The current timeline has 17 executable events and three annotations.
 - The tactical branch binds a first-person controller to one selected actor per run. It supports movement, sprint, crouch, lean, firing, reloading, collision-backed cover, Platt's window/hood traversal, limited opposing AI, objectives, and a separate intervention log.
+- The Historical Scenario branch reuses the source timeline as a scenario spine. It applies supported non-player movement, weapon, wound, and modeled firing beats while leaving the selected actor under player control and recording impossible or changed beats as divergences.
 - Headless verifiers cover the title menu, crash sequence, historical spawns, simulation clock, timeline, and tactical mission systems.
 
-The tactical branch is still a vertical slice, not a complete simulation of the encounter. Most non-player participants are static or scripted; role-specific starts and objectives are incomplete; most non-Platt selections are moved to generic faction positions; combat uses simplified damage and approximate suppressive fire; and there is no in-mission character switching or persistent run comparison.
+Both live branches are still vertical slices, not complete simulations of the encounter. Historical Scenario mode now provides authored event direction, but role-specific objectives, after-action comparison, and persistent run records remain incomplete. The tactical sandbox still relies on static or scripted participants, generic faction positions for many selections, simplified combat damage, and approximate suppressive fire.
 
 ## Design Constraints
 

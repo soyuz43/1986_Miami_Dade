@@ -6,6 +6,7 @@ enum RunMode {
 	CHOOSING,
 	BASELINE,
 	TACTICAL,
+	HISTORICAL_SCENARIO,
 }
 
 ## Main controller for the crash opening (Milestone 1).
@@ -89,6 +90,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 					_start_baseline_replay()
 				RunMode.TACTICAL:
 					_tactical_showcase.reload()
+				RunMode.HISTORICAL_SCENARIO:
+					_start_historical_scenario()
 		KEY_C:
 			_toggle_camera()
 		KEY_B:
@@ -97,6 +100,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_T:
 			if crash_sequence.is_finished():
 				_start_tactical_run()
+		KEY_H:
+			if crash_sequence.is_finished():
+				_start_historical_scenario()
 		KEY_F:
 			if _run_mode == RunMode.TACTICAL and not _overview_mode:
 				if not _tactical_showcase.request_window_exit():
@@ -250,6 +256,37 @@ func _start_tactical_run() -> void:
 	_update_labels()
 
 
+func _start_historical_scenario() -> void:
+	if _selected_actor == null:
+		return
+	_run_mode_panel.visible = false
+	_run_mode = RunMode.HISTORICAL_SCENARIO
+	_inspect_mode = false
+	_overview_mode = false
+	HistoricalSpawnSystem.remove_actor_visual(_selected_actor)
+	SimulationManager.active_timeline = null
+	SimulationManager.reset()
+	_rendered_log_size = -1
+	var actors: Array[Actor] = _get_scene_actors()
+	HistoricalSpawnSystem.restore_gunfight_opening_spawns(actors, crash_sequence)
+	if not _tactical_showcase.start(self, actors, _selected_actor, true):
+		push_error("Historical scenario needs a selected actor and a source timeline.")
+		_run_mode = RunMode.CHOOSING
+		_inspect_mode = true
+		_run_mode_panel.visible = true
+		return
+	_first_person.configure(_selected_actor, camera, _get_selected_camera_height())
+	_tactical_showcase.configure_player(_first_person)
+	_first_person.set_active(true)
+	_first_person.look_at_world_position(_tactical_showcase.target_actor.global_position + Vector3.UP * 0.85)
+	_first_person.set_mouse_captured(true)
+	_player_active = true
+	_tactical_status_label.visible = true
+	_tactical_log_label.visible = true
+	_crosshair_label.visible = true
+	_update_labels()
+
+
 func _on_fire_requested() -> void:
 	if _run_mode != RunMode.TACTICAL or _overview_mode:
 		return
@@ -279,9 +316,9 @@ func _build_run_mode_panel() -> void:
 	_run_mode_panel = PanelContainer.new()
 	_run_mode_panel.name = "RunModePanel"
 	_run_mode_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_run_mode_panel.offset_left = -250.0
+	_run_mode_panel.offset_left = -370.0
 	_run_mode_panel.offset_top = 110.0
-	_run_mode_panel.offset_right = 250.0
+	_run_mode_panel.offset_right = 370.0
 	_run_mode_panel.offset_bottom = 190.0
 	_run_mode_panel.visible = false
 	var panel_style: StyleBoxFlat = StyleBoxFlat.new()
@@ -303,6 +340,11 @@ func _build_run_mode_panel() -> void:
 	tactical_button.custom_minimum_size = Vector2(210.0, 56.0)
 	tactical_button.pressed.connect(_start_tactical_run)
 	row.add_child(tactical_button)
+	var historical_button: Button = Button.new()
+	historical_button.text = "Historical Scenario"
+	historical_button.custom_minimum_size = Vector2(210.0, 56.0)
+	historical_button.pressed.connect(_start_historical_scenario)
+	row.add_child(historical_button)
 	$CanvasLayer.add_child(_run_mode_panel)
 
 
@@ -349,9 +391,12 @@ func _build_tactical_hud() -> void:
 func _render_tactical_hud() -> void:
 	if _tactical_status_label == null or _tactical_showcase == null:
 		return
-	if _run_mode != RunMode.TACTICAL:
+	if _run_mode != RunMode.TACTICAL and _run_mode != RunMode.HISTORICAL_SCENARIO:
 		return
-	_tactical_status_label.text = _tactical_showcase.get_status_text()
+	var status_text: String = _tactical_showcase.get_status_text()
+	if _run_mode == RunMode.HISTORICAL_SCENARIO:
+		status_text += "  |  %s" % _tactical_showcase.get_historical_status_text()
+	_tactical_status_label.text = status_text
 	_tactical_log_label.text = _tactical_showcase.get_log_text()
 	_crosshair_label.visible = not _overview_mode
 
@@ -494,7 +539,7 @@ func _update_labels() -> void:
 		RunMode.CHOOSING:
 			status_label.text = "Crash settled  |  Choose a run mode"
 			source_label.text = _selected_spawn_summary()
-			help_label.text = "Choose Replay Baseline for the source-labeled timeline, or Try Tactical Run for a separate modeled intervention. B = baseline  |  T = tactical  |  R = restart"
+			help_label.text = "Choose Replay Baseline for the source-labeled timeline, Historical Scenario for evidence-guided play, or Try Tactical Run for free combat. B = baseline  |  H = historical scenario  |  T = tactical  |  R = restart"
 		RunMode.BASELINE:
 			status_label.text = "HISTORICAL BASELINE REPLAY  |  T tactical run  |  R replay baseline"
 			source_label.text = "Source-labeled relative gunfight timeline. Outcomes and placements retain their documented uncertainty. %s" % SOURCE_NOTE
@@ -503,6 +548,10 @@ func _update_labels() -> void:
 			status_label.text = "MODELED TACTICAL RUN"
 			source_label.text = "MODELED TACTICAL BRANCH — not a historical replay. Matix drives, Platt leans across to fire, exits through the driver-side window, and crosses the Cutlass hood."
 			help_label.text = "WASD move  |  Shift sprint  |  Ctrl crouch  |  Q/E lean  |  F vault hood  |  Mouse look  |  Left click fire  |  R reload  |  B baseline  |  T restart  |  C overview  |  Esc release mouse"
+		RunMode.HISTORICAL_SCENARIO:
+			status_label.text = "HISTORICAL SCENARIO — EVIDENCE-GUIDED COUNTERFACTUAL"
+			source_label.text = "Source-labeled historical beats guide non-player actors. Your actions may diverge; the run records those divergences separately from the factual baseline."
+			help_label.text = "WASD move  |  Shift sprint  |  Ctrl crouch  |  Q/E lean  |  Mouse look  |  Left click fire  |  R reload  |  B baseline  |  H restart historical scenario  |  C overview  |  Esc release mouse"
 		_:
 			status_label.text = "Crash settled  |  Press R to replay  |  Press C for camera toggle"
 			source_label.text = "Blockout reconstruction - not a photographic reconstruction. %s" % SOURCE_NOTE

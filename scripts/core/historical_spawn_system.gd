@@ -60,12 +60,14 @@ static func restore_gunfight_opening_spawns(actors: Array[Actor], sequence: Cras
 	for spawn: HistoricalSpawn in HistoricalSpawnLayout.build(
 		HistoricalSpawnLayout.Phase.GUNFIGHT_OPENING
 	):
-		for actor: Actor in actors:
-			if actor.profile == null or actor.profile.actor_id != spawn.occupant_id:
-				continue
-			_apply_spawn_transform(actor, spawn, sequence)
-			actor.set_seated(spawn.kind == HistoricalSpawn.Kind.VEHICLE_SEAT, 0.0)
-			break
+			for actor: Actor in actors:
+				if actor.profile == null or actor.profile.actor_id != spawn.occupant_id:
+					continue
+				_apply_spawn_transform(actor, spawn, sequence)
+				actor.reset_runtime_state()
+				_apply_weapon_state(actor, spawn.occupant_id)
+				actor.set_seated(spawn.kind == HistoricalSpawn.Kind.VEHICLE_SEAT, 0.0)
+				break
 
 
 static func add_actor_visual(actor: Actor) -> void:

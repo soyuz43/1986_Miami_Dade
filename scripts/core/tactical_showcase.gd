@@ -1,6 +1,8 @@
 class_name TacticalShowcase
 extends Node
 
+const HistoricalScenarioDirectorScript = preload("res://scripts/core/historical_scenario_director.gd")
+
 ## Live tactical branch for the Miami shootout graybox.
 ##
 ## This intentionally sits outside SimulationManager. Baseline replay remains
@@ -82,11 +84,14 @@ var _opponent_shots_reported: int = 0
 var _opponent_hits_reported: int = 0
 var _player_shots_reported: int = 0
 var _opponent_suppression_shots_fired: int = 0
+var _historical_director = null
+var historical_scenario_enabled: bool = false
 
 
-func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
+func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_scenario: bool = false) -> bool:
 	clear_scene_objects()
 	intervention_log.clear()
+	historical_scenario_enabled = historical_scenario
 	player_shots_fired = 0
 	player_hits_landed = 0
 	player_rounds_on_cover = 0
@@ -122,8 +127,13 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 	_prepare_mission()
 	_prepare_objective_marker()
 	_prepare_door_blocked_marker()
-	_prepare_companion_platt(actors)
+	if historical_scenario_enabled:
+		_start_historical_scenario(actors)
+	else:
+		_prepare_companion_platt(actors)
 	_record("SCOPE: only opposite-faction combat participants use live line-of-sight combat; Matix does not perform a separate follow movement in tactical runs.")
+	if historical_scenario_enabled:
+		_record("MODE: evidence-guided historical scenario. Historical beats guide non-player actors; player actions can diverge from the record.")
 	return true
 
 
@@ -156,6 +166,11 @@ func clear_scene_objects() -> void:
 	_opponent_hits_reported = 0
 	_player_shots_reported = 0
 	_opponent_suppression_shots_fired = 0
+	if _historical_director != null:
+		_historical_director.stop()
+		_historical_director.queue_free()
+		_historical_director = null
+	historical_scenario_enabled = false
 	if _objective_marker != null:
 		_objective_marker.queue_free()
 	_objective_marker = null
@@ -172,6 +187,8 @@ func _process(delta: float) -> void:
 		return
 	_weapon.tick(delta)
 	_companion_suppression_runtime.tick(delta)
+	if _historical_director != null:
+		_historical_director.advance(delta)
 	selected_actor.current_ammo = _weapon.ammo
 	_update_objective_marker()
 	if objective_phase in [ObjectivePhase.HOOD, ObjectivePhase.COVER, ObjectivePhase.ENGAGE]:
@@ -291,10 +308,18 @@ func get_status_text() -> String:
 	for opponent: Actor in _opponents:
 		if opponent.current_state != Actor.ActorState.DEAD:
 			living_opponents += 1
-	return "MODELED TACTICAL RUN  |  %s  |  %s  |  Ammo %s  |  Opponents %d  |  Player %d/%d  |  Opponents %d/%d" % [
+	var mode_label: String = "HISTORICAL SCENARIO" if historical_scenario_enabled else "MODELED TACTICAL RUN"
+	return "%s  |  %s  |  %s  |  Ammo %s  |  Opponents %d  |  Player %d/%d  |  Opponents %d/%d" % [
+		mode_label,
 		_objective_phase_name(), objective_message, _weapon.get_ammo_text(), living_opponents,
 		player_shots_fired, player_hits_landed, _opponent_shots_total(), _opponent_hits_total()
 	]
+
+
+func get_historical_status_text() -> String:
+	if _historical_director == null:
+		return ""
+	return _historical_director.get_status_text()
 
 
 ## Summarizes the opposing volume instead of logging one line per round.
@@ -352,6 +377,8 @@ func get_log_text(max_lines: int = 6) -> String:
 func _prepare_opponents(actors: Array[Actor]) -> void:
 	_opponents.clear()
 	_ai_controllers.clear()
+	if historical_scenario_enabled:
+		return
 	if selected_actor.profile == null or selected_actor.profile.faction != ActorProfile.Faction.SUSPECT:
 		return
 	for opponent_id: String in OPPONENT_IDS:
@@ -382,7 +409,10 @@ func _prepare_mission() -> void:
 	_random.seed = 1986
 	if selected_actor.profile == null or selected_actor.profile.actor_id != PLATT_ACTOR_ID:
 		objective_phase = ObjectivePhase.ENGAGE
-		objective_message = "Engage the opposing participants with live line-of-sight combat."
+		if historical_scenario_enabled:
+			objective_message = "Follow the source-labeled encounter, protect the agents, and resolve the subject vehicle phase."
+		else:
+			objective_message = "Engage the opposing participants with live line-of-sight combat."
 		return
 	objective_phase = ObjectivePhase.EXIT
 	objective_message = "Suppress nearby agents from the passenger seat, then exit through the driver-side window."
@@ -411,6 +441,38 @@ func _prepare_companion_platt(actors: Array[Actor]) -> void:
 	_record("COMPANION SUPPRESSION: Platt fires from the Monte Carlo before attempting his exit.")
 	_record("COMPANION: Platt automatically suppresses from the Monte Carlo before his escape route begins.")
 	_start_companion_traversal(platt)
+
+
+func _start_historical_scenario(actors: Array[Actor]) -> void:
+	_historical_director = HistoricalScenarioDirectorScript.new()
+	_historical_director.name = "HistoricalScenarioDirector"
+	add_child(_historical_director)
+	_historical_director.beat_resolved.connect(_on_historical_beat_resolved)
+	_historical_director.scenario_completed.connect(_on_historical_scenario_completed)
+	if not _historical_director.start(actors, selected_actor):
+		push_warning("Historical scenario could not load its source timeline.")
+
+
+func _on_historical_beat_resolved(event: TimelineEvent, result: String, detail: String) -> void:
+	var confidence_marker: String = " [ESTIMATED TIME]" if event.timestamp_confidence == TimelineEvent.TimestampConfidence.LOW else ""
+	var dispute_marker: String = " [DISPUTED]" if event.disputed else ""
+	var source_marker: String = event.source_account if not event.source_account.is_empty() else "source not recorded"
+	_record("HISTORICAL BEAT %s: %s - %s (%s)%s%s" % [
+		event.event_id,
+		result,
+		detail,
+		source_marker,
+		confidence_marker,
+		dispute_marker,
+	])
+
+func _on_historical_scenario_completed() -> void:
+	if is_complete or selected_actor == null:
+		return
+	objective_phase = ObjectivePhase.COMPLETE
+	is_complete = true
+	objective_message = "The source-labeled encounter reached its documented endpoint. Review the recorded divergences."
+	_record("HISTORICAL SCENARIO: reached the timeline endpoint. The factual baseline remains unchanged.")
 
 
 func _start_companion_traversal(platt: Actor) -> void:
@@ -723,6 +785,8 @@ func _fail(message: String) -> void:
 		return
 	_cancel_player_traversal()
 	_cancel_companion_traversal()
+	if _historical_director != null:
+		_historical_director.stop()
 	objective_phase = ObjectivePhase.FAILED
 	is_complete = true
 	objective_message = message

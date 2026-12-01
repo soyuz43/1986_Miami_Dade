@@ -1,5 +1,7 @@
 extends Node
 
+const HistoricalScenarioDirectorScript = preload("res://scripts/core/historical_scenario_director.gd")
+
 ## Headless verification for the live tactical mission systems.
 ##
 ## Run with:
@@ -30,6 +32,8 @@ func _run() -> void:
 	await _test_traversal_cancellation_and_failure()
 	await _test_reload_during_opening_burst()
 	await _test_real_controller_route()
+	await _test_historical_scenario_director()
+	await _test_historical_scenario_integration()
 	if _failures.is_empty():
 		print("VERIFY: PASS - tactical weapons, barriers, traversal, and mission flow are valid.")
 		get_tree().quit(0)
@@ -615,6 +619,69 @@ func _test_real_controller_route() -> void:
 	var blocked_position: Vector3 = platt.global_position
 	_check(not controller.move_actor(Vector3(0.0, 0.0, -0.25)), "locked controller rejects movement")
 	_check(platt.global_position.is_equal_approx(blocked_position), "locked controller leaves player position unchanged")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_historical_scenario_director() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -22.0), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.0, -22.45), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var mcneill: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var mireles: Actor = _create_actor("edmundo_mireles", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var hanlon: Actor = _create_actor("john_hanlon", Vector3(-8.2, 0.0, -20.5), mission_root)
+	var orrantia: Actor = _create_actor("gilbert_orrantia", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var risner: Actor = _create_actor("ronald_risner", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var actors: Array[Actor] = [
+		platt, matix, manauzzi, mcneill, mireles, grogan, dove, hanlon, orrantia, risner,
+	]
+	var director: Node = HistoricalScenarioDirectorScript.new()
+	mission_root.add_child(director)
+	_check(director.start(actors, hanlon, null, 60.0), "historical scenario director starts from the source timeline")
+	director.advance(0.0)
+	_check(director.modeled_shots_fired == 13, "opening fire beat emits the documented 13-round modeled burst")
+	_check(director.beat_log[0].get("event_id", "") == "phase_1_opening_fire", "opening fire is the first historical beat")
+	_check(director.beat_log[0].get("result", "") == "MODELED FIRE", "opening fire is labeled as modeled rather than factual")
+	director.advance(0.26)
+	_check(manauzzi.bleed_timer > 0.0, "sourced historical wound state reaches a non-player actor")
+	var wound_beat: Dictionary = {}
+	for beat: Dictionary in director.beat_log:
+		if beat.get("event_id", "") == "phase_1_manauzzi_wounded":
+			wound_beat = beat
+			break
+	_check(wound_beat.get("result", "") == "APPLIED", "sourced wound beat is applied and logged")
+	director.advance(5.0)
+	_check(not director.is_running, "historical scenario reaches the documented timeline endpoint")
+	_check(director.modeled_shots_fired >= 13, "modeled fire count remains visible across the encounter")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_historical_scenario_integration() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.0, -22.45), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [platt, matix, grogan, dove]
+	_check(showcase.start(mission_root, actors, platt, true), "historical scenario mission starts")
+	_check(showcase.historical_scenario_enabled, "historical scenario mode is enabled")
+	_check(showcase._historical_director != null, "historical scenario owns a source timeline director")
+	_check(showcase._ai_controllers.is_empty(), "historical scenario does not fall back to continuous random AI")
+	showcase._historical_director.advance(0.0)
+	_check(showcase.intervention_log.any(func(line: String) -> bool: return line.contains("PLAYER-CONTROLLED")), "player-controlled historical beats are logged instead of forced")
+	var first_log: String = showcase.get_log_text(40)
+	showcase.start(mission_root, actors, platt, true)
+	_check(showcase.get_log_text(40) != first_log, "historical scenario restart clears the previous run log")
+	_check(showcase._historical_director.beat_log.is_empty(), "historical scenario restart resets beat history")
 	mission_root.queue_free()
 	await get_tree().process_frame
 
