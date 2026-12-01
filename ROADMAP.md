@@ -4,7 +4,7 @@
 
 Build a playable, first-person scenario of the April 11, 1986 Miami shootout. The player chooses a participant and plays from that character's perspective while the other participants act through authored behavior and limited AI. A source-labeled historical replay remains available as a separate reference; player-driven outcomes are counterfactuals, not claims about what happened.
 
-The project now has a complete character-selection and crash-to-gunfight structure, two playable post-crash branches, faction-level objective resolution, and generated after-action reports. The next goal is to make the encounter coherent and legible from the player's perspective, then replace shared role behavior with genuinely distinct authored experiences.
+The project now has a complete character-selection and crash-to-gunfight structure, two playable post-crash branches, faction-level objective resolution, generated after-action reports, live divergence notifications, and a player-facing debrief. The next goal is to replace shared role behavior with genuinely distinct authored experiences while making the active objective guidance role-specific.
 
 ## Current Implementation
 
@@ -19,9 +19,12 @@ The project now has a complete character-selection and crash-to-gunfight structu
 - Tactical runs record objective status, terminal result, actor fate, elapsed time, and structured intervention events. Restarting clears the prior run state and reinitializes the same seeded scenario.
 - The after-action report generator compares the selected role, objective status, actor fate, source-labeled historical outcome, objective milestone, and true historical divergences. Non-divergence beat entries no longer produce false divergence reports.
 - Historical outcome matching handles honorific suffixes such as `Jr.`, allowing documented wounds to be matched to names including John F. Hanlon Jr. and Edmundo Mireles Jr.
-- Headless verifiers cover the title menu, crash sequence, historical spawns, simulation clock, timeline, tactical objectives, historical scenario behavior, after-action reports, and restart behavior.
+- A lightweight divergence HUD listens for historical beat failures during live Historical Scenario play and presents temporary `HISTORY ALTERED` notifications with a restrained fade.
+- A scene-backed debrief screen presents the historical baseline and player run side by side, lists up to three key divergences, retains the `SEPARATE FROM BASELINE` framing, and offers restart or return-to-menu actions.
+- Tactical runs now transition from every terminal outcome into the debrief while preserving the generated after-action report and the source-labeled baseline separation.
+- Headless verifiers cover the title menu, crash sequence, historical spawns, simulation clock, timeline, tactical objectives, historical scenario behavior, after-action reports, restart behavior, divergence HUD presentation, and debrief rendering.
 
-Both playable branches remain vertical slices. The generated after-action report is not yet presented as a dedicated player-facing report. Runs are not persisted across sessions, most non-Platt roles still share faction-level behavior, several FBI roles still share a generic combat prompt, and combat damage, cover, movement, and suppressive fire remain simplified gameplay approximations.
+Both playable branches remain vertical slices. Runs are not persisted across sessions, most non-Platt roles still share faction-level behavior, several FBI roles still share a generic combat prompt, the debrief currently emphasizes outcomes and divergences rather than a full event timeline, and combat damage, cover, movement, and suppressive fire remain simplified gameplay approximations.
 
 ## Milestone Status
 
@@ -34,7 +37,9 @@ Both playable branches remain vertical slices. The generated after-action report
 | Live tactical sandbox | Vertical slice complete | AI, cover, suppression, wounds, and objective pacing are simplified. |
 | Faction-level objective resolution | Complete | Subject escape and FBI neutralize-and-survive resolve correctly, but individual agent goals are not yet distinct. |
 | Structured tactical run state | Complete | Runs are currently in memory only. |
-| After-action report generation | Complete | The report is generated and verifier-tested but not exposed in a dedicated results screen. |
+| After-action report generation | Complete | The report is generated, verifier-tested, and presented in the debrief screen. |
+| Live divergence presentation | Complete | Notifications identify failed historical beats but do not yet include a compact in-HUD divergence history. |
+| Player-facing debrief | Complete | The screen presents outcomes and three key divergences but does not yet expose a full event timeline or export. |
 | Persistent run history and export | Not started | No run record is saved, listed, imported, or exported. |
 | Distinct authored role experiences | Not started | One selected character is playable per run, and most roles share generic prompts or scripted behavior. |
 
@@ -52,10 +57,9 @@ Both playable branches remain vertical slices. The generated after-action report
 
 ### P0 — Make the Tactical Loop Complete and Player-Visible
 
-Turn the current tactical state machine into a clear start-to-results loop without yet expanding the simulation scope.
+The tactical state machine now has a clear start-to-results loop. The remaining work is objective-specific presentation and distinct role flows.
 
-- Add a dedicated end-of-run screen that presents the objective result, actor fate, elapsed time, key actions, baseline comparison, and recorded divergences from the generated after-action report.
-- Ensure every terminal state has one clear presentation: objective met, killed, incapacitated, timeout, timeline ended, or failed.
+- Keep the completed debrief presentation for objective met, killed, incapacitated, timeout, timeline ended, or failed runs.
 - Remove generic faction prompts from the active HUD when a role-specific message is available.
 - Make the objective marker and prompt describe the selected role's actual objective rather than the legacy suspect escape route.
 - Verify the complete loop for both a subject role and an FBI role in modeled and Historical Scenario modes.
@@ -123,11 +127,10 @@ Polish the encounter after the play loop, role flows, and run records are workin
 
 ## Immediate Next Work
 
-1. Add a dedicated tactical results screen that renders the existing after-action report.
-2. Correct remaining objective marker and HUD copy so every branch displays the selected role's active goal.
-3. Complete and verify the Matix subject escape flow, then define the first role-specific FBI-agent flow.
-4. Introduce a versioned run-record schema and local persistence for completed runs.
-5. Add a run-history and export flow, then define deterministic replay expectations from the recorded inputs.
-6. Expand Historical Scenario beats and authored NPC reactions only after the results and persistence loop is usable.
+1. Correct remaining objective marker and HUD copy so every branch displays the selected role's active goal.
+2. Complete and verify the Matix subject escape flow, then define the first role-specific FBI-agent flow.
+3. Introduce a versioned run-record schema and local persistence for completed runs.
+4. Add a run-history and export flow, then define deterministic replay expectations from the recorded inputs.
+5. Expand Historical Scenario beats and authored NPC reactions now that the presentation and persistence loop is usable.
 
 See `README.md` for current controls, limitations, and verification commands. Historical source reconciliation remains in `docs/RESEARCH_timeline.md`, `docs/RESEARCH_spawns.md`, and `docs/RESEARCH_crash.md`.

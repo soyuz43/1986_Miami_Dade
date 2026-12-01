@@ -8,6 +8,7 @@ const HistoricalScenarioDirectorScript = preload("res://scripts/core/historical_
 ##   godot --headless --path . res://scenes/tactical_mission_verifier.tscn
 
 var _failures: Array[String] = []
+var _finished_report: Dictionary = {}
 
 
 func _ready() -> void:
@@ -177,6 +178,9 @@ func _test_mission_flow() -> void:
 	var showcase: TacticalShowcase = TacticalShowcase.new()
 	mission_root.add_child(showcase)
 	await get_tree().process_frame
+	showcase.tactical_run_finished.connect(func(report: Dictionary) -> void:
+		_finished_report = report.duplicate(true)
+	)
 	var actors: Array[Actor] = [platt, matix, grogan, dove]
 	_check(showcase.start(mission_root, actors, platt), "Platt mission starts")
 	showcase.set_process(false)
@@ -204,6 +208,7 @@ func _test_mission_flow() -> void:
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.COMPLETE, "reaching the Buick completes the mission")
 	_check(showcase.tactical_run.is_ended, "mission completion finalizes the tactical run")
 	_check(showcase.after_action_report.get("valid", false), "mission completion generates a valid AAR")
+	_check(_finished_report.get("valid", false), "mission completion emits the AAR for presentation")
 	_check(
 		showcase.after_action_report.get("objective", {}).get("status", "") == "SUCCEEDED",
 		"AAR records the completed suspect escape objective"

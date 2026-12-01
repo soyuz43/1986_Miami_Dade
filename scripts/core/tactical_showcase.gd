@@ -3,6 +3,9 @@ extends Node
 
 const HistoricalScenarioDirectorScript = preload("res://scripts/core/historical_scenario_director.gd")
 
+signal historical_divergence_detected(timestamp_seconds: float, title: String, detail: String)
+signal tactical_run_finished(report: Dictionary)
+
 ## Live tactical branch for the Miami shootout graybox.
 ##
 ## This intentionally sits outside SimulationManager. Baseline replay remains
@@ -492,6 +495,12 @@ func _on_historical_beat_resolved(event: TimelineEvent, result: String, detail: 
 	var confidence_marker: String = " [ESTIMATED TIME]" if event.timestamp_confidence == TimelineEvent.TimestampConfidence.LOW else ""
 	var dispute_marker: String = " [DISPUTED]" if event.disputed else ""
 	var source_marker: String = event.source_account if not event.source_account.is_empty() else "source not recorded"
+	if result in ["SKIPPED", "DIVERGED"]:
+		historical_divergence_detected.emit(
+			event.timestamp_seconds,
+			event.description,
+			detail
+		)
 	_record("HISTORICAL BEAT %s: %s - %s (%s)%s%s" % [
 		event.event_id,
 		result,
@@ -938,6 +947,7 @@ func _finalize_tactical_run(
 		null,
 		divergence_log
 	)
+	tactical_run_finished.emit(after_action_report.duplicate(true))
 
 
 func _cancel_player_traversal() -> void:
