@@ -133,7 +133,7 @@ func execute_event(event: TimelineEvent) -> String:
 					push_warning("MOVE_TO event '%s' has an invalid 'stand_after_waypoint'." % event.event_id)
 					return "INVALID_PATH"
 				var arrive_seated: bool = str(event.parameters.get("arrival_posture", "standing")).to_lower() == "seated"
-				var face_travel_direction: bool = false
+				var face_travel_direction: bool = true
 				if event.parameters.has("face_travel_direction"):
 					var facing_value: Variant = event.parameters["face_travel_direction"]
 					if not (facing_value is bool):

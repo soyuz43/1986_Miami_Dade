@@ -23,6 +23,7 @@ func _ready() -> void:
 func _run() -> void:
 	var occupants: Array[SceneOccupant] = CrashRoster.build_occupants()
 	var playable_roles: Array[SceneOccupant] = GameSession.get_playable_roles()
+	await _test_character_and_interior_presentation()
 	_check(playable_roles.size() == occupants.size(), "all roster participants can be selected")
 	var spawns: Array[HistoricalSpawn] = HistoricalSpawnLayout.build(
 		HistoricalSpawnLayout.Phase.GUNFIGHT_OPENING
@@ -133,6 +134,68 @@ func _run() -> void:
 	for failure: String in _failures:
 		printerr("VERIFY: FAIL - %s" % failure)
 	get_tree().quit(1)
+
+
+func _test_character_and_interior_presentation() -> void:
+	var actor: Actor = Actor.new()
+	actor.name = "CharacterPresentationTest"
+	actor.profile = ActorProfileRegistry.get_profile("michael_platt")
+	add_child(actor)
+	await get_tree().process_frame
+	actor.set_seated(true, 0.0)
+	HistoricalSpawnSystem.add_actor_visual(actor)
+
+	var visual_pivot: CharacterVisual = actor.get_node_or_null("VisualPivot") as CharacterVisual
+	_check(visual_pivot != null, "visible actors use the shared character presentation")
+	if visual_pivot == null:
+		actor.queue_free()
+		return
+	_check(visual_pivot.get_node_or_null("Face/Nose") != null, "character face provides an explicit forward direction")
+	_check(visual_pivot.get_node_or_null("LeftArmPivot/LeftUpperArm") != null, "character includes connected arm geometry")
+	_check(visual_pivot.get_node_or_null("RightLegPivot/RightKneePivot/RightShin") != null, "character includes connected leg geometry")
+	_check(visual_pivot.is_seat_belt_visible(), "seated occupants display an automotive seat belt")
+
+	actor.set_climb_progress(0.75)
+	var left_arm: Node3D = visual_pivot.get_node_or_null("LeftArmPivot") as Node3D
+	var right_leg: Node3D = visual_pivot.get_node_or_null("RightLegPivot") as Node3D
+	_check(actor.get_climb_progress() > 0.5, "climb progress reaches the character presentation")
+	_check(left_arm != null and absf(left_arm.rotation.x) > 0.5, "climb pose raises and braces the arms")
+	_check(right_leg != null and absf(right_leg.rotation.x) > 0.1, "climb pose bends the legs instead of flattening the character")
+	_check(is_zero_approx(visual_pivot.rotation.z), "active climbing keeps the character upright")
+
+	actor.global_rotation.y = 0.0
+	actor.face_world_position(Vector3(0.0, 0.0, -10.0))
+	_check(is_zero_approx(actor.global_rotation.y), "actor keeps forward facing along negative Z")
+	actor.face_world_position(Vector3(10.0, 0.0, 0.0))
+	_check(is_equal_approx(actor.global_rotation.y, -PI * 0.5), "actor turns toward a lateral target")
+	actor.queue_free()
+	await get_tree().process_frame
+
+	var spec: CrashVehicleSpec = CrashLayout.build_vehicle_specs()[CrashRoster.VEHICLE_SUBJECT] as CrashVehicleSpec
+	var vehicle: Node3D = CrashVehicleFactory.create_vehicle(
+		spec.length,
+		spec.width,
+		spec.body_color,
+		spec.roof_color,
+		CrashVehicleFactory.DEFAULT_WHEEL_RADIUS,
+		spec.seats
+	)
+	add_child(vehicle)
+	await get_tree().process_frame
+	var cabin: Node3D = vehicle.get_node_or_null("Cabin") as Node3D
+	_check(cabin != null, "vehicle factory creates a modeled cabin")
+	if cabin != null:
+		_check(cabin.get_node_or_null("Dashboard/DashboardBody") != null, "cabin includes a dashboard")
+		_check(cabin.get_node_or_null("DoorCardLeft") != null and cabin.get_node_or_null("ArmrestLeft") != null, "cabin includes a left door card and armrest")
+		_check(cabin.get_node_or_null("DoorCardRight") != null and cabin.get_node_or_null("ArmrestRight") != null, "cabin includes a right door card and armrest")
+		_check(cabin.get_node_or_null("Dashboard/CenterConsole") != null, "cabin includes a center console")
+		var seat: Node3D = cabin.get_node_or_null("InteriorSeat_%d" % int(SeatAnchor.SeatId.DRIVER)) as Node3D
+		_check(seat != null, "vehicle includes an authored driver seat")
+		if seat != null:
+			for component_name: String in ["SeatBase", "Cushion", "Backrest", "Headrest", "LeftBolster", "RightBolster"]:
+				_check(seat.get_node_or_null(component_name) != null, "driver seat includes %s" % component_name)
+	vehicle.queue_free()
+	await get_tree().process_frame
 
 
 func _check_handoff(scene: CrashScene, occupant: SceneOccupant, handoff_name: String) -> void:

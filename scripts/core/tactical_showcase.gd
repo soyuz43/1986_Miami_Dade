@@ -312,10 +312,13 @@ func request_vault() -> bool:
 	var midpoint: Vector3 = start_position.lerp(VAULT_END_POSITION, 0.5) + Vector3.UP * 1.15
 	var tween: Tween = create_tween()
 	_active_tween = tween
+	tween.tween_callback(Callable(selected_actor, "set_climb_style").bind("hood_vault"))
 	tween.tween_property(selected_actor, "global_position", midpoint, 0.34)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.0, 1.0, 0.34)
 	tween.tween_property(selected_actor, "global_position", VAULT_END_POSITION, 0.38)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 1.0, 0.0, 0.38)
 	tween.tween_callback(_finish_vault)
-	_record("VAULT: Platt rolls across the Cutlass hood under fire.")
+	_record("VAULT: Platt climbs over the Cutlass hood under fire.")
 	return true
 
 
@@ -339,10 +342,15 @@ func request_window_exit() -> bool:
 		tween.tween_callback(_fire_suppression_round.bind(selected_actor, _weapon, true))
 		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
 	tween.tween_callback(_show_blocked_door_feedback)
+	tween.tween_callback(Callable(selected_actor, "set_climb_style").bind("window_exit"))
 	tween.tween_property(selected_actor, "global_position", passenger_seat_position, 0.35)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.0, 0.35, 0.35)
 	tween.tween_property(selected_actor, "global_position", WINDOW_THROUGH_POSITION, 0.35)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.35, 1.0, 0.35)
 	tween.tween_property(selected_actor, "global_position", WINDOW_CLEAR_POSITION, 0.35)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 1.0, 0.25, 0.35)
 	tween.tween_property(selected_actor, "global_position", WINDOW_EXIT_POSITION, 0.35)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.25, 0.0, 0.35)
 	tween.tween_callback(_finish_window_exit)
 	return true
 
@@ -649,14 +657,22 @@ func _queue_companion_traversal(
 		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_callback(_start_companion_window_exit.bind(platt))
+	tween.tween_callback(Callable(platt, "set_climb_style").bind("window_exit"))
 	tween.tween_property(platt, "global_position", passenger_seat_position, 0.35)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.0, 0.35, 0.35)
 	tween.tween_property(platt, "global_position", WINDOW_THROUGH_POSITION, 0.35)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.35, 1.0, 0.35)
 	tween.tween_property(platt, "global_position", WINDOW_CLEAR_POSITION, 0.35)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 1.0, 0.25, 0.35)
 	tween.tween_property(platt, "global_position", WINDOW_EXIT_POSITION, 0.35)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.25, 0.0, 0.35)
 	tween.tween_callback(_finish_companion_window_exit.bind(platt))
 	tween.tween_property(platt, "global_position", VAULT_START_POSITION, 0.20)
+	tween.tween_callback(Callable(platt, "set_climb_style").bind("hood_vault"))
 	tween.tween_property(platt, "global_position", vault_midpoint, 0.34)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.0, 1.0, 0.34)
 	tween.tween_property(platt, "global_position", VAULT_END_POSITION, 0.38)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 1.0, 0.0, 0.38)
 	tween.tween_callback(_finish_companion_vault.bind(platt))
 	tween.tween_property(platt, "global_position", COVER_POSITION, 0.50)
 	tween.tween_callback(_finish_companion_traversal.bind(platt))
@@ -825,6 +841,9 @@ func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime, player_side: 
 		player_shots_fired += 1
 	else:
 		_opponent_suppression_shots_fired += 1
+	var suppression_aim: Vector3 = _suppression_target.global_position + Vector3.UP * _suppression_target.get_eye_height() \
+		if _suppression_target != null else (actor.global_position + actor.global_transform.basis.z * -8.0)
+	actor.trigger_fire_pose(suppression_aim)
 	_play_suppression_flash(actor)
 
 

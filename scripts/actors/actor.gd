@@ -65,6 +65,13 @@ var _posture_target_height: float = AGENT_BODY_HEIGHT
 var _posture_transition_duration: float = 0.0
 var _posture_transition_elapsed: float = 0.0
 var _death_fall_progress: float = 0.0
+var _climb_progress: float = 0.0
+var _climb_style: String = "climb"
+var _last_visual_position: Vector3 = Vector3.ZERO
+var _visual_position_ready: bool = false
+var _sim_velocity: Vector3 = Vector3.ZERO
+var _visual_stepped_in_sim: bool = false
+var _reloading_visual: bool = false
 
 func _ready() -> void:
 	if profile == null:
@@ -79,13 +86,15 @@ func _ready() -> void:
 
 	if current_health <= 0.0:
 		current_state = ActorState.DEAD
+	_last_visual_position = global_position
+	_visual_position_ready = true
 
 func _process(delta: float) -> void:
 	if current_state == ActorState.DEAD:
 		_advance_death_fall(delta)
-	if simulation_clock_controlled:
-		return
-	advance_simulation(delta)
+	if not simulation_clock_controlled:
+		advance_simulation(delta)
+	_advance_visual_presentation(delta)
 
 
 func set_seated(value: bool, transition_duration: float = POSTURE_TRANSITION_DURATION) -> void:
@@ -160,11 +169,19 @@ func get_or_create_visual_pivot() -> Node3D:
 	var visual_pivot: Node3D = get_node_or_null("VisualPivot") as Node3D
 	if visual_pivot != null:
 		return visual_pivot
-	visual_pivot = Node3D.new()
+	visual_pivot = CharacterVisual.new()
 	visual_pivot.name = "VisualPivot"
 	visual_pivot.position.y = VISUAL_PIVOT_HEIGHT
 	add_child(visual_pivot)
 	return visual_pivot
+
+
+func face_world_position(target_position: Vector3) -> void:
+	var direction: Vector3 = target_position - global_position
+	direction.y = 0.0
+	if direction.length_squared() <= 0.0001:
+		return
+	global_rotation.y = atan2(-direction.x, -direction.z)
 
 
 func ensure_agent_collider() -> void:
@@ -187,9 +204,16 @@ func ensure_agent_collider() -> void:
 
 func advance_simulation(delta: float) -> void:
 	var elapsed_delta: float = maxf(delta, 0.0)
+	var pos_before: Vector3 = global_position
 	_advance_posture(elapsed_delta)
 	if move_duration > 0.0:
 		_step_move(elapsed_delta)
+	if simulation_clock_controlled and elapsed_delta > 0.0:
+		_sim_velocity = (global_position - pos_before) / elapsed_delta
+		var visual: CharacterVisual = get_node_or_null("VisualPivot") as CharacterVisual
+		if visual != null:
+			visual.advance_animation(elapsed_delta, _sim_velocity, true)
+			_visual_stepped_in_sim = true
 	if not _is_bleeding():
 		return
 
@@ -374,8 +398,10 @@ func restore_state_snapshot(snapshot: Dictionary) -> void:
 		move_path = [move_start_position, move_target_position]
 		move_path_distance = move_start_position.distance_to(move_target_position)
 	_death_fall_progress = 1.0 if current_state == ActorState.DEAD else 0.0
+	_reloading_visual = current_state == ActorState.RELOADING
 	_sync_body_height()
 	_sync_death_pose()
+	sync_visual_state()
 
 func reset_runtime_state() -> void:
 	_cancel_move()
@@ -393,8 +419,16 @@ func reset_runtime_state() -> void:
 	_posture_transition_duration = 0.0
 	_posture_transition_elapsed = 0.0
 	_death_fall_progress = 0.0
+	_climb_progress = 0.0
+	_climb_style = "climb"
+	_reloading_visual = false
+	_last_visual_position = global_position
+	_visual_position_ready = true
+	_sim_velocity = Vector3.ZERO
+	_visual_stepped_in_sim = false
 	_sync_body_height()
 	_sync_death_pose()
+	sync_visual_state()
 
 func take_damage(damage: float, hit_location: String) -> void:
 	var actor_name: String = _get_display_name()
@@ -423,6 +457,7 @@ func take_damage(damage: float, hit_location: String) -> void:
 		current_state = ActorState.WOUNDED
 		bleed_timer = maxf(wound_result.bleed_timer, 0.0)
 		motor_degradation = clampf(wound_result.motor_degradation, 0.0, 1.0)
+	sync_visual_state()
 
 	print("[T:%.2f] %s takes %.1f damage to %s. Health: %.1f -> %.1f (%s)." % [
 		_get_simulation_time(),
@@ -520,25 +555,96 @@ func _sync_body_height() -> void:
 	var visual_pivot: Node3D = get_node_or_null("VisualPivot") as Node3D
 	if visual_pivot == null:
 		return
-	var body: MeshInstance3D = visual_pivot.get_node_or_null("Body") as MeshInstance3D
-	if body != null and body.mesh is CapsuleMesh:
-		var body_mesh: CapsuleMesh = body.mesh as CapsuleMesh
-		body_mesh.height = body_height
-		body.position.y = body_height * 0.5 - VISUAL_PIVOT_HEIGHT
-	var head: Node3D = visual_pivot.get_node_or_null("Head") as Node3D
-	if head != null:
-		head.position.y = minf(HEAD_BODY_TOP, body_height - 0.10) - VISUAL_PIVOT_HEIGHT
-	var label: Node3D = visual_pivot.get_node_or_null("Name") as Node3D
-	if label != null:
-		label.position.y = body_height + 0.35 - VISUAL_PIVOT_HEIGHT
-	var weapon: Node3D = visual_pivot.get_node_or_null("Weapon") as Node3D
-	if weapon != null:
-		weapon.position.y = body_height * 0.66 - VISUAL_PIVOT_HEIGHT
+	if visual_pivot.has_method("sync_posture"):
+		visual_pivot.call("sync_posture", posture == Posture.SEATED, body_height, posture)
+	if not (visual_pivot is CharacterVisual):
+		var body: MeshInstance3D = visual_pivot.get_node_or_null("Body") as MeshInstance3D
+		if body != null and body.mesh is CapsuleMesh:
+			var body_mesh: CapsuleMesh = body.mesh as CapsuleMesh
+			body_mesh.height = body_height
+			body.position.y = body_height * 0.5 - VISUAL_PIVOT_HEIGHT
+		var head: Node3D = visual_pivot.get_node_or_null("Head") as Node3D
+		if head != null:
+			head.position.y = minf(HEAD_BODY_TOP, body_height - 0.10) - VISUAL_PIVOT_HEIGHT
+		var label: Node3D = visual_pivot.get_node_or_null("Name") as Node3D
+		if label != null:
+			label.position.y = body_height + 0.35 - VISUAL_PIVOT_HEIGHT
+		var weapon: Node3D = visual_pivot.get_node_or_null("Weapon") as Node3D
+		if weapon != null:
+			weapon.position.y = body_height * 0.66 - VISUAL_PIVOT_HEIGHT
 	var collision: CollisionShape3D = visual_pivot.get_node_or_null("AgentCollider/CollisionShape3D") as CollisionShape3D
 	if collision != null and collision.shape is CapsuleShape3D:
 		var capsule: CapsuleShape3D = collision.shape as CapsuleShape3D
 		capsule.height = body_height
 		collision.position.y = body_height * 0.5 - VISUAL_PIVOT_HEIGHT
+
+
+func set_climb_progress(value: float) -> void:
+	_climb_progress = clampf(value, 0.0, 1.0)
+	var visual_pivot: Node3D = get_node_or_null("VisualPivot") as Node3D
+	if visual_pivot != null and visual_pivot.has_method("set_climb_progress"):
+		visual_pivot.call("set_climb_progress", _climb_progress)
+
+
+func get_climb_progress() -> float:
+	return _climb_progress
+
+
+func set_climb_style(style: String) -> void:
+	_climb_style = style if not style.is_empty() else "climb"
+	var visual_pivot: Node3D = get_node_or_null("VisualPivot") as Node3D
+	if visual_pivot != null and visual_pivot.has_method("set_climb_style"):
+		visual_pivot.call("set_climb_style", _climb_style)
+
+
+func set_reloading(active: bool) -> void:
+	_reloading_visual = active
+	var visual_pivot: Node3D = get_node_or_null("VisualPivot") as Node3D
+	if visual_pivot != null and visual_pivot.has_method("set_reloading"):
+		visual_pivot.call("set_reloading", active)
+
+
+func set_aiming(active: bool, target_world_position: Vector3 = Vector3.ZERO) -> void:
+	var visual_pivot: Node3D = get_node_or_null("VisualPivot") as Node3D
+	if visual_pivot != null and visual_pivot.has_method("set_aiming"):
+		visual_pivot.call("set_aiming", active, target_world_position)
+
+
+func trigger_fire_pose(target_world_position: Vector3 = Vector3.ZERO) -> void:
+	var visual_pivot: Node3D = get_node_or_null("VisualPivot") as Node3D
+	if visual_pivot != null and visual_pivot.has_method("trigger_fire_pose"):
+		visual_pivot.call("trigger_fire_pose", target_world_position)
+
+
+func sync_visual_state() -> void:
+	var visual: CharacterVisual = get_node_or_null("VisualPivot") as CharacterVisual
+	if visual == null:
+		return
+	visual.set_weapon_data(current_weapon)
+	visual.set_actor_state(current_state, motor_degradation)
+	visual.sync_posture(posture == Posture.SEATED, body_height, posture)
+	visual.set_climb_style(_climb_style)
+	visual.set_climb_progress(_climb_progress)
+	visual.set_reloading(_reloading_visual)
+
+
+func _advance_visual_presentation(delta: float) -> void:
+	var visual: CharacterVisual = get_node_or_null("VisualPivot") as CharacterVisual
+	if visual == null:
+		_last_visual_position = global_position
+		_visual_position_ready = true
+		_visual_stepped_in_sim = false
+		return
+	var velocity: Vector3 = Vector3.ZERO
+	if _visual_position_ready and delta > 0.0:
+		velocity = (global_position - _last_visual_position) / delta
+	_last_visual_position = global_position
+	_visual_position_ready = true
+	if velocity.length_squared() < 0.0001 and _visual_stepped_in_sim:
+		velocity = _sim_velocity
+	var advance_phase: bool = not _visual_stepped_in_sim
+	_visual_stepped_in_sim = false
+	visual.advance_animation(delta, velocity, advance_phase)
 
 
 func movement_speed() -> float:
@@ -550,8 +656,10 @@ func reload_weapon() -> bool:
 	if current_weapon == null or current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
 		return false
 	current_ammo = maxi(current_weapon.magazine_size, 0)
+	_reloading_visual = false
 	if current_state == ActorState.RELOADING:
 		current_state = ActorState.IDLE
+	sync_visual_state()
 	return true
 
 func set_actor_state(new_state: ActorState) -> void:
@@ -559,6 +667,7 @@ func set_actor_state(new_state: ActorState) -> void:
 	current_state = new_state
 	if current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
 		_cancel_move()
+		_reloading_visual = false
 		if previous_state != current_state:
 			terminal_state_entered.emit(self, current_state)
 	if current_state == ActorState.DEAD:
@@ -567,6 +676,7 @@ func set_actor_state(new_state: ActorState) -> void:
 	else:
 		_death_fall_progress = 0.0
 	_sync_death_pose()
+	sync_visual_state()
 
 
 func _advance_death_fall(delta: float) -> void:
@@ -587,6 +697,8 @@ func _sync_death_pose() -> void:
 		fall_amount = 0.0
 	var eased_fall: float = fall_amount * fall_amount * (3.0 - 2.0 * fall_amount)
 	visual_pivot.rotation.z = DEATH_FALL_ANGLE * eased_fall
+	if visual_pivot.has_method("set_death_progress"):
+		visual_pivot.call("set_death_progress", eased_fall)
 
 
 func _ensure_dead_standin() -> void:
@@ -624,6 +736,7 @@ func transition_weapon(weapon_slot: String) -> bool:
 		return false
 	current_weapon = selected_weapon
 	current_ammo = maxi(current_weapon.magazine_size, 0)
+	sync_visual_state()
 	return true
 
 func fire_weapon(target: Node3D) -> bool:
@@ -666,6 +779,7 @@ func fire_weapon(target: Node3D) -> bool:
 		ZERO_BARRIER_DENSITY
 	)
 	current_ammo -= 1
+	trigger_fire_pose(target.global_position + Vector3.UP * 1.0)
 
 	if shot_result.hit_success:
 		print("  -> SHOT FIRED. HIT! Location: %s, Damage: %.1f. Ammunition remaining: %d." % [

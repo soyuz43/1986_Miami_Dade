@@ -404,6 +404,7 @@ func _resolve_fire_beat(event: TimelineEvent) -> void:
 		shooter.current_ammo = runtime.ammo
 		var origin: Vector3 = shooter.global_position + Vector3.UP * shooter.get_eye_height()
 		var target_position: Vector3 = target.global_position + Vector3.UP * (target.get_body_height() * 0.62)
+		shooter.trigger_fire_pose(target_position)
 		var direction: Vector3 = runtime.apply_spread((target_position - origin).normalized())
 		var result: LiveShotResult = ShotResolver.resolve(
 			shooter.get_world_3d(),

@@ -195,6 +195,9 @@ func _test_mission_flow() -> void:
 	_check(matix.posture == Actor.Posture.SEATED, "Matix retains his historical seated posture")
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.EXIT, "mission begins at the driver-side window exit")
 	_check(showcase.request_window_exit(), "driver-side window exit is available at mission start")
+	await get_tree().create_timer(1.8).timeout
+	_check(platt.get_climb_progress() > 0.0, "Platt enters an articulated climb pose while leaving the vehicle")
+	_check(is_zero_approx(platt.global_rotation.z), "Platt stays upright during the window climb")
 	await get_tree().create_timer(3.1).timeout
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.HOOD, "window exit advances to hood crossing")
 	platt.global_position = TacticalShowcase.VAULT_START_POSITION

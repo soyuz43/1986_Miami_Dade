@@ -66,11 +66,17 @@ func tick(delta: float) -> bool:
 		return false
 	if weapon.ammo <= 0:
 		weapon.start_reload()
+		actor.set_reloading(weapon.is_reloading())
 		return false
+	actor.set_reloading(weapon.is_reloading())
 	if fire_cooldown > 0.0 or not weapon.can_fire():
+		var passive_target: Vector3 = _target_torso_position()
+		actor.face_world_position(passive_target)
+		actor.set_aiming(_has_sighting, passive_target)
 		return false
 	var origin: Vector3 = actor.global_position + Vector3.UP * actor.get_eye_height()
 	var target_position: Vector3 = _target_torso_position()
+	actor.face_world_position(target_position)
 	if _line_of_sight_blocked(origin, target_position):
 		_has_sighting = false
 	else:
@@ -84,10 +90,12 @@ func tick(delta: float) -> bool:
 			target_position, clampf(accuracy, 0.0, 1.0)
 		)
 		_last_known_target_position = target_position
+	actor.set_aiming(true, aim_position)
 	if not weapon.try_fire():
 		return false
 	fire_cooldown = _next_fire_delay()
 	actor.current_ammo = weapon.ammo
+	actor.trigger_fire_pose(aim_position)
 	shots_fired += 1
 	var direction: Vector3 = weapon.apply_spread(
 		(aim_position - origin).normalized(), SUPPRESSIVE_SPREAD_DEGREES
