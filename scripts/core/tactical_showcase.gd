@@ -109,11 +109,6 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 		target_actor = _find_nearest_opponent(actors, selected_actor)
 	if target_actor == null:
 		return false
-	if selected_actor.profile == null or selected_actor.profile.actor_id != "michael_platt":
-		var player_x: float = 6.0 if selected_actor.profile.faction == ActorProfile.Faction.FBI else -6.0
-		selected_actor.global_position = Vector3(player_x, 0.0, -15.8)
-		selected_actor.set_seated(false, 0.0)
-
 	_last_logged_position = selected_actor.global_position
 	_record("START: %s enters a separate live tactical run." % _actor_name(selected_actor))
 	if selected_actor.current_weapon == null and selected_actor.profile != null:
@@ -359,19 +354,10 @@ func _prepare_opponents(actors: Array[Actor]) -> void:
 	_ai_controllers.clear()
 	if selected_actor.profile == null or selected_actor.profile.faction != ActorProfile.Faction.SUSPECT:
 		return
-	var opponent_ids: Array[String] = []
-	var positions: Dictionary = {}
-	opponent_ids = OPPONENT_IDS.duplicate()
-	positions = {
-		"benjamin_grogan": Vector3(-3.25, 0.0, -15.45),
-		"jerry_dove": Vector3(-3.25, 0.0, -16.55),
-	}
-	for opponent_id: String in opponent_ids:
+	for opponent_id: String in OPPONENT_IDS:
 		var opponent: Actor = _find_actor(actors, opponent_id)
 		if opponent == null or opponent == selected_actor:
 			continue
-		opponent.global_position = positions.get(opponent_id, opponent.global_position)
-		opponent.set_seated(false, 0.0)
 		if opponent.current_state == Actor.ActorState.DEAD:
 			opponent.set_actor_state(Actor.ActorState.IDLE)
 			var visual_pivot: Node3D = opponent.get_node_or_null("VisualPivot") as Node3D
@@ -395,16 +381,9 @@ func _prepare_mission() -> void:
 	_vaulting = false
 	_random.seed = 1986
 	if selected_actor.profile == null or selected_actor.profile.actor_id != PLATT_ACTOR_ID:
-		selected_actor.set_seated(false, 0.0)
 		objective_phase = ObjectivePhase.ENGAGE
 		objective_message = "Engage the opposing participants with live line-of-sight combat."
 		return
-	var subject_vehicle: Node3D = selected_actor.get_parent().find_child(
-		CrashRoster.VEHICLE_SUBJECT, true, false
-	) as Node3D
-	if subject_vehicle != null:
-		selected_actor.global_position = subject_vehicle.to_global(PASSENGER_SEAT_LOCAL_POSITION)
-	selected_actor.set_seated(true, 0.0)
 	objective_phase = ObjectivePhase.EXIT
 	objective_message = "Suppress nearby agents from the passenger seat, then exit through the driver-side window."
 	_record("MODELED SEAT ASSIGNMENT: Matix drives the Monte Carlo; Platt occupies the front passenger seat.")
@@ -426,14 +405,6 @@ func _prepare_companion_platt(actors: Array[Actor]) -> void:
 	if platt.current_weapon == null:
 		platt.current_weapon = platt.profile.starting_weapon
 	platt.current_ammo = platt.current_weapon.magazine_size if platt.current_weapon != null else 0
-	var subject_vehicle: Node3D = selected_actor.get_parent().find_child(
-		CrashRoster.VEHICLE_SUBJECT, true, false
-	) as Node3D
-	if subject_vehicle != null:
-		platt.global_position = subject_vehicle.to_global(PASSENGER_SEAT_LOCAL_POSITION)
-	else:
-		platt.global_position = WINDOW_EXIT_POSITION
-	platt.set_seated(true, 0.0)
 	HistoricalSpawnSystem.add_actor_visual(platt)
 	_suppression_target = _find_suppression_target(actors)
 	_companion_suppression_runtime.configure(platt, 1986, true)

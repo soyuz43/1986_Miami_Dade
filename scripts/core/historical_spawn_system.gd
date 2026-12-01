@@ -54,6 +54,20 @@ static func clear_actors(parent: Node3D) -> void:
 			child.free()
 
 
+static func restore_gunfight_opening_spawns(actors: Array[Actor], sequence: CrashSequence) -> void:
+	if sequence == null:
+		return
+	for spawn: HistoricalSpawn in HistoricalSpawnLayout.build(
+		HistoricalSpawnLayout.Phase.GUNFIGHT_OPENING
+	):
+		for actor: Actor in actors:
+			if actor.profile == null or actor.profile.actor_id != spawn.occupant_id:
+				continue
+			_apply_spawn_transform(actor, spawn, sequence)
+			actor.set_seated(spawn.kind == HistoricalSpawn.Kind.VEHICLE_SEAT, 0.0)
+			break
+
+
 static func add_actor_visual(actor: Actor) -> void:
 	if actor == null:
 		return

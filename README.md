@@ -71,7 +71,7 @@ new-game-project/
 |   |-- RESEARCH_crash.md        # Source extraction, vehicle roles, disagreements
 |   |-- SCENE_COORDINATES.md    # Coordinate frame, graybox dimensions, uncertainties
 |-- scripts/
-|   |-- core/                    # Simulation engine (Milestone 2+)
+|   |-- core/                    # Simulation, actor control, and tactical systems
 |   |   |-- game_session.gd          # Selected role across scene changes
 |   |   |-- simulation_manager.gd    # Autoload: timeline, seed, replay
 |   |   |-- simulation_driver.gd     # Legacy prototype (unused by main.tscn)
@@ -94,7 +94,7 @@ new-game-project/
 |   |   |-- historical_spawn_layout.gd # Ten-person historical opening layout
 |   |   |-- actor_profile_registry.gd # Profile resource lookup
 |   |   |-- weapon_registry.gd      # Weapon resource lookup
-|   |-- crash/                   # Milestone 1: crash opening
+|   |-- crash/                   # Crash sequence and scene orchestration
 |       |-- crash_scene.gd           # Main controller: blockout, camera, HUD, keys
 |       |-- crash_sequence.gd        # Keyframed animation & phase state
 |       |-- crash_blockout.gd        # Static geometry: road, sidewalk, yard, tree, wall
@@ -155,25 +155,15 @@ Outputs to user data directory under crash_shots/.
 | Determinism first | Same timeline + seed + settings = identical result. Actor and ballistic RNGs are reset centrally. |
 | Source attribution | Every timeline carries source labels (FBI-1, FBI-2, MH-1, MH-2). Disagreements are surfaced, not hidden. |
 | Blockout before detail | Primitive shapes, simple colors, basic controls. Detail added only when a test requires it. |
-| Presentation != simulation | The crash opening is a scripted animation. The timeline replay (Milestone 2+) is the simulation. |
+| Presentation != simulation | The crash opening is scripted; the historical timeline and live tactical intervention are separate run modes. |
 | Uncertainty is data | HUD flags: layout estimated, time account-dependent, Mini-14 carrier disputed. |
 | No premature claims | Every shot matches the record is not a criterion. Show the model, the sources, the assumptions. |
 
 ---
 
-## Roadmap Summary
+## Roadmap
 
-| Milestone | Goal | Status |
-|-----------|------|--------|
-| 1 -- Graybox Crash | Play -> deterministic crash opening, restart, camera toggle | Complete |
-| 2 -- Reliable Time & Replay | Timeline events fire in order, reset restores state, seed reset, relative seek | Complete |
-| 3 -- Source-Labeled Timeline | Event-level provenance, uncertainty flags, timeline plays after handoff, visible event log | Complete |
-| 4 -- Blockout & Movement | Spatial clarity for selected passage, time-based movement | In progress -- movement done; blockout refinement open |
-| 5 -- Weapons, Barriers, Wounds | Scene raycasts, multi-barrier penetration, reproducible hits | Planned |
-| 6 -- Actor Possession | Take control of one actor, branch log, baseline preserved | Planned |
-| 7 -- Compare & Counterfactuals | Side-by-side runs, controlled changes, reproducible from inputs | Planned |
-
-Deliberately deferred: detailed models, complex animations, full-scene art, sophisticated AI, pellet-by-pellet ballistics, elaborate UI.
+Role selection and first-person control of one selected character per tactical run are already implemented. The next major goal is a complete, role-responsive playthrough of the post-crash encounter—not basic character possession. See `ROADMAP.md` for the current priorities: complete one encounter, differentiate playable roles and NPC reactions, then add structured counterfactual review and targeted polish.
 
 ---
 
@@ -198,25 +188,26 @@ The official Exhibit A diagram and aerial photographs were not transcribed -- al
 
 ## Known Limitations
 
-- Not a validated reconstruction. Spatial layout = estimates from text, not Exhibit A transcription.
-- No wall-clock time in the gunfight timeline. The first-gunfire relative anchor is used because the contemporary accounts differ in both clock time and editorial version.
-- Camera is a visualization choice. No camera existed at the actual event.
-- Not modeled: radiator fluid, bollards/posts, tree species, vehicle paint, glass, injuries, gunfight, round count.
-- The tactical branch approximates suppressive fire: `spread_degrees` drives a geometric dispersion cone and the AI uses a modeled burst cadence to produce high volume and a low hit rate. The dispersion figures are approximations, the AI aim point is a modeled estimate, and the resulting round counts are not validated against the sourced 131-145 round range.
-- Vehicle letter designations (FBI Car A/B/C/D/E) are inconsistent in FBI-1 -- simulation uses occupant names instead.
-- Movement speeds are estimates. `ActorProfile.movement_speed` defaults to 2.5 m/s as an explicit upper bound; the sources measure no one's pace.
-- Timeline wound events carry an explicit `bleed_timer` estimate (600 s) so the state persists; it is not a sourced medical fact.
-- `MOVE_TO` positions are graybox estimates. Routes remain authored waypoint arrays with optional smooth travel-facing behavior; there is no NavMesh, automatic pathfinding, collision validation, or barrier-aware movement.
+- This is not a validated reconstruction. Spatial layout and on-foot coordinates are estimates from written descriptions; Exhibit A and aerial photographs have not been transcribed.
+- The crash is a keyframed presentation, not a vehicle-physics simulation. First-person control begins after the crash in the separate tactical branch; each run has one selected player character and no mid-run character switching.
+- The baseline is a source-labeled relative timeline, not a complete event-by-event reconstruction. The current timeline contains 17 executable events and three annotations.
+- The tactical branch is a graybox vertical slice, not yet a complete playthrough of the shootout. Most non-player participants are static; active behavior is limited to scripted actions and a small opposing-AI set. Most non-Platt selections currently use a generic faction position and objective.
+- Tactical hit damage and suppressive fire are simplified. Burst cadence, dispersion, aim points, and round totals are modeled approximations, not a source-governed reconstruction of who fired each shot.
+- Vehicle-seat assignments, timing, movement routes, and exact positions include modeled estimates. The relative arrangement is better supported than the absolute coordinates.
+- Vehicle letter designations (FBI Car A/B/C/D/E) are inconsistent in FBI-1; the simulation uses occupant names instead.
+- Movement speeds, wound timers, and weapon values are prototype inputs, not validated historical or medical conclusions.
+- Timeline `MOVE_TO` routes use authored waypoints; there is no general-purpose navigation or barrier-aware pathfinding.
+- Cameras are presentation choices; no camera view of the actual event existed.
 
 ---
 
 ## Next Steps
 
-1. Milestone 4 remainder: refine the blockout around the documented passage and record coordinate axes, units, and uncertain placements.
-2. Milestone 5: add source-governed shot events (FIRE_WEAPON) with scene raycasts and multi-barrier penetration before any simulated fire; keep outcomes the record states as annotations until then.
-3. Add time-based movement for any newly documented positions, keeping the crash cinematic separate.
+1. Define clear start, objective, success/failure, and end states for the existing post-crash tactical encounter.
+2. Complete the encounter for the existing Platt route, then build one distinct FBI perspective while preserving each selected role's modeled starting state.
+3. Add tested reactions for the non-player participants who matter to those scenarios; keep the historical baseline untouched.
 
-See ROADMAP.md for full detail, docs/MILESTONE_1.md for the crash opening, and docs/RESEARCH_timeline.md for the event-clock research and source reconciliation.
+See `ROADMAP.md` for the staged plan and `docs/RESEARCH_timeline.md` for event-clock research and source reconciliation.
 
 ---
 
