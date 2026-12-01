@@ -21,6 +21,8 @@ func _run() -> void:
 	await _test_mission_flow()
 	await _test_companion_platt_traversal()
 	await _test_faction_opponents()
+	await _test_ai_respects_cover()
+	await _test_suppressive_fire_volume()
 	await _test_traversal_cancellation_and_failure()
 	await _test_reload_during_opening_burst()
 	await _test_real_controller_route()
@@ -238,6 +240,121 @@ func _test_faction_opponents() -> void:
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.ENGAGE, "FBI tactical mission keeps combat objective")
 	mission_root.queue_free()
 	await get_tree().process_frame
+
+
+func _test_ai_respects_cover() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var shooter: Actor = _create_actor("benjamin_grogan", Vector3(0.0, 0.0, -4.0), mission_root)
+	var target: Actor = _create_actor("michael_platt", Vector3(0.0, 0.0, -24.0), mission_root)
+	shooter.ensure_agent_collider()
+	target.ensure_agent_collider()
+	target.current_health = 100000.0
+	var blocker: StaticBody3D = StaticBody3D.new()
+	blocker.name = "CoverTestBarrier"
+	blocker.collision_layer = 1
+	blocker.collision_mask = 0
+	blocker.position = Vector3(0.0, 1.2, -8.0)
+	var blocker_shape: CollisionShape3D = CollisionShape3D.new()
+	var blocker_box: BoxShape3D = BoxShape3D.new()
+	blocker_box.size = Vector3(3.0, 2.4, 0.4)
+	blocker_shape.shape = blocker_box
+	blocker.add_child(blocker_shape)
+	mission_root.add_child(blocker)
+	var controller: TacticalAIController = TacticalAIController.new()
+	controller.configure(shooter, target, 1986)
+	await get_tree().physics_frame
+	for _step: int in range(120):
+		controller.tick(0.1)
+	_check(controller.shots_fired > 0, "AI keeps firing while the target is behind cover")
+	_check(controller.hits_landed == 0, "AI does not score hits through a solid barrier")
+	_check(controller.rounds_blocked > 0, "AI rounds land on the cover instead of the target")
+	blocker.queue_free()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	var shots_before_clear_fire: int = controller.shots_fired
+	for _step: int in range(120):
+		controller.tick(0.1)
+	_check(controller.shots_fired > shots_before_clear_fire, "AI fires once the line of sight is clear")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+## Proves the suppressive-fire model: the AI lays down heavy volume while the
+## target is behind cover, and its hit rate stays low because the misses are
+## geometric spread rather than a per-shot coin flip.
+func _test_suppressive_fire_volume() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var shooter: Actor = _create_actor("benjamin_grogan", Vector3(0.0, 0.0, -4.0), mission_root)
+	var target: Actor = _create_actor("michael_platt", Vector3(0.0, 0.0, -26.0), mission_root)
+	shooter.ensure_agent_collider()
+	target.ensure_agent_collider()
+	target.current_health = 100000.0
+	_equip_spraying_weapon(shooter)
+	var blocker: StaticBody3D = StaticBody3D.new()
+	blocker.name = "VolumeTestBarrier"
+	blocker.collision_layer = 1
+	blocker.collision_mask = 0
+	blocker.position = Vector3(0.0, 1.2, -14.0)
+	var blocker_shape: CollisionShape3D = CollisionShape3D.new()
+	var blocker_box: BoxShape3D = BoxShape3D.new()
+	blocker_box.size = Vector3(4.0, 2.4, 0.4)
+	blocker_shape.shape = blocker_box
+	blocker.add_child(blocker_shape)
+	mission_root.add_child(blocker)
+	await get_tree().physics_frame
+
+	var covered_controller: TacticalAIController = TacticalAIController.new()
+	covered_controller.configure(shooter, target, 1986)
+	for _step: int in range(300):
+		covered_controller.tick(0.1)
+	_check(
+		covered_controller.shots_fired >= 20,
+		"AI fires heavy volume at a target behind cover (%d rounds)" % covered_controller.shots_fired
+	)
+	_check(
+		covered_controller.hits_landed == 0,
+		"suppressive rounds at cover do not land on the target"
+	)
+	_check(
+		covered_controller.rounds_blocked >= 10,
+		"suppressive rounds strike the cover (%d rounds)" % covered_controller.rounds_blocked
+	)
+
+	blocker.queue_free()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	var clear_controller: TacticalAIController = TacticalAIController.new()
+	clear_controller.configure(shooter, target, 1986)
+	for _step: int in range(300):
+		clear_controller.tick(0.1)
+	_check(
+		clear_controller.shots_fired >= 20,
+		"AI fires heavy volume with a clear line of sight (%d rounds)" % clear_controller.shots_fired
+	)
+	var hit_ratio: float = float(clear_controller.hits_landed) / float(maxi(clear_controller.shots_fired, 1))
+	_check(
+		hit_ratio <= 0.25,
+		"spread keeps the AI hit rate low (%d hits on %d rounds)" % [
+			clear_controller.hits_landed, clear_controller.shots_fired
+		]
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+## Gives the shooter a high-dispersion weapon so the modeled cone, not the
+## aim point, decides whether a round connects.
+func _equip_spraying_weapon(actor: Actor) -> void:
+	var weapon: WeaponData = actor.current_weapon.duplicate() as WeaponData
+	weapon.spread_degrees = 6.0
+	weapon.damage_base = 5.0
+	weapon.rounds_per_minute = 600.0
+	weapon.magazine_size = 15
+	weapon.reload_time_seconds = 1.8
+	actor.current_weapon = weapon
+	actor.current_ammo = weapon.magazine_size
 
 
 func _test_traversal_cancellation_and_failure() -> void:
