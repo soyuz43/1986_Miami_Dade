@@ -98,10 +98,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 					_restart()
 				RunMode.BASELINE:
 					_start_baseline_replay()
-				RunMode.TACTICAL:
+				RunMode.TACTICAL, RunMode.HISTORICAL_SCENARIO:
 					_tactical_showcase.reload()
-				RunMode.HISTORICAL_SCENARIO:
-					_start_historical_scenario()
 		KEY_C:
 			_toggle_camera()
 		KEY_B:
@@ -114,7 +112,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if crash_sequence.is_finished():
 				_start_historical_scenario()
 		KEY_F:
-			if _run_mode == RunMode.TACTICAL and not _overview_mode:
+			if (_run_mode == RunMode.TACTICAL or _run_mode == RunMode.HISTORICAL_SCENARIO) \
+					and not _overview_mode:
 				if not _tactical_showcase.request_window_exit():
 					_tactical_showcase.request_vault()
 		KEY_ESCAPE:
@@ -213,6 +212,9 @@ func _start_baseline_replay() -> void:
 	if _selected_actor == null:
 		return
 	_tactical_showcase.clear_scene_objects()
+	_hide_debrief()
+	if _divergence_hud != null:
+		_divergence_hud.clear_notifications()
 	_tactical_status_label.visible = false
 	_tactical_log_label.visible = false
 	_crosshair_label.visible = false
@@ -307,13 +309,14 @@ func _start_historical_scenario() -> void:
 
 
 func _on_fire_requested() -> void:
-	if _run_mode != RunMode.TACTICAL or _overview_mode:
+	if (_run_mode != RunMode.TACTICAL and _run_mode != RunMode.HISTORICAL_SCENARIO) \
+			or _overview_mode:
 		return
 	_tactical_showcase.fire(camera)
 
 
 func _on_actor_moved(position: Vector3) -> void:
-	if _run_mode == RunMode.TACTICAL:
+	if _run_mode == RunMode.TACTICAL or _run_mode == RunMode.HISTORICAL_SCENARIO:
 		_tactical_showcase.record_movement(position)
 
 
@@ -450,6 +453,8 @@ func _restart_from_debrief() -> void:
 			_start_tactical_run()
 		RunMode.HISTORICAL_SCENARIO:
 			_start_historical_scenario()
+		RunMode.BASELINE:
+			_start_baseline_replay()
 		_:
 			_restart()
 

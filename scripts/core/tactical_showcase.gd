@@ -74,6 +74,7 @@ var _last_logged_position: Vector3 = Vector3.ZERO
 var _weapon: WeaponRuntime = WeaponRuntime.new()
 var _ai_controllers: Array[TacticalAIController] = []
 var _opponents: Array[Actor] = []
+var _objective_targets: Array[Actor] = []
 var _objective_subjects: Array[Actor] = []
 var _player_controller: FirstPersonController = null
 var _vaulting: bool = false
@@ -163,6 +164,7 @@ func clear_scene_objects() -> void:
 	tactical_run = null
 	after_action_report.clear()
 	_opponents.clear()
+	_objective_targets.clear()
 	_objective_subjects.clear()
 	_ai_controllers.clear()
 	_weapon = WeaponRuntime.new()
@@ -331,7 +333,7 @@ func get_status_text() -> String:
 	if selected_actor == null:
 		return "Tactical run unavailable."
 	var living_opponents: int = 0
-	for opponent: Actor in _opponents:
+	for opponent: Actor in _objective_targets:
 		if opponent.current_state != Actor.ActorState.DEAD:
 			living_opponents += 1
 	var mode_label: String = "HISTORICAL SCENARIO" if historical_scenario_enabled else "MODELED TACTICAL RUN"
@@ -403,8 +405,6 @@ func get_log_text(max_lines: int = 6) -> String:
 func _prepare_opponents(actors: Array[Actor]) -> void:
 	_opponents.clear()
 	_ai_controllers.clear()
-	if historical_scenario_enabled:
-		return
 	if selected_actor.profile == null or selected_actor.profile.faction != ActorProfile.Faction.SUSPECT:
 		return
 	for opponent_id: String in OPPONENT_IDS:
@@ -424,6 +424,8 @@ func _prepare_opponents(actors: Array[Actor]) -> void:
 		if visual_pivot != null:
 			visual_pivot.rotation.z = 0.0
 		_opponents.append(opponent)
+		if historical_scenario_enabled:
+			continue
 		var ai: TacticalAIController = TacticalAIController.new()
 		ai.configure(opponent, selected_actor, 1986 + _opponents.size())
 		_ai_controllers.append(ai)
@@ -431,14 +433,20 @@ func _prepare_opponents(actors: Array[Actor]) -> void:
 
 func _prepare_objective_subjects(actors: Array[Actor]) -> void:
 	_objective_subjects.clear()
+	_objective_targets.clear()
 	if selected_actor == null or selected_actor.profile == null:
 		return
 	if selected_actor.profile.objective != ActorProfile.Objective.NEUTRALIZE_AND_SURVIVE:
+		for opponent_id: String in OPPONENT_IDS:
+			var opponent: Actor = _find_actor(actors, opponent_id)
+			if opponent != null and opponent != selected_actor:
+				_objective_targets.append(opponent)
 		return
 	for subject_id: String in SUBJECT_IDS:
 		var subject: Actor = _find_actor(actors, subject_id)
 		if subject != null and subject != selected_actor:
 			_objective_subjects.append(subject)
+			_objective_targets.append(subject)
 
 
 func _prepare_mission() -> void:
@@ -838,7 +846,7 @@ func _check_neutralize_and_survive_objective() -> void:
 	if _objective_subjects.is_empty():
 		return
 	for subject: Actor in _objective_subjects:
-		if subject.current_state != Actor.ActorState.DEAD:
+		if not _is_neutralized(subject):
 			return
 	if selected_actor.current_state == Actor.ActorState.INCAPACITATED \
 			or selected_actor.current_state == Actor.ActorState.DEAD:
@@ -855,10 +863,10 @@ func _check_neutralize_and_survive_objective() -> void:
 
 
 func _check_opponents_down() -> void:
-	if objective_phase != ObjectivePhase.ENGAGE or _opponents.is_empty():
+	if objective_phase != ObjectivePhase.ENGAGE or _objective_targets.is_empty():
 		return
-	for opponent: Actor in _opponents:
-		if opponent.current_state != Actor.ActorState.DEAD:
+	for opponent: Actor in _objective_targets:
+		if not _is_neutralized(opponent):
 			return
 	objective_phase = ObjectivePhase.ESCAPE
 	if selected_actor != null and selected_actor.profile != null \
@@ -900,18 +908,25 @@ func _is_selected_objective_met() -> bool:
 	if historical_scenario_enabled and _historical_subjects_recorded_neutralized():
 		return true
 	for subject: Actor in _objective_subjects:
-		if subject.current_state != Actor.ActorState.DEAD:
+		if not _is_neutralized(subject):
 			return false
 	return true
+
+
+func _is_neutralized(actor: Actor) -> bool:
+	return actor != null and (
+		actor.current_state == Actor.ActorState.DEAD
+		or actor.current_state == Actor.ActorState.INCAPACITATED
+	)
 
 
 func _historical_subjects_recorded_neutralized() -> bool:
 	if _historical_director == null or _historical_director.timeline == null:
 		return false
-	for event: TimelineEvent in _historical_director.timeline.events:
-		if event == null or event.event_id != "phase_4_final_rounds":
+	for beat: Dictionary in _historical_director.beat_log:
+		if beat.get("event_id", "") != "phase_4_final_rounds":
 			continue
-		return event.description.to_lower().contains("both suspects are killed")
+		return beat.get("result", "") == "MODELED FIRE"
 	return false
 
 
@@ -938,6 +953,8 @@ func _finalize_tactical_run(
 		actor_fate = "ALIVE_AT_TIMELINE_END"
 	if not tactical_run.finish(outcome, objective_status, actor_fate, detail):
 		return
+	if _historical_director != null:
+		_historical_director.stop()
 	var divergence_log: Array[Dictionary] = []
 	if _historical_director != null:
 		divergence_log = _historical_director.beat_log.duplicate(true)

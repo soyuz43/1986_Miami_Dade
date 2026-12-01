@@ -73,6 +73,7 @@ var modeled_hits_landed: int = 0
 var _events: Array[TimelineEvent] = []
 var _event_cursor: int = 0
 var _actors_by_id: Dictionary = {}
+var _authored_terminal_actor_ids: Dictionary = {}
 
 
 func start(
@@ -93,10 +94,11 @@ func start(
 	beat_log.clear()
 	_event_cursor = 0
 	_actors_by_id.clear()
+	_authored_terminal_actor_ids.clear()
 	for actor: Actor in actors:
 		if actor == null:
 			continue
-		actor.simulation_clock_controlled = true
+		actor.simulation_clock_controlled = actor != player_actor
 		actor.ensure_agent_collider()
 		var actor_id: String = _actor_id(actor)
 		if not actor_id.is_empty():
@@ -118,20 +120,30 @@ func advance(delta: float) -> void:
 	if not is_running or timeline == null:
 		return
 	scenario_elapsed += maxf(delta, 0.0)
-	historical_time = scenario_elapsed * timeline_speed
-	var timeline_delta: float = maxf(delta, 0.0) * timeline_speed
-	for actor: Actor in _actors_by_id.values():
-		if actor != selected_actor:
-			actor.advance_simulation(timeline_delta)
+	var target_historical_time: float = scenario_elapsed * timeline_speed
 	while _event_cursor < _events.size():
 		var event: TimelineEvent = _events[_event_cursor]
-		if event.timestamp_seconds > historical_time:
+		var event_time: float = maxf(event.timestamp_seconds, historical_time)
+		if event_time > target_historical_time:
 			break
+		_advance_non_player_actors(event_time - historical_time)
+		historical_time = event_time
 		_event_cursor += 1
 		_resolve_event(event)
+	if target_historical_time > historical_time:
+		_advance_non_player_actors(target_historical_time - historical_time)
+		historical_time = target_historical_time
 	if _event_cursor >= _events.size():
 		is_running = false
 		scenario_completed.emit()
+
+
+func _advance_non_player_actors(timeline_delta: float) -> void:
+	if timeline_delta <= 0.0:
+		return
+	for actor: Actor in _actors_by_id.values():
+		if actor != selected_actor:
+			actor.advance_simulation(timeline_delta)
 
 
 func get_status_text() -> String:
@@ -212,12 +224,26 @@ func _resolve_fire_beat(event: TimelineEvent) -> void:
 		return
 	var target_ids: Array = config.get("targets", []) as Array
 	var living_targets: Array[Actor] = []
+	var terminal_targets: Array[Actor] = []
 	for target_id: Variant in target_ids:
 		var target: Actor = _actors_by_id.get(str(target_id)) as Actor
 		if target == null or target.current_state == Actor.ActorState.INCAPACITATED or target.current_state == Actor.ActorState.DEAD:
+			if target != null:
+				terminal_targets.append(target)
 			continue
 		living_targets.append(target)
 	if living_targets.is_empty():
+		var authored_terminal_targets: int = 0
+		for target: Actor in terminal_targets:
+			if _authored_terminal_actor_ids.has(_actor_id(target)):
+				authored_terminal_targets += 1
+		if authored_terminal_targets == terminal_targets.size():
+			_emit_beats(
+				event,
+				"APPLIED",
+				"Documented target state already reflects the authored historical outcome; no additional damage was invented."
+			)
+			return
 		divergence_count += 1
 		_emit_beats(event, "SKIPPED", "No living documented target remains for this firing beat.")
 		return
@@ -249,11 +275,12 @@ func _resolve_fire_beat(event: TimelineEvent) -> void:
 		if result.hit_success:
 			hits_landed += 1
 			modeled_hits_landed += 1
-			if result.target_actor == selected_actor:
-				result.target_actor.take_damage(
-					result.damage * MODELED_PLAYER_DAMAGE_SCALE,
-					result.hit_location
-				)
+			var damage_scale: float = MODELED_PLAYER_DAMAGE_SCALE \
+				if result.target_actor == selected_actor else 1.0
+			result.target_actor.take_damage(
+				result.damage * damage_scale,
+				result.hit_location
+			)
 	_emit_beats(event, "MODELED FIRE", "%s Fired %d modeled round(s); %d landed. %s" % [
 		_actor_display_name(shooter),
 		shots_fired,
@@ -323,19 +350,36 @@ func _resolve_state(event: TimelineEvent, actor: Actor) -> void:
 	var state_name: String = str(event.parameters.get("state", "")).to_upper()
 	match state_name:
 		"IDLE":
+			_authored_terminal_actor_ids.erase(_actor_id(actor))
 			actor.set_actor_state(Actor.ActorState.IDLE)
 		"MOVING":
+			_authored_terminal_actor_ids.erase(_actor_id(actor))
 			actor.set_actor_state(Actor.ActorState.MOVING)
 		"FIRING":
+			_authored_terminal_actor_ids.erase(_actor_id(actor))
 			actor.set_actor_state(Actor.ActorState.FIRING)
 		"RELOADING":
+			_authored_terminal_actor_ids.erase(_actor_id(actor))
 			actor.set_actor_state(Actor.ActorState.RELOADING)
 		"WOUNDED":
+			_authored_terminal_actor_ids.erase(_actor_id(actor))
 			actor.set_actor_state(Actor.ActorState.WOUNDED)
 		"INCAPACITATED":
+			if actor.current_state == Actor.ActorState.INCAPACITATED \
+					or actor.current_state == Actor.ActorState.DEAD:
+				divergence_count += 1
+				_emit_beats(event, "SKIPPED", "The actor cannot enter the authored historical incapacity state.")
+				return
 			actor.set_actor_state(Actor.ActorState.INCAPACITATED)
+			_authored_terminal_actor_ids[_actor_id(actor)] = true
 		"DEAD":
+			if actor.current_state == Actor.ActorState.INCAPACITATED \
+					or actor.current_state == Actor.ActorState.DEAD:
+				divergence_count += 1
+				_emit_beats(event, "SKIPPED", "The actor cannot enter the authored historical death state.")
+				return
 			actor.set_actor_state(Actor.ActorState.DEAD)
+			_authored_terminal_actor_ids[_actor_id(actor)] = true
 		_:
 			divergence_count += 1
 			_emit_beats(event, "SKIPPED", "The historical state is not recognized.")
@@ -349,6 +393,7 @@ func _resolve_state(event: TimelineEvent, actor: Actor) -> void:
 func _emit_beats(event: TimelineEvent, result: String, detail: String) -> void:
 	beat_log.append({
 		"event_id": event.event_id,
+		"event_description": event.description,
 		"timestamp": event.timestamp_seconds,
 		"result": result,
 		"detail": detail,

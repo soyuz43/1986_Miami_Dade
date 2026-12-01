@@ -90,16 +90,21 @@ func _populate_divergences(divergences: Array) -> void:
 		content.add_theme_constant_override("separation", 4)
 		margin.add_child(content)
 		var heading: Label = Label.new()
-		heading.text = "%d. %s  |  %s" % [
+		var event_id: String = str(divergence.get("event_id", ""))
+		var event_suffix: String = "  |  %s" % event_id if not event_id.is_empty() else ""
+		heading.text = "%d. %s  |  %s%s" % [
 			index + 1,
 			str(divergence.get("result", "DIVERGED")).to_upper(),
 			_format_time(divergence.get("historical_timestamp_seconds", 0.0)),
+			event_suffix,
 		]
 		heading.add_theme_color_override("font_color", COLOR_WARNING)
 		heading.add_theme_font_size_override("font_size", 15)
 		content.add_child(heading)
 		var detail: Label = Label.new()
-		detail.text = str(divergence.get("detail", "Historical sequence altered."))
+		var description: String = str(divergence.get("event_description", ""))
+		var explanation: String = str(divergence.get("detail", "Historical sequence altered."))
+		detail.text = description if description.is_empty() else "%s\n%s" % [description, explanation]
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		detail.add_theme_color_override("font_color", COLOR_TEXT)
 		detail.add_theme_font_size_override("font_size", 14)
@@ -111,6 +116,9 @@ func _outcome_title(outcome: Dictionary) -> String:
 	var status: String = str(outcome.get("status", "UNKNOWN"))
 	if outcome.has("result"):
 		status = str(outcome.get("result", "UNKNOWN"))
+	var actor_fate: String = str(outcome.get("actor_fate", ""))
+	if status == "INCAPACITATED" and not actor_fate.is_empty():
+		status = actor_fate
 	if status == "UNKNOWN":
 		return "UNKNOWN"
 	return status.replace("_", " ").to_upper()
@@ -120,7 +128,9 @@ func _historical_summary(outcome: Dictionary, baseline: Dictionary) -> String:
 	var summary: String = str(outcome.get("summary", "Historical outcome unavailable."))
 	var timestamp: float = float(outcome.get("timestamp_seconds", -1.0))
 	if timestamp >= 0.0:
-		summary += "\nRecorded at %s." % _format_time(timestamp)
+		var time_label: String = "Approximately at" \
+			if str(outcome.get("timestamp_confidence", "")) == "LOW" else "Recorded at"
+		summary += "\n%s %s." % [time_label, _format_time(timestamp)]
 	var source_account: String = str(baseline.get("source_account", ""))
 	if not source_account.is_empty():
 		summary += "\nSource: %s" % source_account

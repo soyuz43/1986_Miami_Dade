@@ -164,6 +164,7 @@ static func _key_divergences(divergence_log: Array[Dictionary]) -> Array[Diction
 			continue
 		result.append({
 			"event_id": str(beat.get("event_id", "")),
+			"event_description": str(beat.get("event_description", "")),
 			"historical_timestamp_seconds": float(beat.get("timestamp", 0.0)),
 			"result": str(beat.get("result", "")),
 			"detail": str(beat.get("detail", "")),
@@ -208,6 +209,9 @@ static func _surname(display_name: String) -> String:
 
 
 static func _describes_actor_killed(description: String, last_name: String) -> bool:
+	if description.contains("killing grogan and dove") \
+			and last_name in ["grogan", "dove"]:
+		return true
 	return description.contains("killing " + last_name) \
 		or description.contains(last_name + " is killed") \
 		or description.contains(last_name + " was killed")
