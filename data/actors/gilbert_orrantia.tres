@@ -8,5 +8,6 @@ script = ExtResource("1_actor_profile")
 actor_id = "gilbert_orrantia"
 display_name = "Gilbert Orrantia"
 faction = 0
+objective = 1
 starting_weapon = ExtResource("2_starting_weapon")
 source_note = "Fired from the driver's seat of the Risner/Orrantia vehicle; the exact revolver model is uncertain."

@@ -8,5 +8,6 @@ script = ExtResource("1_actor_profile")
 actor_id = "benjamin_grogan"
 display_name = "Benjamin Grogan"
 faction = 0
+objective = 1
 starting_weapon = ExtResource("2_starting_weapon")
 source_note = "Driver of the Grogan/Dove Buick and one of the agents killed during the gunfight."

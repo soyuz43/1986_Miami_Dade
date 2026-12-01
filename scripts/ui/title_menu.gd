@@ -45,8 +45,12 @@ func _add_role_buttons(roles: Array[SceneOccupant], container: GridContainer) ->
 	for role: SceneOccupant in roles:
 		var button: Button = Button.new()
 		button.name = "%sButton" % role.occupant_id
-		button.text = "%s\n%s" % [role.display_name.to_upper(), role.role.to_upper()]
-		button.custom_minimum_size = Vector2(0.0, 62.0)
+		var profile: ActorProfile = ActorProfileRegistry.get_profile(role.occupant_id)
+		var objective_label: String = profile.get_objective_label() if profile != null else "Objective unavailable"
+		button.text = "%s\n%s\nOBJECTIVE: %s" % [
+			role.display_name.to_upper(), role.role.to_upper(), objective_label.to_upper(),
+		]
+		button.custom_minimum_size = Vector2(0.0, 82.0)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.set_meta("role_id", role.occupant_id)
 		_style_role_button(button)

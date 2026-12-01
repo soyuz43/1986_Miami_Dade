@@ -8,5 +8,6 @@ script = ExtResource("1_actor_profile")
 actor_id = "richard_manauzzi"
 display_name = "Richard A. Manauzzi"
 faction = 0
+objective = 1
 starting_weapon = ExtResource("2_starting_weapon")
 source_note = "His revolver was lost during the collision, so he began the gunfight unarmed."

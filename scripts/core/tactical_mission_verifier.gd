@@ -15,12 +15,14 @@ func _ready() -> void:
 
 
 func _run() -> void:
+	_test_role_objectives_and_aar()
 	_test_weapon_runtime()
 	_test_traversal_controller()
 	await _test_first_person_crouch()
 	await _test_shot_barrier()
 	_test_vehicle_collision()
 	await _test_mission_flow()
+	await _test_tactical_timeout()
 	await _test_companion_platt_traversal()
 	await _test_faction_opponents()
 	await _test_ai_respects_cover()
@@ -197,6 +199,95 @@ func _test_mission_flow() -> void:
 	platt.global_position = TacticalShowcase.ESCAPE_POSITION
 	showcase.record_movement(platt.global_position)
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.COMPLETE, "reaching the Buick completes the mission")
+	_check(showcase.tactical_run.is_ended, "mission completion finalizes the tactical run")
+	_check(showcase.after_action_report.get("valid", false), "mission completion generates a valid AAR")
+	_check(
+		showcase.after_action_report.get("objective", {}).get("status", "") == "SUCCEEDED",
+		"AAR records the completed suspect escape objective"
+	)
+	_check(
+		showcase.after_action_report.get("comparison", {}).get("objective", {}).get("status", "") == "MATCHED",
+		"AAR matches Buick entry against the documented objective milestone"
+	)
+	print("SAMPLE AAR: %s" % JSON.stringify(showcase.after_action_report))
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_role_objectives_and_aar() -> void:
+	for actor_id: String in ActorProfileRegistry.RESOURCE_PATHS:
+		var profile: ActorProfile = ActorProfileRegistry.get_profile(actor_id)
+		_check(profile != null, "%s profile loads for objective validation" % actor_id)
+		if profile != null:
+			_check(profile.has_valid_objective(), "%s has a faction-appropriate objective" % actor_id)
+
+	var platt_profile: ActorProfile = ActorProfileRegistry.get_profile("michael_platt")
+	var matched_run: TacticalRunState = TacticalRunState.new()
+	_check(matched_run.begin(platt_profile), "AAR test run accepts a valid role objective")
+	matched_run.finish(
+		TacticalRunState.RunOutcome.INCAPACITATED,
+		TacticalRunState.ObjectiveStatus.FAILED,
+		"KILLED",
+		"Selected actor killed."
+	)
+	var matched_report: Dictionary = AfterActionReport.generate(matched_run, platt_profile)
+	_check(matched_report.get("valid", false), "completed tactical run generates AAR data")
+	_check(
+		matched_report.get("historical_baseline", {}).get("outcome", {}).get("status", "") == "KILLED",
+		"AAR derives Platt's final outcome from the baseline annotation"
+	)
+	_check(matched_report.get("comparison", {}).get("status", "") == "MATCHED", "AAR identifies a matching historical fate")
+
+	var diverged_run: TacticalRunState = TacticalRunState.new()
+	diverged_run.begin(platt_profile)
+	diverged_run.finish(
+		TacticalRunState.RunOutcome.OBJECTIVE_MET,
+		TacticalRunState.ObjectiveStatus.SUCCEEDED,
+		"ALIVE_AT_OBJECTIVE",
+		"Selected actor reached the Buick marker."
+	)
+	var divergence_log: Array[Dictionary] = [{
+		"event_id": "phase_4_final_rounds",
+		"timestamp": 300.0,
+		"result": "SKIPPED",
+		"detail": "The historical event could not be applied to the player-controlled actor.",
+	}]
+	var diverged_report: Dictionary = AfterActionReport.generate(
+		diverged_run,
+		platt_profile,
+		null,
+		divergence_log
+	)
+	_check(diverged_report.get("comparison", {}).get("status", "") == "DIVERGED", "AAR identifies a changed historical fate")
+	_check(
+		diverged_report.get("comparison", {}).get("objective", {}).get("status", "") == "MATCHED",
+		"AAR separates a matched Buick-entry objective from later fate divergence"
+	)
+	_check(
+		diverged_report.get("key_divergences", []).size() == 1,
+		"AAR includes recorded historical divergence details"
+	)
+
+
+func _test_tactical_timeout() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	_check(showcase.start(mission_root, [platt, grogan, dove], platt), "timeout test tactical mission starts")
+	showcase.set_process(false)
+	showcase.tactical_run.timeout_seconds = 0.01
+	showcase._process(0.02)
+	_check(showcase.tactical_run.is_ended, "timeout finalizes the tactical run")
+	_check(showcase.after_action_report.get("valid", false), "timeout generates a valid AAR")
+	_check(
+		showcase.after_action_report.get("player_outcome", {}).get("result", "") == "TIMEOUT",
+		"AAR records timeout as the player outcome"
+	)
 	mission_root.queue_free()
 	await get_tree().process_frame
 
