@@ -9,6 +9,7 @@ script = ExtResource("1_actor_profile")
 actor_id = "ronald_risner"
 display_name = "Ronald Risner"
 faction = 0
+objective = 1
 starting_weapon = ExtResource("2_starting_weapon")
 backup_weapon = ExtResource("3_backup_weapon")
 source_note = "Fired from the Risner/Orrantia vehicle and used a backup .38 Special revolver."

@@ -371,6 +371,25 @@ func restore_state_snapshot(snapshot: Dictionary) -> void:
 	_sync_body_height()
 	_sync_death_pose()
 
+func reset_runtime_state() -> void:
+	_cancel_move()
+	current_state = ActorState.IDLE
+	current_health = maxf(profile.starting_health, 0.0) if profile != null else 0.0
+	current_weapon = profile.starting_weapon if profile != null else null
+	current_ammo = maxi(current_weapon.magazine_size, 0) if current_weapon != null else 0
+	bleed_timer = 0.0
+	motor_degradation = 0.0
+	simulation_clock_controlled = false
+	posture = Posture.STANDING
+	body_height = AGENT_BODY_HEIGHT
+	_posture_start_height = body_height
+	_posture_target_height = body_height
+	_posture_transition_duration = 0.0
+	_posture_transition_elapsed = 0.0
+	_death_fall_progress = 0.0
+	_sync_body_height()
+	_sync_death_pose()
+
 func take_damage(damage: float, hit_location: String) -> void:
 	var actor_name: String = _get_display_name()
 	var health_before: float = current_health

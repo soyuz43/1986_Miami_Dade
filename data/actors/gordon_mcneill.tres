@@ -8,5 +8,6 @@ script = ExtResource("1_actor_profile")
 actor_id = "gordon_mcneill"
 display_name = "Gordon McNeill"
 faction = 0
+objective = 1
 starting_weapon = ExtResource("2_starting_weapon")
 source_note = "Arrived after the crash and fired across Manauzzi's vehicle hood."

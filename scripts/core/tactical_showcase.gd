@@ -1,6 +1,11 @@
 class_name TacticalShowcase
 extends Node
 
+const HistoricalScenarioDirectorScript = preload("res://scripts/core/historical_scenario_director.gd")
+
+signal historical_divergence_detected(timestamp_seconds: float, title: String, detail: String)
+signal tactical_run_finished(report: Dictionary)
+
 ## Live tactical branch for the Miami shootout graybox.
 ##
 ## This intentionally sits outside SimulationManager. Baseline replay remains
@@ -38,6 +43,7 @@ const ENGAGE_POSITION: Vector3 = Vector3(2.0, 0.0, -15.8)
 const ESCAPE_POSITION: Vector3 = Vector3(-3.45, 0.0, -14.75)
 const MOVEMENT_LOG_INTERVAL: float = 0.75
 const OPPONENT_IDS: Array[String] = ["benjamin_grogan", "jerry_dove"]
+const SUBJECT_IDS: Array[String] = ["michael_platt", "william_matix"]
 const PLATT_ACTOR_ID: String = "michael_platt"
 const SUPPRESSION_ROUND_COUNT: int = 13
 const SUPPRESSION_ROUND_INTERVAL: float = 0.12
@@ -50,6 +56,8 @@ const PASSENGER_SEAT_LOCAL_POSITION: Vector3 = Vector3(0.42, 0.62, -0.35)
 
 var selected_actor: Actor = null
 var target_actor: Actor = null
+var tactical_run: TacticalRunState = null
+var after_action_report: Dictionary = {}
 var intervention_log: Array[String] = []
 var objective_phase: ObjectivePhase = ObjectivePhase.EXIT
 var objective_message: String = ""
@@ -66,6 +74,8 @@ var _last_logged_position: Vector3 = Vector3.ZERO
 var _weapon: WeaponRuntime = WeaponRuntime.new()
 var _ai_controllers: Array[TacticalAIController] = []
 var _opponents: Array[Actor] = []
+var _objective_targets: Array[Actor] = []
+var _objective_subjects: Array[Actor] = []
 var _player_controller: FirstPersonController = null
 var _vaulting: bool = false
 var _exiting_window: bool = false
@@ -82,11 +92,14 @@ var _opponent_shots_reported: int = 0
 var _opponent_hits_reported: int = 0
 var _player_shots_reported: int = 0
 var _opponent_suppression_shots_fired: int = 0
+var _historical_director = null
+var historical_scenario_enabled: bool = false
 
 
-func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
+func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_scenario: bool = false) -> bool:
 	clear_scene_objects()
 	intervention_log.clear()
+	historical_scenario_enabled = historical_scenario
 	player_shots_fired = 0
 	player_hits_landed = 0
 	player_rounds_on_cover = 0
@@ -109,6 +122,10 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 		target_actor = _find_nearest_opponent(actors, selected_actor)
 	if target_actor == null:
 		return false
+	tactical_run = TacticalRunState.new()
+	if not tactical_run.begin(selected_actor.profile):
+		tactical_run = null
+		return false
 	_last_logged_position = selected_actor.global_position
 	_record("START: %s enters a separate live tactical run." % _actor_name(selected_actor))
 	if selected_actor.current_weapon == null and selected_actor.profile != null:
@@ -118,12 +135,18 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 	_weapon.configure(selected_actor, 1986, true)
 	selected_actor.current_ammo = _weapon.ammo
 	_suppression_target = _find_suppression_target(actors)
+	_prepare_objective_subjects(actors)
 	_prepare_opponents(actors)
 	_prepare_mission()
 	_prepare_objective_marker()
 	_prepare_door_blocked_marker()
-	_prepare_companion_platt(actors)
+	if historical_scenario_enabled:
+		_start_historical_scenario(actors)
+	else:
+		_prepare_companion_platt(actors)
 	_record("SCOPE: only opposite-faction combat participants use live line-of-sight combat; Matix does not perform a separate follow movement in tactical runs.")
+	if historical_scenario_enabled:
+		_record("MODE: evidence-guided historical scenario. Historical beats guide non-player actors; player actions can diverge from the record.")
 	return true
 
 
@@ -138,7 +161,11 @@ func clear_scene_objects() -> void:
 	_cancel_companion_traversal()
 	selected_actor = null
 	target_actor = null
+	tactical_run = null
+	after_action_report.clear()
 	_opponents.clear()
+	_objective_targets.clear()
+	_objective_subjects.clear()
 	_ai_controllers.clear()
 	_weapon = WeaponRuntime.new()
 	objective_phase = ObjectivePhase.EXIT
@@ -156,6 +183,11 @@ func clear_scene_objects() -> void:
 	_opponent_hits_reported = 0
 	_player_shots_reported = 0
 	_opponent_suppression_shots_fired = 0
+	if _historical_director != null:
+		_historical_director.stop()
+		_historical_director.queue_free()
+		_historical_director = null
+	historical_scenario_enabled = false
 	if _objective_marker != null:
 		_objective_marker.queue_free()
 	_objective_marker = null
@@ -172,15 +204,28 @@ func _process(delta: float) -> void:
 		return
 	_weapon.tick(delta)
 	_companion_suppression_runtime.tick(delta)
+	if _historical_director != null:
+		_historical_director.advance(delta)
 	selected_actor.current_ammo = _weapon.ammo
 	_update_objective_marker()
 	if objective_phase in [ObjectivePhase.HOOD, ObjectivePhase.COVER, ObjectivePhase.ENGAGE]:
 		for controller: TacticalAIController in _ai_controllers:
 			controller.tick(delta)
+	_check_objective_progress()
 	_report_opponent_volume()
 	_report_player_volume()
-	if selected_actor.current_state == Actor.ActorState.DEAD:
-		_fail("%s was shot and the modeled escape attempt ended." % _actor_name(selected_actor))
+	if selected_actor.current_state == Actor.ActorState.INCAPACITATED \
+			or selected_actor.current_state == Actor.ActorState.DEAD:
+		_fail(
+			"%s was incapacitated and the modeled tactical run ended." % _actor_name(selected_actor),
+			TacticalRunState.RunOutcome.INCAPACITATED
+		)
+		return
+	if tactical_run != null and tactical_run.advance(delta):
+		_fail(
+			"The tactical run reached its %.0f-second timeout." % tactical_run.timeout_seconds,
+			TacticalRunState.RunOutcome.TIMEOUT
+		)
 
 
 func record_movement(position: Vector3) -> void:
@@ -217,7 +262,7 @@ func fire(camera: Camera3D) -> void:
 		_record("SHOT: HIT %s (%s) for %.0f; ammo %d." % [
 			_actor_name(result.target_actor), result.hit_location, result.damage, _weapon.ammo
 		])
-		_check_opponents_down()
+		_check_objective_progress()
 		return
 	if result.blocked:
 		player_rounds_on_cover += 1
@@ -288,13 +333,21 @@ func get_status_text() -> String:
 	if selected_actor == null:
 		return "Tactical run unavailable."
 	var living_opponents: int = 0
-	for opponent: Actor in _opponents:
+	for opponent: Actor in _objective_targets:
 		if opponent.current_state != Actor.ActorState.DEAD:
 			living_opponents += 1
-	return "MODELED TACTICAL RUN  |  %s  |  %s  |  Ammo %s  |  Opponents %d  |  Player %d/%d  |  Opponents %d/%d" % [
+	var mode_label: String = "HISTORICAL SCENARIO" if historical_scenario_enabled else "MODELED TACTICAL RUN"
+	return "%s  |  %s  |  %s  |  Ammo %s  |  Opponents %d  |  Player %d/%d  |  Opponents %d/%d" % [
+		mode_label,
 		_objective_phase_name(), objective_message, _weapon.get_ammo_text(), living_opponents,
 		player_shots_fired, player_hits_landed, _opponent_shots_total(), _opponent_hits_total()
 	]
+
+
+func get_historical_status_text() -> String:
+	if _historical_director == null:
+		return ""
+	return _historical_director.get_status_text()
 
 
 ## Summarizes the opposing volume instead of logging one line per round.
@@ -371,9 +424,29 @@ func _prepare_opponents(actors: Array[Actor]) -> void:
 		if visual_pivot != null:
 			visual_pivot.rotation.z = 0.0
 		_opponents.append(opponent)
+		if historical_scenario_enabled:
+			continue
 		var ai: TacticalAIController = TacticalAIController.new()
 		ai.configure(opponent, selected_actor, 1986 + _opponents.size())
 		_ai_controllers.append(ai)
+
+
+func _prepare_objective_subjects(actors: Array[Actor]) -> void:
+	_objective_subjects.clear()
+	_objective_targets.clear()
+	if selected_actor == null or selected_actor.profile == null:
+		return
+	if selected_actor.profile.objective != ActorProfile.Objective.NEUTRALIZE_AND_SURVIVE:
+		for opponent_id: String in OPPONENT_IDS:
+			var opponent: Actor = _find_actor(actors, opponent_id)
+			if opponent != null and opponent != selected_actor:
+				_objective_targets.append(opponent)
+		return
+	for subject_id: String in SUBJECT_IDS:
+		var subject: Actor = _find_actor(actors, subject_id)
+		if subject != null and subject != selected_actor:
+			_objective_subjects.append(subject)
+			_objective_targets.append(subject)
 
 
 func _prepare_mission() -> void:
@@ -382,7 +455,10 @@ func _prepare_mission() -> void:
 	_random.seed = 1986
 	if selected_actor.profile == null or selected_actor.profile.actor_id != PLATT_ACTOR_ID:
 		objective_phase = ObjectivePhase.ENGAGE
-		objective_message = "Engage the opposing participants with live line-of-sight combat."
+		if historical_scenario_enabled:
+			objective_message = "Follow the source-labeled encounter, protect the agents, and resolve the subject vehicle phase."
+		else:
+			objective_message = "Engage the opposing participants with live line-of-sight combat."
 		return
 	objective_phase = ObjectivePhase.EXIT
 	objective_message = "Suppress nearby agents from the passenger seat, then exit through the driver-side window."
@@ -411,6 +487,54 @@ func _prepare_companion_platt(actors: Array[Actor]) -> void:
 	_record("COMPANION SUPPRESSION: Platt fires from the Monte Carlo before attempting his exit.")
 	_record("COMPANION: Platt automatically suppresses from the Monte Carlo before his escape route begins.")
 	_start_companion_traversal(platt)
+
+
+func _start_historical_scenario(actors: Array[Actor]) -> void:
+	_historical_director = HistoricalScenarioDirectorScript.new()
+	_historical_director.name = "HistoricalScenarioDirector"
+	add_child(_historical_director)
+	_historical_director.beat_resolved.connect(_on_historical_beat_resolved)
+	_historical_director.scenario_completed.connect(_on_historical_scenario_completed)
+	if not _historical_director.start(actors, selected_actor):
+		push_warning("Historical scenario could not load its source timeline.")
+
+
+func _on_historical_beat_resolved(event: TimelineEvent, result: String, detail: String) -> void:
+	var confidence_marker: String = " [ESTIMATED TIME]" if event.timestamp_confidence == TimelineEvent.TimestampConfidence.LOW else ""
+	var dispute_marker: String = " [DISPUTED]" if event.disputed else ""
+	var source_marker: String = event.source_account if not event.source_account.is_empty() else "source not recorded"
+	if result in ["SKIPPED", "DIVERGED"]:
+		historical_divergence_detected.emit(
+			event.timestamp_seconds,
+			event.description,
+			detail
+		)
+	_record("HISTORICAL BEAT %s: %s - %s (%s)%s%s" % [
+		event.event_id,
+		result,
+		detail,
+		source_marker,
+		confidence_marker,
+		dispute_marker,
+	])
+
+func _on_historical_scenario_completed() -> void:
+	if is_complete or selected_actor == null:
+		return
+	objective_phase = ObjectivePhase.COMPLETE
+	is_complete = true
+	objective_message = "The source-labeled encounter reached its documented endpoint. Review the recorded divergences."
+	_record("HISTORICAL SCENARIO: reached the timeline endpoint. The factual baseline remains unchanged.")
+	var objective_met: bool = _is_selected_objective_met()
+	var final_outcome: TacticalRunState.RunOutcome = TacticalRunState.RunOutcome.TIMELINE_ENDED
+	if selected_actor.profile.objective == ActorProfile.Objective.NEUTRALIZE_AND_SURVIVE \
+			and objective_met:
+		final_outcome = TacticalRunState.RunOutcome.OBJECTIVE_MET
+	_finalize_tactical_run(
+		final_outcome,
+		objective_met,
+		"The historical scenario timeline reached its endpoint."
+	)
 
 
 func _start_companion_traversal(platt: Actor) -> void:
@@ -480,7 +604,7 @@ func _finish_companion_traversal(platt: Actor) -> void:
 		var ai: TacticalAIController = TacticalAIController.new()
 		ai.configure(platt, selected_actor, 1986 + _opponents.size())
 		_ai_controllers.append(ai)
-		_check_opponents_down()
+		_check_objective_progress()
 
 
 func _update_objective(position: Vector3) -> void:
@@ -498,16 +622,23 @@ func _update_objective(position: Vector3) -> void:
 				objective_phase = ObjectivePhase.ENGAGE
 				objective_message = "Advance around the Buick and engage Grogan and Dove."
 				_record("OBJECTIVE: engage Grogan and Dove.")
-				_check_opponents_down()
+				_check_objective_progress()
 		ObjectivePhase.ENGAGE:
 			if position.distance_to(ENGAGE_POSITION) <= 2.2:
 				objective_message = "Use the parked vehicles as cover and neutralize Grogan and Dove."
 		ObjectivePhase.ESCAPE:
-			if position.distance_to(ESCAPE_POSITION) <= 1.8:
+			if selected_actor != null and selected_actor.profile != null \
+					and selected_actor.profile.objective == ActorProfile.Objective.ESCAPE \
+					and position.distance_to(ESCAPE_POSITION) <= 1.8:
 				objective_phase = ObjectivePhase.COMPLETE
 				is_complete = true
 				objective_message = "Escape attempt complete."
 				_record("MISSION COMPLETE: Platt reached the Buick escape position.")
+				_finalize_tactical_run(
+					TacticalRunState.RunOutcome.OBJECTIVE_MET,
+					_is_selected_objective_met(),
+					"The selected role reached its tactical completion condition."
+				)
 		_:
 			pass
 
@@ -702,11 +833,40 @@ func _finish_window_exit() -> void:
 	_record("WINDOW EXIT: Platt exits from the front passenger seat through the driver-side window.")
 
 
-func _check_opponents_down() -> void:
-	if objective_phase != ObjectivePhase.ENGAGE or _opponents.is_empty():
+func _check_objective_progress() -> void:
+	if is_complete or selected_actor == null or selected_actor.profile == null:
 		return
-	for opponent: Actor in _opponents:
-		if opponent.current_state != Actor.ActorState.DEAD:
+	if selected_actor.profile.objective == ActorProfile.Objective.NEUTRALIZE_AND_SURVIVE:
+		_check_neutralize_and_survive_objective()
+		return
+	_check_opponents_down()
+
+
+func _check_neutralize_and_survive_objective() -> void:
+	if _objective_subjects.is_empty():
+		return
+	for subject: Actor in _objective_subjects:
+		if not _is_neutralized(subject):
+			return
+	if selected_actor.current_state == Actor.ActorState.INCAPACITATED \
+			or selected_actor.current_state == Actor.ActorState.DEAD:
+		return
+	objective_phase = ObjectivePhase.COMPLETE
+	is_complete = true
+	objective_message = "Both opposing subjects were neutralized; the selected role survived."
+	_record("OBJECTIVE COMPLETE: Both opposing subjects were neutralized and the selected role survived.")
+	_finalize_tactical_run(
+		TacticalRunState.RunOutcome.OBJECTIVE_MET,
+		true,
+		"Both opposing subjects were neutralized and the selected role survived."
+	)
+
+
+func _check_opponents_down() -> void:
+	if objective_phase != ObjectivePhase.ENGAGE or _objective_targets.is_empty():
+		return
+	for opponent: Actor in _objective_targets:
+		if not _is_neutralized(opponent):
 			return
 	objective_phase = ObjectivePhase.ESCAPE
 	if selected_actor != null and selected_actor.profile != null \
@@ -718,15 +878,93 @@ func _check_opponents_down() -> void:
 		_record("OBJECTIVE: Grogan and Dove are down; reach the Buick escape position.")
 
 
-func _fail(message: String) -> void:
+func _fail(
+		message: String,
+		outcome: TacticalRunState.RunOutcome = TacticalRunState.RunOutcome.FAILED
+) -> void:
 	if is_complete or objective_phase == ObjectivePhase.FAILED:
 		return
 	_cancel_player_traversal()
 	_cancel_companion_traversal()
+	if _historical_director != null:
+		_historical_director.stop()
 	objective_phase = ObjectivePhase.FAILED
 	is_complete = true
 	objective_message = message
 	_record("MISSION FAILED: %s" % message)
+	_finalize_tactical_run(outcome, false, message)
+
+
+func _is_selected_objective_met() -> bool:
+	if selected_actor == null or selected_actor.profile == null:
+		return false
+	if selected_actor.current_state == Actor.ActorState.INCAPACITATED \
+			or selected_actor.current_state == Actor.ActorState.DEAD:
+		return false
+	if selected_actor.profile.objective == ActorProfile.Objective.ESCAPE:
+		return selected_actor.global_position.distance_to(ESCAPE_POSITION) <= 1.8
+	if _objective_subjects.is_empty():
+		return false
+	if historical_scenario_enabled and _historical_subjects_recorded_neutralized():
+		return true
+	for subject: Actor in _objective_subjects:
+		if not _is_neutralized(subject):
+			return false
+	return true
+
+
+func _is_neutralized(actor: Actor) -> bool:
+	return actor != null and (
+		actor.current_state == Actor.ActorState.DEAD
+		or actor.current_state == Actor.ActorState.INCAPACITATED
+	)
+
+
+func _historical_subjects_recorded_neutralized() -> bool:
+	if _historical_director == null or _historical_director.timeline == null:
+		return false
+	for beat: Dictionary in _historical_director.beat_log:
+		if beat.get("event_id", "") != "phase_4_final_rounds":
+			continue
+		return beat.get("result", "") == "MODELED FIRE"
+	return false
+
+
+func _finalize_tactical_run(
+		outcome: TacticalRunState.RunOutcome,
+		objective_met: bool,
+		detail: String
+) -> void:
+	if tactical_run == null or tactical_run.is_ended or selected_actor == null or selected_actor.profile == null:
+		return
+	var objective_status: TacticalRunState.ObjectiveStatus = (
+		TacticalRunState.ObjectiveStatus.SUCCEEDED
+		if objective_met
+		else TacticalRunState.ObjectiveStatus.FAILED
+	)
+	var actor_fate: String = "ALIVE_AT_RUN_END"
+	if selected_actor.current_state == Actor.ActorState.DEAD:
+		actor_fate = "KILLED"
+	elif selected_actor.current_state == Actor.ActorState.INCAPACITATED:
+		actor_fate = "INCAPACITATED"
+	elif outcome == TacticalRunState.RunOutcome.TIMEOUT:
+		actor_fate = "ALIVE_AT_TIMEOUT"
+	elif outcome == TacticalRunState.RunOutcome.TIMELINE_ENDED:
+		actor_fate = "ALIVE_AT_TIMELINE_END"
+	if not tactical_run.finish(outcome, objective_status, actor_fate, detail):
+		return
+	if _historical_director != null:
+		_historical_director.stop()
+	var divergence_log: Array[Dictionary] = []
+	if _historical_director != null:
+		divergence_log = _historical_director.beat_log.duplicate(true)
+	after_action_report = AfterActionReport.generate(
+		tactical_run,
+		selected_actor.profile,
+		null,
+		divergence_log
+	)
+	tactical_run_finished.emit(after_action_report.duplicate(true))
 
 
 func _cancel_player_traversal() -> void:
@@ -810,6 +1048,8 @@ func _find_suppression_target(actors: Array[Actor]) -> Actor:
 
 func _record(description: String) -> void:
 	intervention_log.append("[%02d] %s" % [intervention_log.size() + 1, description])
+	if tactical_run != null:
+		tactical_run.record_event("INTERVENTION", description)
 
 
 func _weapon_name() -> String:

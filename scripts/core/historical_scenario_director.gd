@@ -1,0 +1,417 @@
+class_name HistoricalScenarioDirector
+extends Node
+
+## Drives source-labeled historical beats inside a player-controlled run.
+##
+## This does not rewrite the factual baseline replay. The selected actor stays
+## under player control, while supported non-player beats are applied from the
+## existing historical timeline. When player actions make a beat impossible,
+## the director records the divergence instead of forcing the historical state.
+
+signal beat_resolved(event: TimelineEvent, result: String, detail: String)
+signal scenario_completed
+
+const DEFAULT_TIMELINE_PATH: String = "res://data/timelines/miami_shootout_relative.tres"
+const DEFAULT_TIMELINE_SPEED: float = 6.0
+const MODELED_PLAYER_DAMAGE_SCALE: float = 0.2
+const FIRE_BEATS: Dictionary = {
+	"phase_1_opening_fire": {
+		"shooter": "michael_platt",
+		"targets": ["richard_manauzzi", "gordon_mcneill", "edmundo_mireles"],
+		"rounds": 13,
+		"detail": "Modeled representation of the reported opening Mini-14 burst; hit outcomes remain simulated.",
+	},
+	"phase_1_matix_shotgun": {
+		"shooter": "william_matix",
+		"targets": ["benjamin_grogan", "jerry_dove"],
+		"rounds": 1,
+		"detail": "Modeled representation of Matix firing the shotgun after arming it; the source does not establish a round count.",
+	},
+	"phase_1_mcneill_hood_fire": {
+		"shooter": "gordon_mcneill",
+		"targets": ["william_matix"],
+		"rounds": 1,
+		"detail": "Modeled representation of McNeill firing across Manauzzi's hood; the source does not establish a round count.",
+	},
+	"phase_3_platt_targets_risner_orrantia": {
+		"shooter": "michael_platt",
+		"targets": ["ronald_risner", "gilbert_orrantia"],
+		"rounds": 1,
+		"detail": "Modeled representation of Platt firing across the street; the source does not establish a round count.",
+	},
+	"phase_3_platt_attacks_grogan_dove_vehicle": {
+		"shooter": "michael_platt",
+		"targets": ["benjamin_grogan", "jerry_dove"],
+		"rounds": 1,
+		"detail": "Modeled representation of Platt attacking the parked agents' vehicle; the source does not establish a round count.",
+	},
+	"phase_4_mireles_shotgun": {
+		"shooter": "edmundo_mireles",
+		"targets": ["michael_platt", "william_matix"],
+		"rounds": 1,
+		"detail": "Modeled representation of Mireles firing the shotgun; the source does not establish a round count.",
+	},
+	"phase_4_final_rounds": {
+		"shooter": "edmundo_mireles",
+		"targets": ["michael_platt", "william_matix"],
+		"rounds": 6,
+		"detail": "Modeled representation of Mireles's documented six final revolver rounds; hit outcomes remain simulated.",
+	},
+}
+
+var timeline: TimelineData = null
+var selected_actor: Actor = null
+var timeline_speed: float = DEFAULT_TIMELINE_SPEED
+var scenario_elapsed: float = 0.0
+var historical_time: float = 0.0
+var is_running: bool = false
+var divergence_count: int = 0
+var beat_log: Array[Dictionary] = []
+var modeled_shots_fired: int = 0
+var modeled_hits_landed: int = 0
+
+var _events: Array[TimelineEvent] = []
+var _event_cursor: int = 0
+var _actors_by_id: Dictionary = {}
+var _authored_terminal_actor_ids: Dictionary = {}
+
+
+func start(
+		actors: Array[Actor],
+		player_actor: Actor,
+		historical_timeline: TimelineData = null,
+		playback_speed: float = DEFAULT_TIMELINE_SPEED
+) -> bool:
+	timeline = historical_timeline if historical_timeline != null else load(DEFAULT_TIMELINE_PATH) as TimelineData
+	selected_actor = player_actor
+	timeline_speed = maxf(playback_speed, 0.1)
+	scenario_elapsed = 0.0
+	historical_time = 0.0
+	is_running = timeline != null and selected_actor != null
+	divergence_count = 0
+	modeled_shots_fired = 0
+	modeled_hits_landed = 0
+	beat_log.clear()
+	_event_cursor = 0
+	_actors_by_id.clear()
+	_authored_terminal_actor_ids.clear()
+	for actor: Actor in actors:
+		if actor == null:
+			continue
+		actor.simulation_clock_controlled = actor != player_actor
+		actor.ensure_agent_collider()
+		var actor_id: String = _actor_id(actor)
+		if not actor_id.is_empty():
+			_actors_by_id[actor_id] = actor
+	_events.clear()
+	if timeline != null:
+		for event: TimelineEvent in timeline.events:
+			if event != null:
+				_events.append(event)
+		_events.sort_custom(_compare_events)
+	return is_running
+
+
+func stop() -> void:
+	is_running = false
+
+
+func advance(delta: float) -> void:
+	if not is_running or timeline == null:
+		return
+	scenario_elapsed += maxf(delta, 0.0)
+	var target_historical_time: float = scenario_elapsed * timeline_speed
+	while _event_cursor < _events.size():
+		var event: TimelineEvent = _events[_event_cursor]
+		var event_time: float = maxf(event.timestamp_seconds, historical_time)
+		if event_time > target_historical_time:
+			break
+		_advance_non_player_actors(event_time - historical_time)
+		historical_time = event_time
+		_event_cursor += 1
+		_resolve_event(event)
+	if target_historical_time > historical_time:
+		_advance_non_player_actors(target_historical_time - historical_time)
+		historical_time = target_historical_time
+	if _event_cursor >= _events.size():
+		is_running = false
+		scenario_completed.emit()
+
+
+func _advance_non_player_actors(timeline_delta: float) -> void:
+	if timeline_delta <= 0.0:
+		return
+	for actor: Actor in _actors_by_id.values():
+		if actor != selected_actor:
+			actor.advance_simulation(timeline_delta)
+
+
+func get_status_text() -> String:
+	return "HISTORICAL SCENARIO | Timeline %s | Beats %d/%d | Divergences %d | Modeled shots %d (%d hits)" % [
+		"source-labeled" if timeline != null else "unavailable",
+		mini(_event_cursor, _events.size()),
+		_events.size(),
+		divergence_count,
+		modeled_shots_fired,
+		modeled_hits_landed,
+	]
+
+
+func _resolve_event(event: TimelineEvent) -> void:
+	if event.event_type == TimelineEvent.EventType.ANNOTATION:
+		if FIRE_BEATS.has(event.event_id):
+			_resolve_fire_beat(event)
+		else:
+			_emit_beats(event, "CONTEXT", "Historical outcome retained as context only.")
+		return
+
+	var actor_id: String = event.actor_id
+	if actor_id == _actor_id(selected_actor):
+		_emit_beats(event, "PLAYER-CONTROLLED", "Player remains responsible for this historical actor.")
+		return
+
+	var actor: Actor = _actors_by_id.get(actor_id) as Actor
+	if actor == null:
+		_emit_beats(event, "SKIPPED", "No live actor is available for this beat.")
+		return
+
+	match event.event_type:
+		TimelineEvent.EventType.MOVE_TO:
+			_resolve_move(event, actor)
+		TimelineEvent.EventType.RELOAD:
+			if actor.reload_weapon():
+				_emit_beats(event, "APPLIED", "Historical reload applied.")
+			else:
+				divergence_count += 1
+				_emit_beats(event, "SKIPPED", "Reload is no longer possible for this actor.")
+		TimelineEvent.EventType.STATE_CHANGE:
+			_resolve_state(event, actor)
+		TimelineEvent.EventType.WEAPON_TRANSITION:
+			var weapon_slot: String = str(event.parameters.get("weapon_slot", "backup"))
+			if actor.transition_weapon(weapon_slot):
+				_emit_beats(event, "APPLIED", "Historical weapon transition applied.")
+			else:
+				divergence_count += 1
+				_emit_beats(event, "SKIPPED", "Weapon transition is no longer possible for this actor.")
+		TimelineEvent.EventType.FIRE_WEAPON:
+			_resolve_fire_beat(event)
+	if event.event_type == TimelineEvent.EventType.WEAPON_TRANSITION and FIRE_BEATS.has(event.event_id):
+		_resolve_fire_beat(event)
+
+
+func _resolve_fire_beat(event: TimelineEvent) -> void:
+	var config_value: Variant = FIRE_BEATS.get(event.event_id)
+	if not (config_value is Dictionary):
+		_emit_beats(event, "CONTEXT", "Historical outcome retained as context only.")
+		return
+	var config: Dictionary = config_value
+	var shooter_id: String = str(config.get("shooter", ""))
+	var shooter: Actor = _actors_by_id.get(shooter_id) as Actor
+	if shooter == null:
+		divergence_count += 1
+		_emit_beats(event, "SKIPPED", "The documented shooter is not available in this run.")
+		return
+	if shooter == selected_actor:
+		_emit_beats(event, "PLAYER-CONTROLLED", "Player controls this documented firing beat.")
+		return
+	if shooter.current_state == Actor.ActorState.INCAPACITATED or shooter.current_state == Actor.ActorState.DEAD:
+		divergence_count += 1
+		_emit_beats(event, "SKIPPED", "The documented shooter cannot fire in the current run state.")
+		return
+	if shooter.current_weapon == null:
+		divergence_count += 1
+		_emit_beats(event, "SKIPPED", "The documented shooter has no available weapon.")
+		return
+	var target_ids: Array = config.get("targets", []) as Array
+	var living_targets: Array[Actor] = []
+	var terminal_targets: Array[Actor] = []
+	for target_id: Variant in target_ids:
+		var target: Actor = _actors_by_id.get(str(target_id)) as Actor
+		if target == null or target.current_state == Actor.ActorState.INCAPACITATED or target.current_state == Actor.ActorState.DEAD:
+			if target != null:
+				terminal_targets.append(target)
+			continue
+		living_targets.append(target)
+	if living_targets.is_empty():
+		var authored_terminal_targets: int = 0
+		for target: Actor in terminal_targets:
+			if _authored_terminal_actor_ids.has(_actor_id(target)):
+				authored_terminal_targets += 1
+		if authored_terminal_targets == terminal_targets.size():
+			_emit_beats(
+				event,
+				"APPLIED",
+				"Documented target state already reflects the authored historical outcome; no additional damage was invented."
+			)
+			return
+		divergence_count += 1
+		_emit_beats(event, "SKIPPED", "No living documented target remains for this firing beat.")
+		return
+	var round_count: int = maxi(int(config.get("rounds", 1)), 1)
+	var runtime: WeaponRuntime = WeaponRuntime.new()
+	runtime.configure(shooter, _seed_for_event(event, shooter_id), true)
+	var shots_fired: int = 0
+	var hits_landed: int = 0
+	for round_index: int in range(round_count):
+		var target: Actor = living_targets[round_index % living_targets.size()]
+		runtime.tick(1.0)
+		if not runtime.try_fire():
+			continue
+		shots_fired += 1
+		modeled_shots_fired += 1
+		shooter.current_ammo = runtime.ammo
+		var origin: Vector3 = shooter.global_position + Vector3.UP * shooter.get_eye_height()
+		var target_position: Vector3 = target.global_position + Vector3.UP * (target.get_body_height() * 0.62)
+		var direction: Vector3 = runtime.apply_spread((target_position - origin).normalized())
+		var result: LiveShotResult = ShotResolver.resolve(
+			shooter.get_world_3d(),
+			origin,
+			direction,
+			runtime.weapon,
+			_exclusions_for_actor(shooter),
+			ShotResolver.DEFAULT_RANGE,
+			target
+		)
+		if result.hit_success:
+			hits_landed += 1
+			modeled_hits_landed += 1
+			var damage_scale: float = MODELED_PLAYER_DAMAGE_SCALE \
+				if result.target_actor == selected_actor else 1.0
+			result.target_actor.take_damage(
+				result.damage * damage_scale,
+				result.hit_location
+			)
+	_emit_beats(event, "MODELED FIRE", "%s Fired %d modeled round(s); %d landed. %s" % [
+		_actor_display_name(shooter),
+		shots_fired,
+		hits_landed,
+		str(config.get("detail", "")),
+	])
+
+
+func _exclusions_for_actor(actor: Actor) -> Array[RID]:
+	var exclusions: Array[RID] = []
+	if actor == null:
+		return exclusions
+	var collider: CollisionObject3D = actor.get_node_or_null(
+		"VisualPivot/AgentCollider"
+	) as CollisionObject3D
+	if collider != null:
+		exclusions.append(collider.get_rid())
+	return exclusions
+
+
+func _seed_for_event(event: TimelineEvent, shooter_id: String) -> int:
+	return 1986 + event.sequence * 17 + shooter_id.length()
+
+
+func _actor_display_name(actor: Actor) -> String:
+	if actor == null:
+		return "Unknown actor"
+	if actor.profile != null and not actor.profile.display_name.is_empty():
+		return actor.profile.display_name
+	return actor.name
+
+
+func _resolve_move(event: TimelineEvent, actor: Actor) -> void:
+	if actor.current_state == Actor.ActorState.INCAPACITATED or actor.current_state == Actor.ActorState.DEAD:
+		divergence_count += 1
+		_emit_beats(event, "SKIPPED", "The actor can no longer follow the historical route.")
+		return
+	var destination: Variant = event.parameters.get("position")
+	if not (destination is Vector3):
+		_emit_beats(event, "SKIPPED", "The historical route has no valid destination.")
+		return
+	var waypoint_values: Variant = event.parameters.get("waypoints", [])
+	if not (waypoint_values is Array):
+		_emit_beats(event, "SKIPPED", "The historical route has invalid waypoints.")
+		return
+	var waypoints: Array[Vector3] = []
+	for waypoint: Variant in waypoint_values:
+		if waypoint is Vector3:
+			waypoints.append(waypoint)
+	var stand_after_waypoint: int = int(event.parameters.get("stand_after_waypoint", -1))
+	if stand_after_waypoint < -1 or stand_after_waypoint >= waypoints.size():
+		stand_after_waypoint = -1
+	var arrive_seated: bool = str(event.parameters.get("arrival_posture", "standing")).to_lower() == "seated"
+	var face_travel_direction: bool = bool(event.parameters.get("face_travel_direction", false))
+	if actor.move_along(destination, waypoints, stand_after_waypoint, arrive_seated, face_travel_direction):
+		_emit_beats(event, "APPLIED", "Historical route applied to the non-player actor.")
+	else:
+		divergence_count += 1
+		_emit_beats(event, "SKIPPED", "The actor cannot begin the historical route.")
+
+
+func _resolve_state(event: TimelineEvent, actor: Actor) -> void:
+	if actor.current_state == Actor.ActorState.DEAD and str(event.parameters.get("state", "")).to_upper() != "DEAD":
+		divergence_count += 1
+		_emit_beats(event, "SKIPPED", "A dead actor cannot enter the recorded historical state.")
+		return
+	var state_name: String = str(event.parameters.get("state", "")).to_upper()
+	match state_name:
+		"IDLE":
+			_authored_terminal_actor_ids.erase(_actor_id(actor))
+			actor.set_actor_state(Actor.ActorState.IDLE)
+		"MOVING":
+			_authored_terminal_actor_ids.erase(_actor_id(actor))
+			actor.set_actor_state(Actor.ActorState.MOVING)
+		"FIRING":
+			_authored_terminal_actor_ids.erase(_actor_id(actor))
+			actor.set_actor_state(Actor.ActorState.FIRING)
+		"RELOADING":
+			_authored_terminal_actor_ids.erase(_actor_id(actor))
+			actor.set_actor_state(Actor.ActorState.RELOADING)
+		"WOUNDED":
+			_authored_terminal_actor_ids.erase(_actor_id(actor))
+			actor.set_actor_state(Actor.ActorState.WOUNDED)
+		"INCAPACITATED":
+			if actor.current_state == Actor.ActorState.INCAPACITATED \
+					or actor.current_state == Actor.ActorState.DEAD:
+				divergence_count += 1
+				_emit_beats(event, "SKIPPED", "The actor cannot enter the authored historical incapacity state.")
+				return
+			actor.set_actor_state(Actor.ActorState.INCAPACITATED)
+			_authored_terminal_actor_ids[_actor_id(actor)] = true
+		"DEAD":
+			if actor.current_state == Actor.ActorState.INCAPACITATED \
+					or actor.current_state == Actor.ActorState.DEAD:
+				divergence_count += 1
+				_emit_beats(event, "SKIPPED", "The actor cannot enter the authored historical death state.")
+				return
+			actor.set_actor_state(Actor.ActorState.DEAD)
+			_authored_terminal_actor_ids[_actor_id(actor)] = true
+		_:
+			divergence_count += 1
+			_emit_beats(event, "SKIPPED", "The historical state is not recognized.")
+			return
+	var bleed_value: Variant = event.parameters.get("bleed_timer", null)
+	if bleed_value != null:
+		actor.bleed_timer = maxf(float(bleed_value), 0.0)
+	_emit_beats(event, "APPLIED", "Historical state applied without inventing a damage amount.")
+
+
+func _emit_beats(event: TimelineEvent, result: String, detail: String) -> void:
+	beat_log.append({
+		"event_id": event.event_id,
+		"event_description": event.description,
+		"timestamp": event.timestamp_seconds,
+		"result": result,
+		"detail": detail,
+	})
+	beat_resolved.emit(event, result, detail)
+
+
+func _compare_events(left: TimelineEvent, right: TimelineEvent) -> bool:
+	if left.timestamp_seconds == right.timestamp_seconds:
+		if left.sequence != right.sequence:
+			return left.sequence < right.sequence
+		return left.event_id < right.event_id
+	return left.timestamp_seconds < right.timestamp_seconds
+
+
+func _actor_id(actor: Actor) -> String:
+	if actor == null:
+		return ""
+	if actor.profile != null and not actor.profile.actor_id.is_empty():
+		return actor.profile.actor_id
+	return actor.name

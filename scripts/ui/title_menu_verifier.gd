@@ -70,6 +70,13 @@ func _run() -> void:
 			button.text.to_lower().contains(role.display_name.to_lower()),
 			"%s button uses the roster display name" % role_id
 		)
+		var profile: ActorProfile = ActorProfileRegistry.get_profile(role_id)
+		_check(profile != null and profile.has_valid_objective(), "%s has a valid role objective" % role_id)
+		if profile != null:
+			_check(
+				button.text.to_upper().contains(profile.get_objective_label().to_upper()),
+				"%s button displays its objective" % role_id
+			)
 
 		var launch_result: Dictionary = await _run_and_wait_for_scene_change(
 			scene_tree,

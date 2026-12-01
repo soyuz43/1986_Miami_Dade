@@ -2,13 +2,13 @@
 
 A first-person-capable, source-aware historical simulation prototype of the April 11, 1986 FBI Miami shootout. Built in Godot 4.7.
 
-The current build is a forensic visualization prototype with a playable first-person tactical branch: it offers a role-selection menu, a deterministic crash reconstruction, a source-labeled historical replay, and a graybox FPS mission around Platt's vehicle exit, Cutlass hood crossing, advance on the Buick, and escape attempt. After the crash, choose **Replay Baseline** to run the untouched relative timeline or **Try Tactical Run** to enter live combat in a separate, repeatable intervention branch.
+The current build is a forensic visualization prototype with three post-crash modes: a role-selection menu and deterministic crash reconstruction; an untouched source-labeled baseline replay; an evidence-guided **Historical Scenario** where sourced beats drive non-player actors while the player remains responsible for their own character; and a separate **Try Tactical Run** free-combat sandbox. After the crash, choose the mode that matches whether you want to observe the record, play against it, or explore combat without historical direction.
 
 ### Tactical Controls
 
 - `WASD` moves, `Shift` sprints, `Ctrl` crouches, and `Q` / `E` lean.
 - Mouse look aims; left click fires; `R` reloads; `F` performs the current traversal action.
-- `C` toggles the overview camera, `B` returns to baseline replay, `T` restarts the tactical run, and `Esc` releases the mouse.
+- `C` toggles the overview camera, `B` returns to baseline replay, `H` starts/restarts the historical scenario, `T` starts/restarts the tactical sandbox, and `Esc` releases the mouse.
 
 The replay and tactical mission use a **modeled reconstruction** of the subject seats: **Matix drives and Platt occupies the front passenger seat**. Platt leans across Matix and fires the Mini-14 through the driver-side window, then exits first through the driver-side window and crosses the Cutlass hood. The historical replay then shows Matix, wounded and incapacitated, regaining consciousness and following Platt before both enter Grogan and Dove's Buick. The seat assignment, exact second-level timing, and movement waypoints are modeled estimates, not directly documented FBI facts.
 
@@ -21,8 +21,9 @@ The replay and tactical mission use a **modeled reconstruction** of the subject 
 | Control | Action |
 |---------|--------|
 | Role buttons | Start as the selected character |
-| Replay Baseline / Try Tactical Run | Choose a run after the crash |
+| Replay Baseline / Historical Scenario / Try Tactical Run | Choose a run after the crash |
 | B | Start/replay the baseline, or return from the tactical branch |
+| H | Start/restart the evidence-guided historical scenario |
 | T | Start/restart the tactical branch |
 | R | Restart the crash before the run; replay baseline or reload during a run |
 | C | Toggle tracking/fixed view during crash; overview/first-person in tactical mode |
@@ -30,16 +31,18 @@ The replay and tactical mission use a **modeled reconstruction** of the subject 
 | Left click | Fire a modeled raycast shot at the target or cover |
 | Esc | Release the captured mouse cursor |
 
-The crash sequence is a **keyframed animation**, not a physics simulation. The baseline timeline is deterministic and source-labeled. Tactical mode restores the same post-crash actor snapshot, disables the historical timeline, and records player movement, shots, and reloads in a separate intervention log. Other participants remain static except Platt, who automatically performs the modeled suppression burst, blocked-door escape, window exit, Cutlass-hood vault, and advance to cover whenever another role is selected. The showcase uses one opposing target and temporary cover geometry explicitly labeled as modeled, not historical.
+The crash sequence is a **keyframed animation**, not a physics simulation. The baseline timeline is deterministic and source-labeled. Historical Scenario mode restores the same post-crash actor snapshot and uses the existing relative timeline as a scenario spine: documented movement, weapon transitions, wounds, and firing beats guide non-player actors, while the selected actor stays under player control. If a player makes a documented beat impossible, the director records the divergence instead of forcing the historical outcome. Tactical sandbox mode restores the same opening snapshot, disables historical direction, enables limited opposing AI, and records player movement, shots, and reloads in a separate intervention log.
 
 ### What Runs Now
 - A graybox reconstruction of the pursuit and crash on Southwest 82nd Avenue
 - A grouped role-selection menu for all eight FBI agents and both subjects; the selected roster identity appears in the crash HUD
 - Ten participant profiles with source-supported weapon records and vehicle-seat assignments
 - Deterministic, repeatable keyframe animation across six phases: Approach -> Car Stop -> First Ram -> U-Turn -> Second Ram -> Impact/Settle
-- A post-crash choice between the source-labeled baseline replay and a separate tactical branch
+- A post-crash choice between the source-labeled baseline replay, evidence-guided Historical Scenario, and free tactical sandbox
 - An overview-only historical baseline replay that leaves the canonical event log intact
 - A deterministic tactical reset to the cached gunfight opening state, with the canonical timeline paused
+- A Historical Scenario director that reuses the source timeline, applies supported non-player beats, models representative firing volleys, and logs player-controlled or skipped beats as divergences
+- A restrained live divergence HUD that temporarily identifies historical beats altered during Historical Scenario play
 - One controllable participant, live opposing targets with raycast fire, reload, and collision-backed modeled cover that blocks AI hits without silencing AI fire
 - A suppressive-fire model in the tactical branch: both the player and the AI fire dispersed rounds in bursts, the AI keeps firing at a target's last known position while it is behind cover, and the HUD reports rounds fired and hits landed for each side
 - A deterministic Platt companion route for non-Platt roles: 13-round vehicle suppression burst, jammed driver-door cue, driver-side window exit from the front passenger seat, Cutlass-hood vault, and fender cover advance
@@ -53,6 +56,7 @@ The crash sequence is a **keyframed animation**, not a physics simulation. The b
 - A source-tagged relative Miami gunfight timeline with explicit confidence and disputed-claim flags
 - Seventeen executable timeline events (movement, weapon arming, wound state) plus three annotations kept for sourced outcomes the ballistic model cannot yet reproduce; no FIRE_WEAPON events until shot outcomes are source-governed
 - A live event-log HUD showing simulation time, event kind, id, and result for the most recent events
+- A post-mission debrief that compares the historical baseline with the player's outcome, lists up to three key divergences, retains the `SEPARATE FROM BASELINE` framing, and offers restart or return-to-menu actions
 - A third headless harness asserting the Miami timeline data is executable, every event resolves, each MOVE_TO actor ends within 0.1 m of its target, and authored routes have finite non-duplicate waypoints, positive duration, valid arrival posture, and matching endpoints
 - HUD that explicitly labels: blockout reconstruction, estimated from written sources (not Exhibit A), time is account-dependent
 
@@ -105,8 +109,13 @@ new-game-project/
 |   |-- ui/
 |       |-- title_menu.gd             # Role-selection menu
 |       |-- title_menu_verifier.gd    # Headless menu-flow checks
+|       |-- divergence_hud.gd          # Temporary live history-altered notifications
+|       |-- debrief_screen.gd          # Player-facing after-action report screen
+|       |-- debrief_screen_verifier.gd # Headless debrief/HUD checks
 |-- scenes/
     |-- title_menu.tscn          # Startup role-selection screen
+    |-- debrief_screen.tscn      # Post-mission historical/run comparison
+    |-- debrief_screen_verifier.tscn # Debrief and HUD test scene
     |-- title_menu_verifier.tscn # Menu-flow test scene
     |-- historical_spawn_verifier.tscn # Historical spawn test scene
     |-- simulation_clock_verifier.tscn # Deterministic clock test scene
@@ -135,9 +144,11 @@ godot --headless --path . --script res://scripts/crash/crash_verifier.gd
 godot --headless --path . res://scenes/historical_spawn_verifier.tscn
 godot --headless --path . res://scenes/simulation_clock_verifier.tscn
 godot --headless --path . res://scenes/historical_timeline_verifier.tscn
+godot --headless --path . res://scenes/tactical_mission_verifier.tscn
+godot --headless --path . res://scenes/debrief_screen_verifier.tscn
 ```
 
-The menu verifier checks role buttons, invalid-role handling, selection persistence, and the launch/HUD flow. The crash verifier checks determinism, end-state geometry, restart behavior, no vehicle pass-through, and contact bounds. The spawn verifier checks all ten participant profiles and opening positions, then exercises baseline/tactical isolation, cover blocking, a clear raycast hit, and repeatability. The clock verifier checks event crossing, ordering, pause/speed behavior, exactly-once execution, reset restoration, relative seek, and repeated replay determinism.
+The menu verifier checks role buttons, invalid-role handling, selection persistence, and the launch/HUD flow. The crash verifier checks determinism, end-state geometry, restart behavior, no vehicle pass-through, and contact bounds. The spawn verifier checks all ten participant profiles and opening positions, then exercises baseline/tactical isolation, cover blocking, a clear raycast hit, and repeatability. The clock verifier checks event crossing, ordering, pause/speed behavior, exactly-once execution, reset restoration, relative seek, and repeated replay determinism. The tactical verifier checks objectives, traversal, combat, historical scenarios, and after-action report generation. The debrief verifier checks outcome comparison, the three-divergence limit, baseline framing, navigation controls, and the live divergence notification.
 
 ### Staging Screenshots
 ```sh
@@ -191,7 +202,8 @@ The official Exhibit A diagram and aerial photographs were not transcribed -- al
 - This is not a validated reconstruction. Spatial layout and on-foot coordinates are estimates from written descriptions; Exhibit A and aerial photographs have not been transcribed.
 - The crash is a keyframed presentation, not a vehicle-physics simulation. First-person control begins after the crash in the separate tactical branch; each run has one selected player character and no mid-run character switching.
 - The baseline is a source-labeled relative timeline, not a complete event-by-event reconstruction. The current timeline contains 17 executable events and three annotations.
-- The tactical branch is a graybox vertical slice, not yet a complete playthrough of the shootout. Most non-player participants are static; active behavior is limited to scripted actions and a small opposing-AI set. Most non-Platt selections currently use a generic faction position and objective.
+- Historical Scenario mode is an evidence-guided counterfactual, not a literal replay of the player's actions. Its firing geometry, hit outcomes, and compressed beat timing remain gameplay approximations; the factual baseline is still the authoritative historical presentation.
+- The tactical sandbox remains a graybox vertical slice, not a complete playthrough of the shootout. Most non-player participants are static; active behavior is limited to scripted actions and a small opposing-AI set. Most non-Platt selections currently use a generic faction position and objective.
 - Tactical hit damage and suppressive fire are simplified. Burst cadence, dispersion, aim points, and round totals are modeled approximations, not a source-governed reconstruction of who fired each shot.
 - Vehicle-seat assignments, timing, movement routes, and exact positions include modeled estimates. The relative arrangement is better supported than the absolute coordinates.
 - Vehicle letter designations (FBI Car A/B/C/D/E) are inconsistent in FBI-1; the simulation uses occupant names instead.
@@ -203,9 +215,9 @@ The official Exhibit A diagram and aerial photographs were not transcribed -- al
 
 ## Next Steps
 
-1. Define clear start, objective, success/failure, and end states for the existing post-crash tactical encounter.
-2. Complete the encounter for the existing Platt route, then build one distinct FBI perspective while preserving each selected role's modeled starting state.
-3. Add tested reactions for the non-player participants who matter to those scenarios; keep the historical baseline untouched.
+1. Give each role a distinct objective and resolution condition inside Historical Scenario mode.
+2. Add role-specific authored reactions for the FBI agents and subjects who matter to those scenarios.
+3. Define a versioned local run-record format so completed debriefs can be reviewed and exported.
 
 See `ROADMAP.md` for the staged plan and `docs/RESEARCH_timeline.md` for event-clock research and source reconciliation.
 

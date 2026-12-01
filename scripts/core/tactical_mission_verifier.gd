@@ -1,11 +1,14 @@
 extends Node
 
+const HistoricalScenarioDirectorScript = preload("res://scripts/core/historical_scenario_director.gd")
+
 ## Headless verification for the live tactical mission systems.
 ##
 ## Run with:
 ##   godot --headless --path . res://scenes/tactical_mission_verifier.tscn
 
 var _failures: Array[String] = []
+var _finished_report: Dictionary = {}
 
 
 func _ready() -> void:
@@ -13,12 +16,17 @@ func _ready() -> void:
 
 
 func _run() -> void:
+	_test_role_objectives_and_aar()
 	_test_weapon_runtime()
 	_test_traversal_controller()
 	await _test_first_person_crouch()
 	await _test_shot_barrier()
 	_test_vehicle_collision()
 	await _test_mission_flow()
+	await _test_tactical_timeout()
+	await _test_fbi_neutralize_objective()
+	await _test_historical_fbi_neutralize_objective()
+	await _test_selected_actor_incapacitation()
 	await _test_companion_platt_traversal()
 	await _test_faction_opponents()
 	await _test_ai_respects_cover()
@@ -30,6 +38,9 @@ func _run() -> void:
 	await _test_traversal_cancellation_and_failure()
 	await _test_reload_during_opening_burst()
 	await _test_real_controller_route()
+	await _test_historical_scenario_director()
+	await _test_historical_event_boundaries_and_authored_states()
+	await _test_historical_scenario_integration()
 	if _failures.is_empty():
 		print("VERIFY: PASS - tactical weapons, barriers, traversal, and mission flow are valid.")
 		get_tree().quit(0)
@@ -168,6 +179,9 @@ func _test_mission_flow() -> void:
 	var showcase: TacticalShowcase = TacticalShowcase.new()
 	mission_root.add_child(showcase)
 	await get_tree().process_frame
+	showcase.tactical_run_finished.connect(func(report: Dictionary) -> void:
+		_finished_report = report.duplicate(true)
+	)
 	var actors: Array[Actor] = [platt, matix, grogan, dove]
 	_check(showcase.start(mission_root, actors, platt), "Platt mission starts")
 	showcase.set_process(false)
@@ -193,6 +207,241 @@ func _test_mission_flow() -> void:
 	platt.global_position = TacticalShowcase.ESCAPE_POSITION
 	showcase.record_movement(platt.global_position)
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.COMPLETE, "reaching the Buick completes the mission")
+	_check(showcase.tactical_run.is_ended, "mission completion finalizes the tactical run")
+	_check(showcase.after_action_report.get("valid", false), "mission completion generates a valid AAR")
+	_check(_finished_report.get("valid", false), "mission completion emits the AAR for presentation")
+	_check(
+		showcase.after_action_report.get("objective", {}).get("status", "") == "SUCCEEDED",
+		"AAR records the completed suspect escape objective"
+	)
+	_check(
+		showcase.after_action_report.get("comparison", {}).get("objective", {}).get("status", "") == "MATCHED",
+		"AAR matches Buick entry against the documented objective milestone"
+	)
+	print("SAMPLE AAR: %s" % JSON.stringify(showcase.after_action_report))
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_role_objectives_and_aar() -> void:
+	for actor_id: String in ActorProfileRegistry.RESOURCE_PATHS:
+		var profile: ActorProfile = ActorProfileRegistry.get_profile(actor_id)
+		_check(profile != null, "%s profile loads for objective validation" % actor_id)
+		if profile != null:
+			_check(profile.has_valid_objective(), "%s has a faction-appropriate objective" % actor_id)
+
+	var platt_profile: ActorProfile = ActorProfileRegistry.get_profile("michael_platt")
+	var matched_run: TacticalRunState = TacticalRunState.new()
+	_check(matched_run.begin(platt_profile), "AAR test run accepts a valid role objective")
+	matched_run.finish(
+		TacticalRunState.RunOutcome.INCAPACITATED,
+		TacticalRunState.ObjectiveStatus.FAILED,
+		"KILLED",
+		"Selected actor killed."
+	)
+	var matched_report: Dictionary = AfterActionReport.generate(matched_run, platt_profile)
+	_check(matched_report.get("valid", false), "completed tactical run generates AAR data")
+	_check(
+		matched_report.get("historical_baseline", {}).get("outcome", {}).get("status", "") == "KILLED",
+		"AAR derives Platt's final outcome from the baseline annotation"
+	)
+	_check(matched_report.get("comparison", {}).get("status", "") == "MATCHED", "AAR identifies a matching historical fate")
+
+	var diverged_run: TacticalRunState = TacticalRunState.new()
+	diverged_run.begin(platt_profile)
+	diverged_run.finish(
+		TacticalRunState.RunOutcome.OBJECTIVE_MET,
+		TacticalRunState.ObjectiveStatus.SUCCEEDED,
+		"ALIVE_AT_OBJECTIVE",
+		"Selected actor reached the Buick marker."
+	)
+	var divergence_log: Array[Dictionary] = [{
+		"event_id": "phase_4_final_rounds",
+		"event_description": "Mireles fires six revolver rounds into the Buick.",
+		"timestamp": 300.0,
+		"result": "SKIPPED",
+		"detail": "The historical event could not be applied to the player-controlled actor.",
+	}]
+	var diverged_report: Dictionary = AfterActionReport.generate(
+		diverged_run,
+		platt_profile,
+		null,
+		divergence_log
+	)
+	_check(diverged_report.get("comparison", {}).get("status", "") == "DIVERGED", "AAR identifies a changed historical fate")
+	_check(
+		diverged_report.get("comparison", {}).get("objective", {}).get("status", "") == "MATCHED",
+		"AAR separates a matched Buick-entry objective from later fate divergence"
+	)
+	_check(
+		diverged_report.get("key_divergences", []).size() == 1,
+		"AAR includes recorded historical divergence details"
+	)
+	_check(
+		diverged_report.get("key_divergences", [])[0].get("event_description", "") == "Mireles fires six revolver rounds into the Buick.",
+		"AAR carries the historical event description into divergence details"
+	)
+
+	var non_divergent_log: Array[Dictionary] = [{
+		"event_id": "phase_4_final_rounds",
+		"timestamp": 300.0,
+		"result": "CONTEXT",
+		"detail": "Historical outcome retained as context only.",
+	}]
+	var hanlon_profile: ActorProfile = ActorProfileRegistry.get_profile("john_hanlon")
+	var hanlon_run: TacticalRunState = TacticalRunState.new()
+	hanlon_run.begin(hanlon_profile)
+	hanlon_run.finish(
+		TacticalRunState.RunOutcome.TIMELINE_ENDED,
+		TacticalRunState.ObjectiveStatus.FAILED,
+		"ALIVE_AT_TIMELINE_END",
+		"Historical scenario completed."
+	)
+	var non_divergent_report: Dictionary = AfterActionReport.generate(
+		hanlon_run,
+		hanlon_profile,
+		null,
+		non_divergent_log
+	)
+	_check(
+		non_divergent_report.get("comparison", {}).get("status", "") != "DIVERGED",
+		"AAR ignores non-divergence beat log entries"
+	)
+	_check(
+		non_divergent_report.get("historical_baseline", {}).get("outcome", {}).get("status", "") == "WOUNDED_FINAL_FATE_UNKNOWN",
+		"AAR matches suffixed surnames against documented wounds"
+	)
+
+	var dove_profile: ActorProfile = ActorProfileRegistry.get_profile("jerry_dove")
+	var dove_run: TacticalRunState = TacticalRunState.new()
+	dove_run.begin(dove_profile)
+	dove_run.finish(
+		TacticalRunState.RunOutcome.INCAPACITATED,
+		TacticalRunState.ObjectiveStatus.FAILED,
+		"KILLED",
+		"Selected actor killed."
+	)
+	var dove_report: Dictionary = AfterActionReport.generate(dove_run, dove_profile)
+	_check(
+		dove_report.get("historical_baseline", {}).get("outcome", {}).get("status", "") == "KILLED",
+		"AAR matches Dove against the shared Grogan and Dove death annotation"
+	)
+
+
+func _test_tactical_timeout() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	_check(showcase.start(mission_root, [platt, grogan, dove], platt), "timeout test tactical mission starts")
+	showcase.set_process(false)
+	showcase.tactical_run.timeout_seconds = 0.01
+	showcase._process(0.02)
+	_check(showcase.tactical_run.is_ended, "timeout finalizes the tactical run")
+	_check(showcase.after_action_report.get("valid", false), "timeout generates a valid AAR")
+	_check(
+		showcase.after_action_report.get("player_outcome", {}).get("result", "") == "TIMEOUT",
+		"AAR records timeout as the player outcome"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_fbi_neutralize_objective() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [selected, platt, matix]
+	_check(showcase.start(mission_root, actors, selected), "FBI neutralize objective mission starts")
+	showcase.set_process(false)
+	platt.set_actor_state(Actor.ActorState.DEAD)
+	showcase._check_objective_progress()
+	_check(not showcase.tactical_run.is_ended, "FBI objective does not complete while one subject remains alive")
+	matix.set_actor_state(Actor.ActorState.DEAD)
+	showcase._check_objective_progress()
+	_check(showcase.tactical_run.is_ended, "FBI objective completes when both subjects are neutralized")
+	_check(
+		showcase.tactical_run.outcome == TacticalRunState.RunOutcome.OBJECTIVE_MET,
+		"FBI objective records success without requiring escape movement"
+	)
+	_check(
+		showcase.after_action_report.get("objective", {}).get("status", "") == "SUCCEEDED",
+		"FBI objective AAR records success"
+	)
+	_check(
+		showcase._objective_targets.size() == 2 and showcase._ai_controllers.is_empty(),
+		"FBI objective tracks neutralization targets without enabling continuous AI"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_historical_fbi_neutralize_objective() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [selected, platt, matix]
+	_check(showcase.start(mission_root, actors, selected, true), "historical FBI neutralize mission starts")
+	showcase.set_process(false)
+	platt.set_actor_state(Actor.ActorState.INCAPACITATED)
+	matix.set_actor_state(Actor.ActorState.INCAPACITATED)
+	showcase._check_objective_progress()
+	_check(showcase.tactical_run.is_ended, "historical FBI scenario finalizes when both subjects are neutralized")
+	_check(
+		showcase.tactical_run.outcome == TacticalRunState.RunOutcome.OBJECTIVE_MET,
+		"historical FBI objective accepts incapacitated subjects as neutralized"
+	)
+	_check(
+		showcase.after_action_report.get("objective", {}).get("status", "") == "SUCCEEDED",
+		"historical FBI objective AAR records success"
+	)
+	_check(
+		not showcase._historical_director.is_running,
+		"successful historical runs stop the scenario director"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_selected_actor_incapacitation() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	_check(showcase.start(mission_root, [selected, platt, matix], selected), "incapacitation test mission starts")
+	selected.set_actor_state(Actor.ActorState.INCAPACITATED)
+	showcase._process(0.0)
+	_check(showcase.tactical_run.is_ended, "incapacitation ends the tactical run")
+	_check(
+		showcase.tactical_run.outcome == TacticalRunState.RunOutcome.INCAPACITATED,
+		"incapacitation records the terminal tactical outcome"
+	)
+	_check(
+		showcase.tactical_run.actor_fate == "INCAPACITATED",
+		"incapacitation is not reported as survival"
+	)
+	_check(
+		showcase.after_action_report.get("objective", {}).get("status", "") == "FAILED",
+		"incapacitated actor cannot meet the survive objective"
+	)
 	mission_root.queue_free()
 	await get_tree().process_frame
 
@@ -615,6 +864,177 @@ func _test_real_controller_route() -> void:
 	var blocked_position: Vector3 = platt.global_position
 	_check(not controller.move_actor(Vector3(0.0, 0.0, -0.25)), "locked controller rejects movement")
 	_check(platt.global_position.is_equal_approx(blocked_position), "locked controller leaves player position unchanged")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_historical_scenario_director() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -22.0), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.0, -22.45), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var mcneill: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var mireles: Actor = _create_actor("edmundo_mireles", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var hanlon: Actor = _create_actor("john_hanlon", Vector3(-8.2, 0.0, -20.5), mission_root)
+	var orrantia: Actor = _create_actor("gilbert_orrantia", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var risner: Actor = _create_actor("ronald_risner", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var actors: Array[Actor] = [
+		platt, matix, manauzzi, mcneill, mireles, grogan, dove, hanlon, orrantia, risner,
+	]
+	var director: Node = HistoricalScenarioDirectorScript.new()
+	mission_root.add_child(director)
+	_check(director.start(actors, hanlon, null, 60.0), "historical scenario director starts from the source timeline")
+	director.advance(0.0)
+	_check(director.modeled_shots_fired == 13, "opening fire beat emits the documented 13-round modeled burst")
+	_check(director.beat_log[0].get("event_id", "") == "phase_1_opening_fire", "opening fire is the first historical beat")
+	_check(director.beat_log[0].get("result", "") == "MODELED FIRE", "opening fire is labeled as modeled rather than factual")
+	_check(
+		manauzzi.current_health < manauzzi.profile.starting_health,
+		"modeled historical fire applies damage to non-player targets"
+	)
+	director.advance(0.26)
+	_check(manauzzi.bleed_timer > 0.0, "sourced historical wound state reaches a non-player actor")
+	var wound_beat: Dictionary = {}
+	for beat: Dictionary in director.beat_log:
+		if beat.get("event_id", "") == "phase_1_manauzzi_wounded":
+			wound_beat = beat
+			break
+	_check(
+		wound_beat.get("result", "") in ["APPLIED", "SKIPPED"],
+		"sourced wound beat is resolved and logged against the modeled actor state"
+	)
+	_check(
+		not hanlon.simulation_clock_controlled,
+		"selected historical actor keeps its live player clock"
+	)
+	director.advance(5.0)
+	_check(not director.is_running, "historical scenario reaches the documented timeline endpoint")
+	_check(director.modeled_shots_fired >= 13, "modeled fire count remains visible across the encounter")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_historical_event_boundaries_and_authored_states() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var shooter: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var target: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var timeline: TimelineData = TimelineData.new()
+	var incapacity: TimelineEvent = TimelineEvent.new()
+	incapacity.timestamp_seconds = 10.0
+	incapacity.actor_id = "william_matix"
+	incapacity.event_type = TimelineEvent.EventType.STATE_CHANGE
+	incapacity.event_id = "test_matix_incapacitated"
+	incapacity.sequence = 1
+	incapacity.description = "Matix is incapacitated by the authored sequence."
+	incapacity.parameters = {"state": "INCAPACITATED"}
+	var fire: TimelineEvent = TimelineEvent.new()
+	fire.timestamp_seconds = 20.0
+	fire.actor_id = "gordon_mcneill"
+	fire.event_type = TimelineEvent.EventType.ANNOTATION
+	fire.event_id = "phase_1_mcneill_hood_fire"
+	fire.sequence = 2
+	fire.description = "McNeill fires across the subject vehicle after the authored incapacity."
+	timeline.events = [incapacity, fire]
+	var actors: Array[Actor] = [selected, shooter, target]
+	var director: Node = HistoricalScenarioDirectorScript.new()
+	mission_root.add_child(director)
+	_check(director.start(actors, selected, timeline, 1.0), "isolated historical director starts")
+	director.advance(20.0)
+	var mcneill_beat: Dictionary = {}
+	for beat: Dictionary in director.beat_log:
+		if beat.get("event_id", "") == "phase_1_mcneill_hood_fire":
+			mcneill_beat = beat
+			break
+	_check(
+		not mcneill_beat.is_empty() and mcneill_beat.get("result", "") == "APPLIED",
+		"authored Matix incapacity does not falsely diverge McNeill's later fire beat"
+	)
+	_check(
+		not selected.simulation_clock_controlled,
+		"selected historical actor keeps its live player clock"
+	)
+	_check(
+		shooter.simulation_clock_controlled,
+		"non-player historical actor remains on the director clock"
+	)
+	var split_positions: Dictionary = _advance_historical_positions_in_steps()
+	var large_positions: Dictionary = _advance_historical_positions_in_one_step()
+	_check(
+		(split_positions.get("target", Vector3.ZERO) - large_positions.get("target", Vector3.ZERO)).length() <= 0.01,
+		"large historical advances produce the same actor position as event-boundary steps"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _advance_historical_positions_in_steps() -> Dictionary:
+	return _advance_historical_positions([2.0, 2.0, 2.0])
+
+
+func _advance_historical_positions_in_one_step() -> Dictionary:
+	return _advance_historical_positions([6.0])
+
+
+func _advance_historical_positions(steps: Array) -> Dictionary:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gordon_mcneill", Vector3.ZERO, mission_root)
+	var mover: Actor = _create_actor("edmundo_mireles", Vector3.ZERO, mission_root)
+	var target: Actor = _create_actor("william_matix", Vector3.ZERO, mission_root)
+	var timeline: TimelineData = TimelineData.new()
+	var movement: TimelineEvent = TimelineEvent.new()
+	movement.timestamp_seconds = 1.0
+	movement.actor_id = "edmundo_mireles"
+	movement.event_type = TimelineEvent.EventType.MOVE_TO
+	movement.event_id = "test_movement"
+	movement.sequence = 1
+	movement.description = "Mireles advances toward the subject vehicle."
+	movement.parameters = {"position": Vector3(4.0, 0.0, 0.0)}
+	var fire: TimelineEvent = TimelineEvent.new()
+	fire.timestamp_seconds = 5.0
+	fire.actor_id = "gordon_mcneill"
+	fire.event_type = TimelineEvent.EventType.ANNOTATION
+	fire.event_id = "phase_1_mcneill_hood_fire"
+	fire.sequence = 2
+	fire.description = "McNeill fires after the advance."
+	timeline.events = [movement, fire]
+	var actors: Array[Actor] = [selected, mover, target]
+	var director: Node = HistoricalScenarioDirectorScript.new()
+	mission_root.add_child(director)
+	director.start(actors, selected, timeline, 1.0)
+	for step: float in steps:
+		director.advance(step)
+	var result: Dictionary = {"target": mover.global_position}
+	mission_root.queue_free()
+	return result
+
+
+func _test_historical_scenario_integration() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.0, -22.45), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [platt, matix, grogan, dove]
+	_check(showcase.start(mission_root, actors, platt, true), "historical scenario mission starts")
+	_check(showcase.historical_scenario_enabled, "historical scenario mode is enabled")
+	_check(showcase._historical_director != null, "historical scenario owns a source timeline director")
+	_check(showcase._ai_controllers.is_empty(), "historical scenario does not fall back to continuous random AI")
+	showcase._historical_director.advance(0.0)
+	_check(showcase.intervention_log.any(func(line: String) -> bool: return line.contains("PLAYER-CONTROLLED")), "player-controlled historical beats are logged instead of forced")
+	var first_log: String = showcase.get_log_text(40)
+	showcase.start(mission_root, actors, platt, true)
+	_check(showcase.get_log_text(40) != first_log, "historical scenario restart clears the previous run log")
+	_check(showcase._historical_director.beat_log.is_empty(), "historical scenario restart resets beat history")
 	mission_root.queue_free()
 	await get_tree().process_frame
 

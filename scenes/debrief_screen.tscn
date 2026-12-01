@@ -1,0 +1,178 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/debrief_screen.gd" id="1_debrief"]
+
+[node name="DebriefScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_debrief")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.018, 0.026, 0.032, 0.97)
+
+[node name="ScrollContainer" type="ScrollContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+follow_focus = true
+
+[node name="CenterContainer" type="CenterContainer" parent="ScrollContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="DebriefPanel" type="PanelContainer" parent="ScrollContainer/CenterContainer"]
+custom_minimum_size = Vector2(1040, 720)
+layout_mode = 2
+
+[node name="Margins" type="MarginContainer" parent="ScrollContainer/CenterContainer/DebriefPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 30
+theme_override_constants/margin_top = 26
+theme_override_constants/margin_right = 30
+theme_override_constants/margin_bottom = 24
+
+[node name="Content" type="VBoxContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Header" type="VBoxContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Kicker" type="Label" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Header"]
+layout_mode = 2
+text = "AFTER-ACTION REPORT  /  SEPARATE TACTICAL RUN"
+horizontal_alignment = 1
+
+[node name="Identity" type="HBoxContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Header"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Actor" type="Label" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Header/Identity"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "ACTOR"
+horizontal_alignment = 1
+
+[node name="Objective" type="Label" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Header/Identity"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "OBJECTIVE"
+horizontal_alignment = 1
+
+[node name="Comparison" type="VBoxContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Columns" type="HBoxContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Comparison"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="HistoryColumn" type="PanelContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Comparison/Columns"]
+custom_minimum_size = Vector2(0, 250)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Content" type="VBoxContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Comparison/Columns/HistoryColumn"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Heading" type="Label" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Comparison/Columns/HistoryColumn/Content"]
+layout_mode = 2
+text = "HISTORY"
+
+[node name="Outcome" type="Label" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Comparison/Columns/HistoryColumn/Content"]
+layout_mode = 2
+text = "Historical Outcome: UNKNOWN"
+
+[node name="Summary" type="Label" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Comparison/Columns/HistoryColumn/Content"]
+layout_mode = 2
+size_flags_vertical = 3
+text = "Historical outcome unavailable."
+autowrap_mode = 3
+
+[node name="RunColumn" type="PanelContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Comparison/Columns"]
+custom_minimum_size = Vector2(0, 250)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Content" type="VBoxContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Comparison/Columns/RunColumn"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Heading" type="Label" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Comparison/Columns/RunColumn/Content"]
+layout_mode = 2
+text = "YOUR RUN"
+
+[node name="Outcome" type="Label" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Comparison/Columns/RunColumn/Content"]
+layout_mode = 2
+text = "Your Outcome: UNKNOWN"
+
+[node name="Summary" type="Label" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Comparison/Columns/RunColumn/Content"]
+layout_mode = 2
+size_flags_vertical = 3
+text = "Run summary unavailable."
+autowrap_mode = 3
+
+[node name="ComparisonStatus" type="Label" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Comparison"]
+layout_mode = 2
+text = "COMPARISON: UNDETERMINED"
+horizontal_alignment = 1
+
+[node name="Divider" type="HSeparator" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content"]
+layout_mode = 2
+
+[node name="Divergences" type="VBoxContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Heading" type="Label" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Divergences"]
+layout_mode = 2
+text = "KEY DIVERGENCES"
+
+[node name="Content" type="VBoxContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Divergences"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DivergenceList" type="VBoxContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Divergences/Content"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Footer" type="VBoxContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Disclaimer" type="Label" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Footer"]
+layout_mode = 2
+text = "SEPARATE FROM BASELINE: this report describes a player-controlled tactical run and does not alter the deterministic historical replay."
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Footer"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="RestartButton" type="Button" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Footer/Buttons"]
+custom_minimum_size = Vector2(190, 46)
+layout_mode = 2
+text = "Restart Run"
+
+[node name="ReturnButton" type="Button" parent="ScrollContainer/CenterContainer/DebriefPanel/Margins/Content/Footer/Buttons"]
+custom_minimum_size = Vector2(190, 46)
+layout_mode = 2
+text = "Return to Main Menu"
