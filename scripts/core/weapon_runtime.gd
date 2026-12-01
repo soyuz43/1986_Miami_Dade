@@ -3,6 +3,15 @@ extends RefCounted
 
 ## Live weapon state for the tactical branch.
 ## Historical firing continues to use Actor.fire_weapon and BallisticSolver.
+##
+## The seeded random stream also drives shot dispersion, so a given seed
+## always reproduces the same spray pattern.
+
+## Modeled dispersion used when a weapon resource carries no sourced cone
+## half-angle. The documented sources do not establish dispersion for these
+## weapons, so this is an explicit approximation for the tactical branch and
+## is not a validated ballistic figure.
+const MODELLED_FALLBACK_SPREAD_DEGREES: float = 6.0
 
 var weapon: WeaponData = null
 var ammo: int = 0
@@ -53,6 +62,43 @@ func start_reload() -> bool:
 		return false
 	reload_remaining = maxf(weapon.reload_time_seconds, 1.8)
 	return true
+
+
+## Returns the aim direction dispersed inside the weapon's modeled cone.
+##
+## The cone half-angle is `spread_degrees`. A weapon without a modeled spread
+## uses the modeled fallback cone. `extra_degrees` widens the cone further
+## for callers that model an unsupported, rapid-fire stance.
+##
+## The dispersion draw uses the seeded generator, so a fixed seed always
+## produces the same spray pattern.
+func apply_spread(direction: Vector3, extra_degrees: float = 0.0) -> Vector3:
+	if weapon == null:
+		return direction
+	var aim: Vector3 = direction.normalized()
+	if aim.length_squared() <= 0.0:
+		return aim
+	var spread_degrees: float = weapon.spread_degrees
+	if spread_degrees <= 0.0:
+		spread_degrees = MODELLED_FALLBACK_SPREAD_DEGREES
+	spread_degrees += extra_degrees
+	if spread_degrees <= 0.0:
+		return aim
+	var cone_half_angle: float = deg_to_rad(spread_degrees)
+	var cone_radius: float = tan(cone_half_angle)
+	var radial_distance: float = sqrt(_random.randf()) * cone_radius
+	var azimuth: float = _random.randf_range(0.0, TAU)
+	var yaw_basis: Vector3 = Vector3.UP.cross(aim)
+	if yaw_basis.length_squared() < 0.000001:
+		yaw_basis = Vector3.RIGHT
+	yaw_basis = yaw_basis.normalized()
+	var pitch_basis: Vector3 = aim.cross(yaw_basis).normalized()
+	var spread_direction: Vector3 = (
+		aim
+		+ yaw_basis * (radial_distance * cos(azimuth))
+		+ pitch_basis * (radial_distance * sin(azimuth))
+	)
+	return spread_direction.normalized()
 
 
 func is_reloading() -> bool:

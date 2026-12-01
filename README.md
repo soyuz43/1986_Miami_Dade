@@ -40,18 +40,20 @@ The crash sequence is a **keyframed animation**, not a physics simulation. The b
 - A post-crash choice between the source-labeled baseline replay and a separate tactical branch
 - An overview-only historical baseline replay that leaves the canonical event log intact
 - A deterministic tactical reset to the cached gunfight opening state, with the canonical timeline paused
-- One controllable participant, one stationary opposing target, raycast fire, reload, and collision-backed modeled cover
+- One controllable participant, live opposing targets with raycast fire, reload, and collision-backed modeled cover that blocks AI hits without silencing AI fire
+- A suppressive-fire model in the tactical branch: both the player and the AI fire dispersed rounds in bursts, the AI keeps firing at a target's last known position while it is behind cover, and the HUD reports rounds fired and hits landed for each side
 - A deterministic Platt companion route for non-Platt roles: 13-round vehicle suppression burst, jammed driver-door cue, driver-side window exit from the front passenger seat, Cutlass-hood vault, and fender cover advance
 - A separate intervention log for movement checkpoints, shots, reloads, and any modeled loadout override
 - Fixed-damage tactical hits and explicit miss/cover-block outcomes; this is not yet the ballistic or multi-barrier model
+- Tactical volume is modeled, not validated: the roughly 131-145 round count in FBI-1 is a sourced figure, but the tactical branch reaches that volume through an approximate burst cadence and dispersion cone rather than a source-governed account of who fired what
 - Source labels and explicit estimates for approximate on-foot coordinates
 - Headless verification harness (crash_verifier.gd) asserting determinism, end-state geometry, restart behavior, and collision validity
 - A second headless harness asserting all ten historical spawns, profiles, weapon resources, and tactical role setup
 - A replay-safe simulation clock with large-step event dispatch, deterministic seed resets, actor-state restoration, relative seek, and a source-aware event log
 - A source-tagged relative Miami gunfight timeline with explicit confidence and disputed-claim flags
-- Thirteen executable timeline events (movement, weapon arming, wound state) plus three annotations kept for sourced outcomes the ballistic model cannot yet reproduce; no FIRE_WEAPON events until shot outcomes are source-governed
+- Seventeen executable timeline events (movement, weapon arming, wound state) plus three annotations kept for sourced outcomes the ballistic model cannot yet reproduce; no FIRE_WEAPON events until shot outcomes are source-governed
 - A live event-log HUD showing simulation time, event kind, id, and result for the most recent events
-- A third headless harness asserting the Miami timeline data is executable, every event resolves, and each MOVE_TO actor ends within 0.1 m of its target
+- A third headless harness asserting the Miami timeline data is executable, every event resolves, each MOVE_TO actor ends within 0.1 m of its target, and authored routes have finite non-duplicate waypoints, positive duration, valid arrival posture, and matching endpoints
 - HUD that explicitly labels: blockout reconstruction, estimated from written sources (not Exhibit A), time is account-dependent
 
 ---
@@ -200,10 +202,11 @@ The official Exhibit A diagram and aerial photographs were not transcribed -- al
 - No wall-clock time in the gunfight timeline. The first-gunfire relative anchor is used because the contemporary accounts differ in both clock time and editorial version.
 - Camera is a visualization choice. No camera existed at the actual event.
 - Not modeled: radiator fluid, bollards/posts, tree species, vehicle paint, glass, injuries, gunfight, round count.
+- The tactical branch approximates suppressive fire: `spread_degrees` drives a geometric dispersion cone and the AI uses a modeled burst cadence to produce high volume and a low hit rate. The dispersion figures are approximations, the AI aim point is a modeled estimate, and the resulting round counts are not validated against the sourced 131-145 round range.
 - Vehicle letter designations (FBI Car A/B/C/D/E) are inconsistent in FBI-1 -- simulation uses occupant names instead.
 - Movement speeds are estimates. `ActorProfile.movement_speed` defaults to 2.5 m/s as an explicit upper bound; the sources measure no one's pace.
 - Timeline wound events carry an explicit `bleed_timer` estimate (600 s) so the state persists; it is not a sourced medical fact.
-- `MOVE_TO` positions are graybox estimates and movement is straight-line; barriers, cover geometry, and paths are not yet modeled.
+- `MOVE_TO` positions are graybox estimates. Routes remain authored waypoint arrays with optional smooth travel-facing behavior; there is no NavMesh, automatic pathfinding, collision validation, or barrier-aware movement.
 
 ---
 

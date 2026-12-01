@@ -16,6 +16,11 @@ enum TimestampConfidence {
 	LOW,
 }
 
+enum ArrivalPosture {
+	STANDING,
+	SEATED,
+}
+
 @export var timestamp_seconds: float = 0.0
 @export var actor_id: String = ""
 @export var event_type: EventType = EventType.FIRE_WEAPON
@@ -26,5 +31,6 @@ enum TimestampConfidence {
 @export var description: String = ""
 @export var source_account: String = ""
 @export var source_reference: String = ""
+@export var source_note: String = ""
 @export var timestamp_confidence: TimestampConfidence = TimestampConfidence.MEDIUM
 @export var disputed: bool = false

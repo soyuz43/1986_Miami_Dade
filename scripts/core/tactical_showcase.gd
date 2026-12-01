@@ -42,6 +42,8 @@ const PLATT_ACTOR_ID: String = "michael_platt"
 const SUPPRESSION_ROUND_COUNT: int = 13
 const SUPPRESSION_ROUND_INTERVAL: float = 0.12
 const SUPPRESSION_TARGET_IDS: Array[String] = ["richard_manauzzi", "gordon_mcneill"]
+const OPPONENT_REPORT_INTERVAL: int = 25
+const PLAYER_REPORT_INTERVAL: int = 10
 const BLOCKED_DOOR_MESSAGE: String = "DRIVER DOOR BLOCKED - PLATT EXITS THROUGH THE DRIVER-SIDE WINDOW."
 const DRIVER_SEAT_LOCAL_POSITION: Vector3 = Vector3(-0.42, 0.62, -0.35)
 const PASSENGER_SEAT_LOCAL_POSITION: Vector3 = Vector3(0.42, 0.62, -0.35)
@@ -53,6 +55,12 @@ var objective_phase: ObjectivePhase = ObjectivePhase.EXIT
 var objective_message: String = ""
 var is_complete: bool = false
 var companion_phase: CompanionPhase = CompanionPhase.NONE
+## Round counters for the tactical branch. The player and the opponents
+## both fire suppressive volume, so the HUD reports rounds fired and hits
+## landed rather than only magazine state.
+var player_shots_fired: int = 0
+var player_hits_landed: int = 0
+var player_rounds_on_cover: int = 0
 
 var _last_logged_position: Vector3 = Vector3.ZERO
 var _weapon: WeaponRuntime = WeaponRuntime.new()
@@ -70,11 +78,22 @@ var _companion_tween: Tween = null
 var _companion_suppression_runtime: WeaponRuntime = WeaponRuntime.new()
 var _suppression_target: Actor = null
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
+var _opponent_shots_reported: int = 0
+var _opponent_hits_reported: int = 0
+var _player_shots_reported: int = 0
+var _opponent_suppression_shots_fired: int = 0
 
 
 func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 	clear_scene_objects()
 	intervention_log.clear()
+	player_shots_fired = 0
+	player_hits_landed = 0
+	player_rounds_on_cover = 0
+	_opponent_shots_reported = 0
+	_opponent_hits_reported = 0
+	_player_shots_reported = 0
+	_opponent_suppression_shots_fired = 0
 	selected_actor = selected
 	if selected_actor == null:
 		return false
@@ -135,6 +154,13 @@ func clear_scene_objects() -> void:
 	_exiting_window = false
 	_companion_platt = null
 	_suppression_target = null
+	player_shots_fired = 0
+	player_hits_landed = 0
+	player_rounds_on_cover = 0
+	_opponent_shots_reported = 0
+	_opponent_hits_reported = 0
+	_player_shots_reported = 0
+	_opponent_suppression_shots_fired = 0
 	if _objective_marker != null:
 		_objective_marker.queue_free()
 	_objective_marker = null
@@ -156,6 +182,8 @@ func _process(delta: float) -> void:
 	if objective_phase in [ObjectivePhase.HOOD, ObjectivePhase.COVER, ObjectivePhase.ENGAGE]:
 		for controller: TacticalAIController in _ai_controllers:
 			controller.tick(delta)
+	_report_opponent_volume()
+	_report_player_volume()
 	if selected_actor.current_state == Actor.ActorState.DEAD:
 		_fail("%s was shot and the modeled escape attempt ended." % _actor_name(selected_actor))
 
@@ -183,11 +211,13 @@ func fire(camera: Camera3D) -> void:
 		return
 	selected_actor.current_ammo = _weapon.ammo
 	var origin: Vector3 = camera.global_position
-	var direction: Vector3 = -camera.global_transform.basis.z
+	var direction: Vector3 = _weapon.apply_spread(-camera.global_transform.basis.z)
+	player_shots_fired += 1
 	var result: LiveShotResult = ShotResolver.resolve(
 		camera.get_world_3d(), origin, direction, _weapon.weapon, _player_exclusions()
 	)
 	if result.hit_success:
+		player_hits_landed += 1
 		result.target_actor.take_damage(result.damage, result.hit_location)
 		_record("SHOT: HIT %s (%s) for %.0f; ammo %d." % [
 			_actor_name(result.target_actor), result.hit_location, result.damage, _weapon.ammo
@@ -195,6 +225,7 @@ func fire(camera: Camera3D) -> void:
 		_check_opponents_down()
 		return
 	if result.blocked:
+		player_rounds_on_cover += 1
 		_record("SHOT: %s Ammo %d." % [result.reason, _weapon.ammo])
 	else:
 		_record("SHOT: MISS; ammo %d." % _weapon.ammo)
@@ -247,7 +278,7 @@ func request_window_exit() -> bool:
 	_active_tween = tween
 	_record("SUPPRESSION: Platt fires from the stopped Monte Carlo at nearby agents before exiting.")
 	for _round: int in range(SUPPRESSION_ROUND_COUNT):
-		tween.tween_callback(_fire_suppression_round.bind(selected_actor, _weapon))
+		tween.tween_callback(_fire_suppression_round.bind(selected_actor, _weapon, true))
 		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_property(selected_actor, "global_position", passenger_seat_position, 0.35)
@@ -265,9 +296,57 @@ func get_status_text() -> String:
 	for opponent: Actor in _opponents:
 		if opponent.current_state != Actor.ActorState.DEAD:
 			living_opponents += 1
-	return "MODELED TACTICAL RUN  |  %s  |  %s  |  Ammo %s  |  Opponents %d" % [
-		_objective_phase_name(), objective_message, _weapon.get_ammo_text(), living_opponents
+	return "MODELED TACTICAL RUN  |  %s  |  %s  |  Ammo %s  |  Opponents %d  |  Player %d/%d  |  Opponents %d/%d" % [
+		_objective_phase_name(), objective_message, _weapon.get_ammo_text(), living_opponents,
+		player_shots_fired, player_hits_landed, _opponent_shots_total(), _opponent_hits_total()
 	]
+
+
+## Summarizes the opposing volume instead of logging one line per round.
+##
+## The report is emitted every OPPONENT_REPORT_INTERVAL rounds so the log
+## shows how much suppressive fire was directed at the player.
+func _report_opponent_volume() -> void:
+	var shots: int = _opponent_shots_total()
+	if shots - _opponent_shots_reported < OPPONENT_REPORT_INTERVAL:
+		return
+	_opponent_shots_reported = shots
+	_opponent_hits_reported = _opponent_hits_total()
+	_record("SUPPRESSIVE FIRE: opponents fired %d rounds at the player; %d landed (%d against cover)." % [
+		shots, _opponent_hits_reported, _opponent_cover_total()
+	])
+
+
+## Summarizes the player's own volume so the log shows how many of the
+## player's rounds landed, missed, or struck cover without one line per round.
+func _report_player_volume() -> void:
+	if player_shots_fired - _player_shots_reported < PLAYER_REPORT_INTERVAL:
+		return
+	_player_shots_reported = player_shots_fired
+	_record("PLAYER VOLUME: %d rounds fired; %d hits; %d struck cover." % [
+		player_shots_fired, player_hits_landed, player_rounds_on_cover
+	])
+
+
+func _opponent_shots_total() -> int:
+	var total: int = _opponent_suppression_shots_fired
+	for controller: TacticalAIController in _ai_controllers:
+		total += controller.shots_fired
+	return total
+
+
+func _opponent_hits_total() -> int:
+	var total: int = 0
+	for controller: TacticalAIController in _ai_controllers:
+		total += controller.hits_landed
+	return total
+
+
+func _opponent_cover_total() -> int:
+	var total: int = 0
+	for controller: TacticalAIController in _ai_controllers:
+		total += controller.rounds_blocked
+	return total
 
 
 func get_log_text(max_lines: int = 6) -> String:
@@ -375,7 +454,7 @@ func _start_companion_traversal(platt: Actor) -> void:
 	var tween: Tween = create_tween()
 	_companion_tween = tween
 	for _round: int in range(SUPPRESSION_ROUND_COUNT):
-		tween.tween_callback(_fire_suppression_round.bind(platt, _companion_suppression_runtime))
+		tween.tween_callback(_fire_suppression_round.bind(platt, _companion_suppression_runtime, false))
 		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_callback(_start_companion_window_exit.bind(platt))
@@ -528,7 +607,7 @@ func _show_blocked_door_feedback() -> void:
 	_record("BLOCKED DOOR: %s" % BLOCKED_DOOR_MESSAGE)
 
 
-func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime) -> void:
+func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime, player_side: bool) -> void:
 	if actor == null or runtime == null or runtime.weapon == null:
 		return
 	if runtime.ammo <= 0 or runtime.reload_remaining > 0.0:
@@ -536,6 +615,10 @@ func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime) -> void:
 	runtime.ammo -= 1
 	runtime.cooldown_remaining = 60.0 / maxf(runtime.weapon.rounds_per_minute, 180.0)
 	actor.current_ammo = runtime.ammo
+	if player_side:
+		player_shots_fired += 1
+	else:
+		_opponent_suppression_shots_fired += 1
 	_play_suppression_flash(actor)
 
 
