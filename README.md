@@ -51,9 +51,9 @@ The crash sequence is a **keyframed animation**, not a physics simulation. The b
 - A second headless harness asserting all ten historical spawns, profiles, weapon resources, and tactical role setup
 - A replay-safe simulation clock with large-step event dispatch, deterministic seed resets, actor-state restoration, relative seek, and a source-aware event log
 - A source-tagged relative Miami gunfight timeline with explicit confidence and disputed-claim flags
-- Thirteen executable timeline events (movement, weapon arming, wound state) plus three annotations kept for sourced outcomes the ballistic model cannot yet reproduce; no FIRE_WEAPON events until shot outcomes are source-governed
+- Seventeen executable timeline events (movement, weapon arming, wound state) plus three annotations kept for sourced outcomes the ballistic model cannot yet reproduce; no FIRE_WEAPON events until shot outcomes are source-governed
 - A live event-log HUD showing simulation time, event kind, id, and result for the most recent events
-- A third headless harness asserting the Miami timeline data is executable, every event resolves, and each MOVE_TO actor ends within 0.1 m of its target
+- A third headless harness asserting the Miami timeline data is executable, every event resolves, each MOVE_TO actor ends within 0.1 m of its target, and authored routes have finite non-duplicate waypoints, positive duration, valid arrival posture, and matching endpoints
 - HUD that explicitly labels: blockout reconstruction, estimated from written sources (not Exhibit A), time is account-dependent
 
 ---
@@ -206,7 +206,7 @@ The official Exhibit A diagram and aerial photographs were not transcribed -- al
 - Vehicle letter designations (FBI Car A/B/C/D/E) are inconsistent in FBI-1 -- simulation uses occupant names instead.
 - Movement speeds are estimates. `ActorProfile.movement_speed` defaults to 2.5 m/s as an explicit upper bound; the sources measure no one's pace.
 - Timeline wound events carry an explicit `bleed_timer` estimate (600 s) so the state persists; it is not a sourced medical fact.
-- `MOVE_TO` positions are graybox estimates and movement is straight-line; barriers, cover geometry, and paths are not yet modeled.
+- `MOVE_TO` positions are graybox estimates. Routes remain authored waypoint arrays with optional smooth travel-facing behavior; there is no NavMesh, automatic pathfinding, collision validation, or barrier-aware movement.
 
 ---
 

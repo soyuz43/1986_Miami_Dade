@@ -31,6 +31,7 @@ const CROUCHED_EYE_HEIGHT: float = 0.94
 const HEAD_BODY_TOP: float = 1.62
 const DEATH_FALL_DURATION: float = 0.28
 const DEATH_FALL_ANGLE: float = PI * 0.5
+const FACE_TRAVEL_ALIGNMENT_DISTANCE: float = 0.75
 
 static var _random_generator: RandomNumberGenerator = null
 
@@ -53,6 +54,8 @@ var move_elapsed: float = 0.0
 var move_pending_state: int = ActorState.IDLE
 var move_stand_distance: float = -1.0
 var move_arrival_seated: bool = false
+var move_face_travel_direction: bool = false
+var move_start_rotation_y: float = 0.0
 var posture: Posture = Posture.STANDING
 var body_height: float = AGENT_BODY_HEIGHT
 var _posture_start_height: float = AGENT_BODY_HEIGHT
@@ -206,6 +209,8 @@ func _step_move(delta: float) -> void:
 		set_seated(false)
 		move_stand_distance = -1.0
 	global_position = _position_along_move_path(move_path_distance * fraction)
+	if move_face_travel_direction:
+		global_rotation.y = _facing_yaw_at_distance(move_path_distance * fraction)
 	if move_elapsed >= move_duration:
 		global_position = move_target_position
 		var arrive_seated: bool = move_arrival_seated
@@ -232,6 +237,51 @@ func _position_along_move_path(distance: float) -> Vector3:
 	return move_target_position
 
 
+func _facing_yaw_at_distance(distance: float) -> float:
+	if move_path.size() < 2:
+		return move_start_rotation_y
+	var remaining_distance: float = clampf(distance, 0.0, move_path_distance)
+	var segment_entry_yaw: float = move_start_rotation_y
+	for point_index: int in range(1, move_path.size()):
+		var segment_start: Vector3 = move_path[point_index - 1]
+		var segment_end: Vector3 = move_path[point_index]
+		var segment_length: float = segment_start.distance_to(segment_end)
+		if segment_length <= 0.0:
+			continue
+		var horizontal_length: float = Vector2(
+			segment_end.x - segment_start.x,
+			segment_end.z - segment_start.z
+		).length()
+		var segment_target_yaw: float = segment_entry_yaw
+		if horizontal_length > 0.0001:
+			var tangent: Vector3 = segment_end - segment_start
+			segment_target_yaw = atan2(-tangent.x, -tangent.z)
+		if remaining_distance >= segment_length:
+			var alignment_fraction: float = minf(
+				1.0,
+				segment_length / FACE_TRAVEL_ALIGNMENT_DISTANCE
+			)
+			segment_entry_yaw = lerp_angle(
+				segment_entry_yaw,
+				segment_target_yaw,
+				smoothstep(0.0, 1.0, alignment_fraction)
+			)
+			remaining_distance -= segment_length
+			continue
+		var distance_into_segment: float = maxf(remaining_distance, 0.0)
+		var rotation_fraction: float = clampf(
+			distance_into_segment / FACE_TRAVEL_ALIGNMENT_DISTANCE,
+			0.0,
+			1.0
+		)
+		return lerp_angle(
+			segment_entry_yaw,
+			segment_target_yaw,
+			smoothstep(0.0, 1.0, rotation_fraction)
+		)
+	return segment_entry_yaw
+
+
 func _is_bleeding() -> bool:
 	return current_state == ActorState.WOUNDED or (
 		current_state == ActorState.MOVING and move_pending_state == ActorState.WOUNDED
@@ -245,6 +295,7 @@ func _cancel_move() -> void:
 	move_path_distance = 0.0
 	move_stand_distance = -1.0
 	move_arrival_seated = false
+	move_face_travel_direction = false
 
 func capture_state_snapshot() -> Dictionary:
 	return {
@@ -265,6 +316,8 @@ func capture_state_snapshot() -> Dictionary:
 		"move_pending_state": move_pending_state,
 		"move_stand_distance": move_stand_distance,
 		"move_arrival_seated": move_arrival_seated,
+		"move_face_travel_direction": move_face_travel_direction,
+		"move_start_rotation_y": move_start_rotation_y,
 		"posture": posture,
 		"body_height": body_height,
 		"posture_start_height": _posture_start_height,
@@ -303,6 +356,8 @@ func restore_state_snapshot(snapshot: Dictionary) -> void:
 	move_pending_state = int(snapshot.get("move_pending_state", ActorState.IDLE))
 	move_stand_distance = float(snapshot.get("move_stand_distance", -1.0))
 	move_arrival_seated = bool(snapshot.get("move_arrival_seated", false))
+	move_face_travel_direction = bool(snapshot.get("move_face_travel_direction", false))
+	move_start_rotation_y = float(snapshot.get("move_start_rotation_y", global_rotation.y))
 	posture = int(snapshot.get("posture", posture))
 	body_height = float(snapshot.get("body_height", body_height))
 	_posture_start_height = float(snapshot.get("posture_start_height", body_height))
@@ -364,7 +419,8 @@ func move_along(
 		destination: Vector3,
 		intermediate_points: Array[Vector3],
 		stand_after_waypoint_index: int = -1,
-		arrive_seated: bool = false
+		arrive_seated: bool = false,
+		face_travel_direction: bool = false
 ) -> bool:
 	if current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
 		return false
@@ -392,6 +448,8 @@ func move_along(
 	move_elapsed = 0.0
 	move_pending_state = ActorState.WOUNDED if current_state == ActorState.WOUNDED else ActorState.IDLE
 	move_arrival_seated = arrive_seated
+	move_face_travel_direction = face_travel_direction
+	move_start_rotation_y = global_rotation.y
 	move_stand_distance = _distance_to_waypoint(stand_after_waypoint_index) \
 		if stand_after_waypoint_index >= 0 and stand_after_waypoint_index < intermediate_points.size() else -1.0
 	if move_stand_distance < 0.0 or is_zero_approx(move_stand_distance):

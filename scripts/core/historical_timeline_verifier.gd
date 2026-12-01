@@ -10,6 +10,10 @@ const BAD_RESULTS: Array[String] = [
 	"INVALID_PATH", "WEAPON_UNAVAILABLE", "UNSUPPORTED_EVENT", "MOVE_SKIPPED", "RELOAD_SKIPPED",
 	"NO_SHOT", "SKIPPED_NULL", "INVALID",
 ]
+const ARRIVAL_POSTURE_NAMES: Dictionary = {
+	TimelineEvent.ArrivalPosture.STANDING: "standing",
+	TimelineEvent.ArrivalPosture.SEATED: "seated",
+}
 
 var _failures: Array[String] = []
 
@@ -30,6 +34,7 @@ func _run() -> void:
 		_finish()
 		return
 	_validate_event_data(timeline)
+	_validate_mireles_final_advance(timeline)
 	_validate_subject_escape_order(timeline)
 	_simulate_full_timeline(manager, timeline)
 	_finish()
@@ -51,15 +56,15 @@ func _validate_event_data(timeline: TimelineData) -> void:
 		match event.event_type:
 			TimelineEvent.EventType.MOVE_TO:
 				has_move = true
-				if not (event.parameters.get("position") is Vector3):
+				var destination: Variant = event.parameters.get("position")
+				if not (destination is Vector3):
 					_check(false, "%s carries a Vector3 position" % event.event_id)
-				if event.parameters.has("waypoints"):
-					var waypoint_values: Variant = event.parameters["waypoints"]
-					if not (waypoint_values is Array):
-						_check(false, "%s carries waypoints as an Array" % event.event_id)
-					else:
-						for waypoint: Variant in waypoint_values:
-							_check(waypoint is Vector3, "%s waypoints are Vector3 values" % event.event_id)
+				else:
+					_validate_move_route(event, destination as Vector3)
+				var arrival_posture: String = str(event.parameters.get("arrival_posture", "standing")).to_lower()
+				_check(ARRIVAL_POSTURE_NAMES.values().has(arrival_posture), "%s carries a valid arrival posture" % event.event_id)
+				if event.parameters.has("face_travel_direction"):
+					_check(event.parameters["face_travel_direction"] is bool, "%s carries a boolean facing parameter" % event.event_id)
 			TimelineEvent.EventType.STATE_CHANGE:
 				has_state = true
 				var state_name: String = str(event.parameters.get("state", "")).to_upper()
@@ -81,6 +86,57 @@ func _validate_event_data(timeline: TimelineData) -> void:
 	_check(has_state, "timeline carries at least one STATE_CHANGE")
 	_check(has_weapon, "timeline carries at least one WEAPON_TRANSITION")
 	_check(not has_fire, "timeline carries no simulated fire events")
+
+
+func _validate_move_route(event: TimelineEvent, destination: Vector3) -> void:
+	var waypoint_values: Variant = event.parameters.get("waypoints", [])
+	if not (waypoint_values is Array):
+		_check(false, "%s carries waypoints as an Array" % event.event_id)
+		return
+	var route: Array[Vector3] = []
+	for waypoint: Variant in waypoint_values:
+		if not (waypoint is Vector3):
+			_check(false, "%s waypoints are Vector3 values" % event.event_id)
+			return
+		var point: Vector3 = waypoint as Vector3
+		_check(_is_finite_vector(point), "%s waypoints are finite" % event.event_id)
+		route.append(point)
+	_check(_is_finite_vector(destination), "%s route endpoint is finite" % event.event_id)
+	route.append(destination)
+	for point_index: int in range(1, route.size()):
+		_check(not route[point_index - 1].is_equal_approx(route[point_index]), "%s has no consecutive duplicate waypoints" % event.event_id)
+	_check(route[-1].is_equal_approx(destination), "%s route endpoint matches its position" % event.event_id)
+	var route_distance: float = 0.0
+	for point_index: int in range(1, route.size()):
+		route_distance += route[point_index - 1].distance_to(route[point_index])
+	var profile: ActorProfile = ActorProfileRegistry.get_profile(event.actor_id)
+	var movement_speed: float = maxf(profile.movement_speed, 0.1) if profile != null else 2.5
+	var route_duration: float = route_distance / movement_speed
+	_check(route_duration > 0.0, "%s route duration is positive" % event.event_id)
+
+
+func _is_finite_vector(value: Vector3) -> bool:
+	return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
+
+
+func _validate_mireles_final_advance(timeline: TimelineData) -> void:
+	var advance_event: TimelineEvent = null
+	for event: TimelineEvent in timeline.events:
+		if event.event_id == "phase_4_mireles_final_advance":
+			advance_event = event
+			break
+	_check(advance_event != null, "timeline includes Mireles' final advance")
+	if advance_event == null:
+		return
+	var destination: Variant = advance_event.parameters.get("position")
+	_check(destination is Vector3, "Mireles' final advance has a Vector3 endpoint")
+	if not (destination is Vector3):
+		return
+	var prior_endpoint: Vector3 = Vector3(-8.45, 0.0, -21.5)
+	var advance_distance: float = prior_endpoint.distance_to(destination as Vector3)
+	_check(absf(advance_distance - 4.6) <= 0.1, "Mireles' final advance is approximately 15 feet (%.2f m)" % advance_distance)
+	_check(advance_event.source_note.to_lower().contains("estimate"), "Mireles' final advance endpoint is labeled as an estimate")
+	_check(advance_event.parameters.get("face_travel_direction", false) == true, "Mireles' final advance enables travel-facing behavior")
 
 
 func _validate_subject_escape_order(timeline: TimelineData) -> void:
@@ -120,6 +176,7 @@ func _simulate_full_timeline(manager: Node, timeline: TimelineData) -> void:
 		add_child(actor)
 		actors_by_id[occupant.occupant_id] = actor
 	_verify_actor_waypoint_movement(actors_by_id["richard_manauzzi"] as Actor)
+	_verify_facing_semantics(actors_by_id["richard_manauzzi"] as Actor)
 	_verify_move_event_compatibility(manager, actors_by_id["richard_manauzzi"] as Actor)
 	_verify_move_interpolation_and_seek(manager, timeline, actors_by_id)
 	_verify_movement_only_playback(manager, timeline, actors_by_id)
@@ -132,7 +189,7 @@ func _simulate_full_timeline(manager: Node, timeline: TimelineData) -> void:
 		if event.parameters.has("waypoints"):
 			waypoint_event_count += 1
 	_check(move_targets.size() > 0, "timeline carries MOVE_TO events to verify")
-	_check(waypoint_event_count == 7, "all seven source-labeled movement events include explicit waypoints")
+	_check(waypoint_event_count == 8, "all eight source-labeled movement events include explicit waypoints")
 	manager.reset(timeline)
 	manager.play()
 	while manager.is_playing:
@@ -186,6 +243,29 @@ func _verify_actor_waypoint_movement(mover: Actor) -> void:
 	mover.advance_simulation(final_segment_duration)
 	_check(mover.global_position.distance_to(destination) <= 0.01, "actor reaches the route endpoint")
 	_check(mover.current_state != Actor.ActorState.MOVING, "actor returns to an idle state after its waypoint route")
+	mover.restore_state_snapshot(original_snapshot)
+
+
+func _verify_facing_semantics(mover: Actor) -> void:
+	if mover == null:
+		_check(false, "facing test actor is available")
+		return
+	var original_snapshot: Dictionary = mover.capture_state_snapshot()
+	mover.global_position = Vector3.ZERO
+	mover.global_rotation.y = 0.0
+	mover.set_actor_state(Actor.ActorState.IDLE)
+	_check(mover.move_along(Vector3(4.0, 0.0, 0.0), []), "actor accepts movement without facing semantics")
+	mover.advance_simulation(1.0)
+	_check(is_equal_approx(mover.global_rotation.y, 0.0), "movement preserves facing when facing semantics are disabled")
+	mover.global_position = Vector3.ZERO
+	mover.global_rotation.y = 0.0
+	mover.set_actor_state(Actor.ActorState.IDLE)
+	_check(mover.move_along(Vector3(4.0, 0.0, 0.0), [], -1, false, true), "actor accepts movement with facing semantics")
+	mover.advance_simulation(0.1)
+	_check(absf(mover.global_rotation.y) > 0.05, "enabled facing semantics begin rotating toward travel")
+	_check(not is_equal_approx(mover.global_rotation.y, -PI * 0.5), "enabled facing semantics rotate smoothly instead of snapping")
+	mover.advance_simulation(1.0)
+	_check(is_equal_approx(mover.global_rotation.y, -PI * 0.5), "enabled facing semantics align with the travel direction")
 	mover.restore_state_snapshot(original_snapshot)
 
 

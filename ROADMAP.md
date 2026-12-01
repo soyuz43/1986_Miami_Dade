@@ -93,14 +93,15 @@ replaying from zero. `scenes/simulation_clock_verifier.tscn` verifies these rule
 
 **Status:** Complete. After the settled crash, choosing **Replay Baseline** loads
 the source-labeled relative timeline (`data/timelines/miami_shootout_relative.tres`)
-and starts the simulation clock in overview mode. The 16 events split into 13 executable actions (MOVE_TO,
+and starts the simulation clock in overview mode. The 20 events split into 17 executable actions (MOVE_TO,
 WEAPON_TRANSITION, STATE_CHANGE) and 3 annotations kept for sourced outcomes the
 ballistic model cannot reproduce without fabricating results; `FIRE_WEAPON` stays
 out until shot outcomes are source-governed. The handoff HUD shows a live event
 log with simulation time, event kind, id, and result, and every event carries
 source account/reference, confidence, and dispute flags.
 `scenes/historical_timeline_verifier.tscn` verifies data integrity, full-run
-execution, and that every MOVE_TO actor reaches its target.
+execution, route waypoint integrity and arrival posture, optional facing
+semantics, and that every MOVE_TO actor reaches its target.
 
 
 ### Milestone 4 — Improve the Blockout and Actor Movement
@@ -123,6 +124,10 @@ register are documented in `docs/SCENE_COORDINATES.md`. The current east-side
 yard placement is an inference, not a sourced certainty. Spatial validation
 against Exhibit A and aerial photographs remains open because those materials
 have not been transcribed; do not treat the current dimensions as surveyed.
+Mireles' documented approximately 15-foot final advance is now an explicit
+source-labeled estimate, and movement events may optionally rotate actors
+smoothly toward the current route tangent. Movement remains authored
+waypoint animation; no NavMesh or automatic pathfinding is used.
 
 ### Milestone 5 — Refine Weapons, Barriers, and Wounds
 
@@ -167,7 +172,7 @@ Until the earlier milestones work, do not prioritize detailed character or weapo
 ## Next Practical Steps
 
 1. Play the baseline and tactical branches in the editor and review camera framing, traversal reachability, and HUD readability.
-2. Add navigation and cover-aware AI movement before expanding beyond the Platt vertical slice.
+2. Add collision- and cover-aware movement for newly documented routes before expanding beyond the Platt vertical slice; retain authored waypoints rather than automatic pathfinding.
 3. Add run export/comparison only when the intervention log schema is stable and source review supports it.
 
 ## Long-Term Success Criteria
