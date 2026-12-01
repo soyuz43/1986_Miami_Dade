@@ -81,6 +81,7 @@ var _random: RandomNumberGenerator = RandomNumberGenerator.new()
 var _opponent_shots_reported: int = 0
 var _opponent_hits_reported: int = 0
 var _player_shots_reported: int = 0
+var _opponent_suppression_shots_fired: int = 0
 
 
 func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
@@ -92,6 +93,7 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor) -> bool:
 	_opponent_shots_reported = 0
 	_opponent_hits_reported = 0
 	_player_shots_reported = 0
+	_opponent_suppression_shots_fired = 0
 	selected_actor = selected
 	if selected_actor == null:
 		return false
@@ -158,6 +160,7 @@ func clear_scene_objects() -> void:
 	_opponent_shots_reported = 0
 	_opponent_hits_reported = 0
 	_player_shots_reported = 0
+	_opponent_suppression_shots_fired = 0
 	if _objective_marker != null:
 		_objective_marker.queue_free()
 	_objective_marker = null
@@ -275,7 +278,7 @@ func request_window_exit() -> bool:
 	_active_tween = tween
 	_record("SUPPRESSION: Platt fires from the stopped Monte Carlo at nearby agents before exiting.")
 	for _round: int in range(SUPPRESSION_ROUND_COUNT):
-		tween.tween_callback(_fire_suppression_round.bind(selected_actor, _weapon))
+		tween.tween_callback(_fire_suppression_round.bind(selected_actor, _weapon, true))
 		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_property(selected_actor, "global_position", passenger_seat_position, 0.35)
@@ -326,7 +329,7 @@ func _report_player_volume() -> void:
 
 
 func _opponent_shots_total() -> int:
-	var total: int = 0
+	var total: int = _opponent_suppression_shots_fired
 	for controller: TacticalAIController in _ai_controllers:
 		total += controller.shots_fired
 	return total
@@ -451,7 +454,7 @@ func _start_companion_traversal(platt: Actor) -> void:
 	var tween: Tween = create_tween()
 	_companion_tween = tween
 	for _round: int in range(SUPPRESSION_ROUND_COUNT):
-		tween.tween_callback(_fire_suppression_round.bind(platt, _companion_suppression_runtime))
+		tween.tween_callback(_fire_suppression_round.bind(platt, _companion_suppression_runtime, false))
 		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_callback(_start_companion_window_exit.bind(platt))
@@ -604,7 +607,7 @@ func _show_blocked_door_feedback() -> void:
 	_record("BLOCKED DOOR: %s" % BLOCKED_DOOR_MESSAGE)
 
 
-func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime) -> void:
+func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime, player_side: bool) -> void:
 	if actor == null or runtime == null or runtime.weapon == null:
 		return
 	if runtime.ammo <= 0 or runtime.reload_remaining > 0.0:
@@ -612,6 +615,10 @@ func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime) -> void:
 	runtime.ammo -= 1
 	runtime.cooldown_remaining = 60.0 / maxf(runtime.weapon.rounds_per_minute, 180.0)
 	actor.current_ammo = runtime.ammo
+	if player_side:
+		player_shots_fired += 1
+	else:
+		_opponent_suppression_shots_fired += 1
 	_play_suppression_flash(actor)
 
 

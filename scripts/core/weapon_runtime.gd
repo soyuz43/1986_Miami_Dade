@@ -85,17 +85,18 @@ func apply_spread(direction: Vector3, extra_degrees: float = 0.0) -> Vector3:
 	if spread_degrees <= 0.0:
 		return aim
 	var cone_half_angle: float = deg_to_rad(spread_degrees)
-	var yaw_offset: float = _random.randf_range(-cone_half_angle, cone_half_angle)
-	var pitch_offset: float = _random.randf_range(-cone_half_angle, cone_half_angle)
+	var cone_radius: float = tan(cone_half_angle)
+	var radial_distance: float = sqrt(_random.randf()) * cone_radius
+	var azimuth: float = _random.randf_range(0.0, TAU)
 	var yaw_basis: Vector3 = Vector3.UP.cross(aim)
 	if yaw_basis.length_squared() < 0.000001:
 		yaw_basis = Vector3.RIGHT
 	yaw_basis = yaw_basis.normalized()
 	var pitch_basis: Vector3 = aim.cross(yaw_basis).normalized()
 	var spread_direction: Vector3 = (
-		aim * cos(yaw_offset) * cos(pitch_offset)
-		+ yaw_basis * sin(yaw_offset) * cos(pitch_offset)
-		+ pitch_basis * sin(pitch_offset)
+		aim
+		+ yaw_basis * (radial_distance * cos(azimuth))
+		+ pitch_basis * (radial_distance * sin(azimuth))
 	)
 	return spread_direction.normalized()
 

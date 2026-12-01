@@ -73,6 +73,7 @@ func tick(delta: float) -> bool:
 	var target_position: Vector3 = _target_torso_position()
 	if _line_of_sight_blocked(origin, target_position):
 		_has_sighting = false
+	else:
 		_has_sighting = true
 	var aim_position: Vector3 = _last_known_target_position
 	if _has_sighting:

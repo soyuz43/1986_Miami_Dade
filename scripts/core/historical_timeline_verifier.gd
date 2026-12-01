@@ -109,10 +109,8 @@ func _validate_move_route(event: TimelineEvent, destination: Vector3) -> void:
 	var route_distance: float = 0.0
 	for point_index: int in range(1, route.size()):
 		route_distance += route[point_index - 1].distance_to(route[point_index])
-	var profile: ActorProfile = ActorProfileRegistry.get_profile(event.actor_id)
-	var movement_speed: float = maxf(profile.movement_speed, 0.1) if profile != null else 2.5
-	var route_duration: float = route_distance / movement_speed
-	_check(route_duration > 0.0, "%s route duration is positive" % event.event_id)
+	if not route.is_empty() and route.size() > 1:
+		_check(route_distance > 0.0, "%s waypoint route has positive distance" % event.event_id)
 
 
 func _is_finite_vector(value: Vector3) -> bool:
@@ -180,6 +178,7 @@ func _simulate_full_timeline(manager: Node, timeline: TimelineData) -> void:
 	_verify_move_event_compatibility(manager, actors_by_id["richard_manauzzi"] as Actor)
 	_verify_move_interpolation_and_seek(manager, timeline, actors_by_id)
 	_verify_movement_only_playback(manager, timeline, actors_by_id)
+	_verify_move_event_durations(manager, timeline, actors_by_id)
 	var move_targets: Dictionary = {}
 	var waypoint_event_count: int = 0
 	for event: TimelineEvent in timeline.events:
@@ -309,8 +308,8 @@ func _verify_move_event_compatibility(manager: Node, mover: Actor) -> void:
 	var endpoint_result: String = manager.execute_event(endpoint_event)
 	_check(endpoint_result == "MOVED", "endpoint-only MOVE_TO events remain valid")
 	_check(mover.move_path.size() == 2, "endpoint-only MOVE_TO uses a straight path")
+	_check(mover.move_duration > 0.0, "endpoint-only MOVE_TO has a positive duration")
 	mover.restore_state_snapshot(original_snapshot)
-
 	var invalid_event: TimelineEvent = TimelineEvent.new()
 	invalid_event.event_type = TimelineEvent.EventType.MOVE_TO
 	invalid_event.actor_id = mover.profile.actor_id
@@ -324,6 +323,27 @@ func _verify_move_event_compatibility(manager: Node, mover: Actor) -> void:
 	_check(invalid_result == "INVALID_PATH", "MOVE_TO rejects non-Vector3 waypoints")
 	_check(mover.global_position == position_before_invalid_route, "invalid route leaves actor position unchanged")
 	mover.restore_state_snapshot(original_snapshot)
+
+
+func _verify_move_event_durations(manager: Node, timeline: TimelineData, actors_by_id: Dictionary) -> void:
+	manager.reset(timeline)
+	manager.play()
+	var move_events: Array[TimelineEvent] = []
+	for event: TimelineEvent in timeline.events:
+		if event.event_type == TimelineEvent.EventType.MOVE_TO:
+			move_events.append(event)
+	move_events.sort_custom(func(left: TimelineEvent, right: TimelineEvent) -> bool:
+		if left.timestamp_seconds == right.timestamp_seconds:
+			return left.sequence < right.sequence
+		return left.timestamp_seconds < right.timestamp_seconds
+	)
+	for event: TimelineEvent in move_events:
+		if manager.current_time < event.timestamp_seconds:
+			manager.advance(event.timestamp_seconds - manager.current_time)
+		var actor: Actor = actors_by_id.get(event.actor_id, null) as Actor
+		_check(actor != null, "%s has an actor for duration verification" % event.event_id)
+		if actor != null:
+			_check(actor.move_duration > 0.0, "%s dispatches a MOVE_TO with positive duration" % event.event_id)
 
 
 func _verify_move_interpolation_and_seek(manager: Node, timeline: TimelineData, actors_by_id: Dictionary) -> void:
