@@ -309,12 +309,15 @@ func request_vault() -> bool:
 	_vaulting = true
 	if _player_controller != null:
 		_player_controller.set_movement_locked(true)
-	var start_position: Vector3 = selected_actor.global_position
-	var midpoint: Vector3 = start_position.lerp(VAULT_END_POSITION, 0.5) + Vector3.UP * 1.15
 	var tween: Tween = create_tween()
 	_active_tween = tween
 	tween.tween_callback(Callable(selected_actor, "set_climb_style").bind("hood_vault"))
-	tween.tween_property(selected_actor, "global_position", midpoint, 0.34)
+	tween.tween_property(
+		selected_actor,
+		"global_position",
+		CrashGeometry.SUBJECT_CUTLASS_ROOF_CLEAR_POSITION,
+		0.34
+	)
 	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.0, 1.0, 0.34)
 	tween.tween_property(selected_actor, "global_position", VAULT_END_POSITION, 0.38)
 	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 1.0, 0.0, 0.38)
@@ -620,14 +623,14 @@ func _start_companion_traversal(platt: Actor) -> void:
 	) as Node3D
 	if subject_vehicle != null:
 		passenger_seat_position = subject_vehicle.to_global(PASSENGER_SEAT_LOCAL_POSITION)
-	var vault_midpoint: Vector3 = VAULT_START_POSITION.lerp(VAULT_END_POSITION, 0.5) + Vector3.UP * 1.15
+	var vault_clear_position: Vector3 = CrashGeometry.SUBJECT_CUTLASS_ROOF_CLEAR_POSITION
 	var tween: Tween = create_tween()
 	_ensure_director_logger()
 	var start_action: Callable = Callable(self, "_queue_companion_traversal").bind(
 		tween,
 		platt,
 		passenger_seat_position,
-		vault_midpoint
+		vault_clear_position
 	)
 	var source_metadata: Dictionary = {
 		"kind": "tactical_companion_tween",
@@ -649,7 +652,7 @@ func _queue_companion_traversal(
 		tween: Tween,
 		platt: Actor,
 		passenger_seat_position: Vector3,
-		vault_midpoint: Vector3
+		vault_clear_position: Vector3
 ) -> bool:
 	if tween == null or not tween.is_valid() or platt == null:
 		return false
@@ -670,7 +673,7 @@ func _queue_companion_traversal(
 	tween.tween_callback(_finish_companion_window_exit.bind(platt))
 	tween.tween_property(platt, "global_position", VAULT_START_POSITION, 0.20)
 	tween.tween_callback(Callable(platt, "set_climb_style").bind("hood_vault"))
-	tween.tween_property(platt, "global_position", vault_midpoint, 0.34)
+	tween.tween_property(platt, "global_position", vault_clear_position, 0.34)
 	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.0, 1.0, 0.34)
 	tween.tween_property(platt, "global_position", VAULT_END_POSITION, 0.38)
 	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 1.0, 0.0, 0.38)
@@ -947,8 +950,6 @@ func _finish_vault() -> void:
 func _finish_window_exit() -> void:
 	_active_tween = null
 	_exiting_window = false
-	if _player_controller != null:
-		_player_controller.set_movement_locked(false)
 	if is_complete:
 		return
 	if selected_actor == null:

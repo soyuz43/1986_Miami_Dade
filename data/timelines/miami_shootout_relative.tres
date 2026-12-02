@@ -108,7 +108,7 @@ source_reference = "docs/RESEARCH_provenance_addendum.md; Firearms News, https:/
 source_note = "CORROBORATED: passenger-side window exit is stated only by one secondary account (Firearms News). MODELED: direct climb onto the adjacent Cutlass roof and hood route; the eyewitness and Officer.com accounts do not specify an exit side or this body path."
 timestamp_confidence = 2
 disputed = true
-parameters = {"position": Vector3(19.5, 0, -18.0), "stand_after_waypoint": 1, "waypoints": [Vector3(10.02, 0, -22.45), Vector3(10.9, 2, -22.65), Vector3(11.55, 1.61, -24.05), Vector3(11.55, 1.61, -25.4), Vector3(12.9, 0, -28.4)], "face_travel_direction": true}
+parameters = {"position": Vector3(19.5, 0, -18.0), "stand_after_waypoint": 1, "waypoints": [Vector3(10.02, 0, -22.45), Vector3(10.9, 2, -22.65), Vector3(11.55, 1.61, -24.05), Vector3(11.55, 1.61, -25.4), Vector3(11.55, 1.86, -27.85), Vector3(12.9, 0, -28.4)], "face_travel_direction": true}
 
 [sub_resource type="Resource" id="TimelineEvent_PlattTargetsRisnerOrrantia"]
 script = ExtResource("2_timeline_event")

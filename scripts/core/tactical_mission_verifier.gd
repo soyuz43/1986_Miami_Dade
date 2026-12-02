@@ -309,12 +309,19 @@ func _test_mission_flow() -> void:
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
 	var showcase: TacticalShowcase = TacticalShowcase.new()
 	mission_root.add_child(showcase)
+	var camera: Camera3D = Camera3D.new()
+	mission_root.add_child(camera)
+	var controller: FirstPersonController = FirstPersonController.new()
+	mission_root.add_child(controller)
+	controller.configure(platt, camera, Actor.STANDING_EYE_HEIGHT)
+	controller.set_active(true)
 	await get_tree().process_frame
 	showcase.tactical_run_finished.connect(func(report: Dictionary) -> void:
 		_finished_report = report.duplicate(true)
 	)
 	var actors: Array[Actor] = [platt, matix, grogan, dove]
 	_check(showcase.start(mission_root, actors, platt), "Platt mission starts")
+	showcase.configure_player(controller)
 	showcase.set_process(false)
 	_check(platt.global_position.is_equal_approx(subject_vehicle.to_global(TacticalShowcase.PASSENGER_SEAT_LOCAL_POSITION)), "Platt stays in the modeled front passenger seat")
 	_check(platt.posture == Actor.Posture.SEATED, "Platt retains his historical seated posture")
@@ -326,15 +333,19 @@ func _test_mission_flow() -> void:
 	_check(TacticalShowcase.WINDOW_CLEAR_POSITION.is_equal_approx(CrashGeometry.SUBJECT_CUTLASS_ROOF_ENTRY_POSITION), "tactical exit climbs onto the adjacent Cutlass roof")
 	_check(TacticalShowcase.WINDOW_EXIT_POSITION.is_equal_approx(CrashGeometry.SUBJECT_CUTLASS_ROOF_EXIT_POSITION), "tactical exit ends at the concrete Cutlass roof waypoint")
 	_check(showcase.request_window_exit(), "corroborated passenger-side window exit is available at mission start")
+	_check(controller.movement_locked, "window exit locks player movement")
 	await get_tree().create_timer(1.8).timeout
 	_check(platt.get_climb_progress() > 0.0, "Platt enters an articulated climb pose while leaving the vehicle")
 	_check(is_zero_approx(platt.global_rotation.z), "Platt stays upright during the window climb")
 	await get_tree().create_timer(3.1).timeout
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.HOOD, "window exit advances to hood crossing")
+	_check(controller.movement_locked, "player remains locked on the Cutlass roof until the vault starts")
 	platt.global_position = TacticalShowcase.VAULT_START_POSITION
 	_check(showcase.request_vault(), "hood vault is available at the Cutlass")
+	_check(controller.movement_locked, "Cutlass vault keeps player movement locked")
 	await get_tree().create_timer(0.9).timeout
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.COVER, "hood crossing advances to cover")
+	_check(not controller.movement_locked, "vault completion restores player movement")
 	platt.global_position = TacticalShowcase.COVER_POSITION
 	showcase.record_movement(platt.global_position)
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.ENGAGE, "cover route advances to combat")
@@ -1207,6 +1218,7 @@ func _test_real_controller_route() -> void:
 	controller.set_active(true)
 	showcase.selected_actor = platt
 	showcase.objective_phase = TacticalShowcase.ObjectivePhase.HOOD
+	showcase.configure_player(controller)
 	var manauzzi_east_edge: float = CrashGeometry.MANAUZZI_FINAL.x + CrashGeometry.VEHICLE_WIDTH * 0.5
 	var passenger_to_window: float = (CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION.x - manauzzi_east_edge) \
 		/ (CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION.x - CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION.x)
@@ -1231,8 +1243,15 @@ func _test_real_controller_route() -> void:
 	_check(platt.global_position.distance_to(start_position) > 0.0, "real controller movement changes the player position")
 	platt.global_position = TacticalShowcase.VAULT_START_POSITION
 	_check(showcase.request_vault(), "real route exercises the scripted Cutlass hood vault")
-	await get_tree().create_timer(0.9).timeout
+	await get_tree().create_timer(0.20).timeout
+	_check(platt.global_position.y >= CrashGeometry.CUTLASS_ROOF_TOP, "tactical vault stays above the Cutlass roof while crossing it")
+	await get_tree().create_timer(0.24).timeout
+	var cutlass_rear_edge_z: float = CrashGeometry.PARKED_CUTLASS_FINAL.z - CrashGeometry.VEHICLE_LENGTH * 0.5
+	_check(platt.global_position.z < cutlass_rear_edge_z, "tactical vault clears the Cutlass rear edge before descending")
+	_check(controller.movement_locked, "tactical vault keeps movement locked through its roof crossing")
+	await get_tree().create_timer(0.46).timeout
 	_check(platt.global_position.distance_to(TacticalShowcase.VAULT_END_POSITION) <= 0.12, "scripted vault reaches the far side of the Cutlass hood")
+	_check(not controller.movement_locked, "tactical vault unlocks movement after reaching the ground")
 	var route_points: Array[Vector3] = [
 		Vector3(19.5, 0.0, -28.4),
 		Vector3(19.5, 0.0, -18.0),
