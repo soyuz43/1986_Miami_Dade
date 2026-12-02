@@ -70,6 +70,11 @@ func _run() -> void:
 			button.text.to_lower().contains(role.display_name.to_lower()),
 			"%s button uses the roster display name" % role_id
 		)
+		if role_id in ["michael_platt", "william_matix"]:
+			_check(
+				button.text.contains("[CORROBORATED SEAT]"),
+				"%s menu role labels its seat as corroborated" % role_id
+			)
 		var profile: ActorProfile = ActorProfileRegistry.get_profile(role_id)
 		_check(profile != null and profile.has_valid_objective(), "%s has a valid role objective" % role_id)
 		if profile != null:

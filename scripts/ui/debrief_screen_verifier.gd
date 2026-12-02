@@ -29,6 +29,7 @@ func _run() -> void:
 
 	_check(history_outcome.text == "Historical Outcome: KILLED", "debrief displays the historical outcome")
 	_check(history_summary.text.contains("Approximately at 300s relative"), "debrief marks low-confidence historical times as approximate")
+	_check(history_summary.text.contains("Reference: June 5, 1986 report"), "debrief displays outcome-specific source provenance")
 	_check(run_outcome.text == "Your Outcome: ESCAPED", "debrief displays the player outcome")
 	_check(divergence_list.get_child_count() == 3, "debrief limits key divergences to three")
 	_check(disclaimer.text.contains("SEPARATE FROM BASELINE"), "debrief retains the baseline disclaimer")
@@ -52,6 +53,8 @@ func _run() -> void:
 
 	for failure: String in _failures:
 		printerr("VERIFY: FAIL - %s" % failure)
+	if _failures.is_empty():
+		print("VERIFY: PASS - debrief and divergence HUD render sourced outcomes and comparisons.")
 	get_tree().quit(1 if not _failures.is_empty() else 0)
 
 
@@ -64,7 +67,7 @@ func _sample_report() -> Dictionary:
 		"player_outcome": {"result": "ESCAPED", "summary": "Reached the Buick escape marker."},
 		"historical_baseline": {
 			"source_account": "FBI incident report",
-			"outcome": {"status": "KILLED", "summary": "Documented as killed.", "timestamp_seconds": 300.0, "timestamp_confidence": "LOW"},
+			"outcome": {"status": "KILLED", "summary": "Documented as killed.", "timestamp_seconds": 300.0, "timestamp_confidence": "LOW", "source_account": "FBI incident report", "source_reference": "June 5, 1986 report"},
 		},
 		"comparison": {"status": "DIVERGED"},
 		"key_divergences": [

@@ -309,28 +309,43 @@ func _test_mission_flow() -> void:
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
 	var showcase: TacticalShowcase = TacticalShowcase.new()
 	mission_root.add_child(showcase)
+	var camera: Camera3D = Camera3D.new()
+	mission_root.add_child(camera)
+	var controller: FirstPersonController = FirstPersonController.new()
+	mission_root.add_child(controller)
+	controller.configure(platt, camera, Actor.STANDING_EYE_HEIGHT)
+	controller.set_active(true)
 	await get_tree().process_frame
 	showcase.tactical_run_finished.connect(func(report: Dictionary) -> void:
 		_finished_report = report.duplicate(true)
 	)
 	var actors: Array[Actor] = [platt, matix, grogan, dove]
 	_check(showcase.start(mission_root, actors, platt), "Platt mission starts")
+	showcase.configure_player(controller)
 	showcase.set_process(false)
 	_check(platt.global_position.is_equal_approx(subject_vehicle.to_global(TacticalShowcase.PASSENGER_SEAT_LOCAL_POSITION)), "Platt stays in the modeled front passenger seat")
 	_check(platt.posture == Actor.Posture.SEATED, "Platt retains his historical seated posture")
 	_check(matix.global_position.is_equal_approx(subject_vehicle.to_global(TacticalShowcase.DRIVER_SEAT_LOCAL_POSITION)), "Matix remains in the driver seat")
 	_check(matix.posture == Actor.Posture.SEATED, "Matix retains his historical seated posture")
-	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.EXIT, "mission begins at the driver-side window exit")
-	_check(showcase.request_window_exit(), "driver-side window exit is available at mission start")
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.EXIT, "mission begins at the passenger-side window exit objective")
+	_check(TacticalShowcase.WINDOW_THROUGH_POSITION.is_equal_approx(CrashGeometry.SUBJECT_PASSENGER_WINDOW_POSITION), "tactical exit targets the concrete passenger-side window coordinates")
+	_check(TacticalShowcase.WINDOW_THROUGH_POSITION.x > CrashGeometry.SUBJECT_FINAL.x, "tactical exit waypoint is east of the subject vehicle center")
+	_check(TacticalShowcase.WINDOW_CLEAR_POSITION.is_equal_approx(CrashGeometry.SUBJECT_CUTLASS_ROOF_ENTRY_POSITION), "tactical exit climbs onto the adjacent Cutlass roof")
+	_check(TacticalShowcase.WINDOW_EXIT_POSITION.is_equal_approx(CrashGeometry.SUBJECT_CUTLASS_ROOF_EXIT_POSITION), "tactical exit ends at the concrete Cutlass roof waypoint")
+	_check(showcase.request_window_exit(), "corroborated passenger-side window exit is available at mission start")
+	_check(controller.movement_locked, "window exit locks player movement")
 	await get_tree().create_timer(1.8).timeout
 	_check(platt.get_climb_progress() > 0.0, "Platt enters an articulated climb pose while leaving the vehicle")
 	_check(is_zero_approx(platt.global_rotation.z), "Platt stays upright during the window climb")
 	await get_tree().create_timer(3.1).timeout
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.HOOD, "window exit advances to hood crossing")
+	_check(controller.movement_locked, "player remains locked on the Cutlass roof until the vault starts")
 	platt.global_position = TacticalShowcase.VAULT_START_POSITION
 	_check(showcase.request_vault(), "hood vault is available at the Cutlass")
+	_check(controller.movement_locked, "Cutlass vault keeps player movement locked")
 	await get_tree().create_timer(0.9).timeout
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.COVER, "hood crossing advances to cover")
+	_check(not controller.movement_locked, "vault completion restores player movement")
 	platt.global_position = TacticalShowcase.COVER_POSITION
 	showcase.record_movement(platt.global_position)
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.ENGAGE, "cover route advances to combat")
@@ -363,6 +378,52 @@ func _test_role_objectives_and_aar() -> void:
 		_check(profile != null, "%s profile loads for objective validation" % actor_id)
 		if profile != null:
 			_check(profile.has_valid_objective(), "%s has a faction-appropriate objective" % actor_id)
+	var expected_incident_outcomes: Dictionary = {
+		"benjamin_grogan": "KILLED",
+		"jerry_dove": "KILLED",
+		"michael_platt": "KILLED",
+		"william_matix": "KILLED",
+		"gordon_mcneill": "SERIOUSLY_WOUNDED",
+		"edmundo_mireles": "SERIOUSLY_WOUNDED",
+		"john_hanlon": "SERIOUSLY_WOUNDED",
+		"richard_manauzzi": "MINOR_WOUND_TREATED_RELEASED",
+		"gilbert_orrantia": "MINOR_WOUND_TREATED_RELEASED",
+		"ronald_risner": "UNHARMED",
+	}
+	for actor_id: String in expected_incident_outcomes:
+		var incident_profile: ActorProfile = ActorProfileRegistry.get_profile(actor_id)
+		var incident_run: TacticalRunState = TacticalRunState.new()
+		incident_run.begin(incident_profile)
+		incident_run.finish(
+			TacticalRunState.RunOutcome.TIMELINE_ENDED,
+			TacticalRunState.ObjectiveStatus.FAILED,
+			"ALIVE_AT_TIMELINE_END",
+			"Historical baseline verifier run."
+		)
+		var incident_report: Dictionary = AfterActionReport.generate(incident_run, incident_profile)
+		var recorded_outcome: Dictionary = incident_report.get("historical_baseline", {}).get("outcome", {})
+		_check(
+			recorded_outcome.get("status", "") == expected_incident_outcomes[actor_id],
+			"AAR records %s's sourced 1986 incident outcome" % actor_id
+		)
+		_check(
+			str(recorded_outcome.get("source_reference", "")).contains("June 5, 1986"),
+			"AAR cites the 1986 FBI report for %s's incident outcome" % actor_id
+		)
+		if expected_incident_outcomes[actor_id] != "KILLED":
+			var death_run: TacticalRunState = TacticalRunState.new()
+			death_run.begin(incident_profile)
+			death_run.finish(
+				TacticalRunState.RunOutcome.INCAPACITATED,
+				TacticalRunState.ObjectiveStatus.FAILED,
+				"KILLED",
+				"Selected actor killed."
+			)
+			var death_report: Dictionary = AfterActionReport.generate(death_run, incident_profile)
+			_check(
+				death_report.get("comparison", {}).get("status", "") == "DIVERGED",
+				"AAR identifies %s's death as diverging from the documented survivor outcome" % actor_id
+			)
 
 	var platt_profile: ActorProfile = ActorProfileRegistry.get_profile("michael_platt")
 	var matched_run: TacticalRunState = TacticalRunState.new()
@@ -377,7 +438,7 @@ func _test_role_objectives_and_aar() -> void:
 	_check(matched_report.get("valid", false), "completed tactical run generates AAR data")
 	_check(
 		matched_report.get("historical_baseline", {}).get("outcome", {}).get("status", "") == "KILLED",
-		"AAR derives Platt's final outcome from the baseline annotation"
+		"AAR records Platt's sourced historical incident outcome"
 	)
 	_check(matched_report.get("comparison", {}).get("status", "") == "MATCHED", "AAR identifies a matching historical fate")
 
@@ -442,8 +503,8 @@ func _test_role_objectives_and_aar() -> void:
 		"AAR ignores non-divergence beat log entries"
 	)
 	_check(
-		non_divergent_report.get("historical_baseline", {}).get("outcome", {}).get("status", "") == "WOUNDED_FINAL_FATE_UNKNOWN",
-		"AAR matches suffixed surnames against documented wounds"
+		non_divergent_report.get("historical_baseline", {}).get("outcome", {}).get("status", "") == "SERIOUSLY_WOUNDED",
+		"AAR records Hanlon's serious wound without implying his later fate is unknown"
 	)
 
 	var dove_profile: ActorProfile = ActorProfileRegistry.get_profile("jerry_dove")
@@ -604,8 +665,8 @@ func _test_companion_platt_traversal() -> void:
 	_check(showcase._opponents.has(platt), "Platt becomes the opposing combatant after his companion traversal")
 	_check(not showcase._opponents.has(grogan), "selected FBI actor remains excluded from opponents after traversal")
 	_check(platt.global_position.distance_to(TacticalShowcase.COVER_POSITION) <= 0.2, "Platt companion reaches the modeled Cutlass fender cover position")
-	_check(showcase.get_log_text().contains("DRIVER DOOR BLOCKED"), "blocked driver door feedback appears in the tactical log")
-	_check(showcase._door_blocked_marker != null and showcase._door_blocked_marker.text.contains("DRIVER DOOR BLOCKED"), "blocked driver door marker exists in the scene")
+	_check(showcase.get_log_text().contains("DRIVER DOOR PINNED [CORROBORATED]"), "corroborated pinned driver door feedback appears in the tactical log")
+	_check(showcase._door_blocked_marker != null and showcase._door_blocked_marker.text.contains("DRIVER DOOR PINNED [CORROBORATED]"), "corroborated pinned driver door marker exists in the scene")
 	var suppression_index: int = _find_log_index(showcase.intervention_log, "SUPPRESSION:")
 	var blocked_door_index: int = _find_log_index(showcase.intervention_log, "BLOCKED DOOR:")
 	var window_exit_index: int = _find_log_index(showcase.intervention_log, "COMPANION WINDOW EXIT:")
@@ -1157,6 +1218,7 @@ func _test_real_controller_route() -> void:
 	controller.set_active(true)
 	showcase.selected_actor = platt
 	showcase.objective_phase = TacticalShowcase.ObjectivePhase.HOOD
+	showcase.configure_player(controller)
 	var manauzzi_east_edge: float = CrashGeometry.MANAUZZI_FINAL.x + CrashGeometry.VEHICLE_WIDTH * 0.5
 	var passenger_to_window: float = (CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION.x - manauzzi_east_edge) \
 		/ (CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION.x - CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION.x)
@@ -1165,16 +1227,31 @@ func _test_real_controller_route() -> void:
 		CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION.y,
 		passenger_to_window
 	)
-	_check(clearance_at_manauzzi_edge > 1.59, "driver-window crossing clears the neighboring vehicle cabin before entering its occupied side")
-	_check(TacticalShowcase.WINDOW_CLEAR_POSITION.y > 1.59, "driver-window route remains elevated until it clears the neighboring vehicle")
+	_check(clearance_at_manauzzi_edge > 1.59, "MODELED driver-side alternative clears Manauzzi's vehicle cabin")
+	_check(CrashGeometry.VISUAL_CLEARANCE < 0.10, "blockout keeps the subject-passenger/Cutlass gap at its specified visual clearance")
+	_check(is_equal_approx(
+		CrashGeometry.PARKED_CUTLASS_FINAL.x - CrashGeometry.VEHICLE_WIDTH * 0.5
+			- (CrashGeometry.SUBJECT_FINAL.x + CrashGeometry.VEHICLE_WIDTH * 0.5),
+		CrashGeometry.VISUAL_CLEARANCE
+	), "passenger-side clearance is the concrete 0.05 m subject/Cutlass gap")
+	_check(TacticalShowcase.WINDOW_THROUGH_POSITION.y > CrashGeometry.CUTLASS_ROOF_TOP, "passenger-window route stays above the Cutlass roof while crossing the 0.05 m gap")
+	_check(is_equal_approx(TacticalShowcase.WINDOW_CLEAR_POSITION.y, CrashGeometry.CUTLASS_ROOF_TOP), "modeled passenger exit lands at the Cutlass roof height")
+	_check(is_equal_approx(TacticalShowcase.WINDOW_EXIT_POSITION.y, CrashGeometry.CUTLASS_ROOF_TOP), "modeled route stays on the Cutlass roof before the hood crossing")
 	var start_position: Vector3 = platt.global_position
 	var moved: bool = controller.move_actor(Vector3(0.0, 0.0, -0.25))
 	_check(moved, "real first-person controller can move the player along the blockout")
 	_check(platt.global_position.distance_to(start_position) > 0.0, "real controller movement changes the player position")
 	platt.global_position = TacticalShowcase.VAULT_START_POSITION
 	_check(showcase.request_vault(), "real route exercises the scripted Cutlass hood vault")
-	await get_tree().create_timer(0.9).timeout
+	await get_tree().create_timer(0.20).timeout
+	_check(platt.global_position.y >= CrashGeometry.CUTLASS_ROOF_TOP, "tactical vault stays above the Cutlass roof while crossing it")
+	await get_tree().create_timer(0.24).timeout
+	var cutlass_rear_edge_z: float = CrashGeometry.PARKED_CUTLASS_FINAL.z - CrashGeometry.VEHICLE_LENGTH * 0.5
+	_check(platt.global_position.z < cutlass_rear_edge_z, "tactical vault clears the Cutlass rear edge before descending")
+	_check(controller.movement_locked, "tactical vault keeps movement locked through its roof crossing")
+	await get_tree().create_timer(0.46).timeout
 	_check(platt.global_position.distance_to(TacticalShowcase.VAULT_END_POSITION) <= 0.12, "scripted vault reaches the far side of the Cutlass hood")
+	_check(not controller.movement_locked, "tactical vault unlocks movement after reaching the ground")
 	var route_points: Array[Vector3] = [
 		Vector3(19.5, 0.0, -28.4),
 		Vector3(19.5, 0.0, -18.0),

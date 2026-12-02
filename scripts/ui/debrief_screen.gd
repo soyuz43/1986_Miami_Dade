@@ -135,9 +135,12 @@ func _historical_summary(outcome: Dictionary, baseline: Dictionary) -> String:
 		var time_label: String = "Approximately at" \
 			if str(outcome.get("timestamp_confidence", "")) == "LOW" else "Recorded at"
 		summary += "\n%s %s." % [time_label, _format_time(timestamp)]
-	var source_account: String = str(baseline.get("source_account", ""))
+	var source_account: String = str(outcome.get("source_account", baseline.get("source_account", "")))
 	if not source_account.is_empty():
 		summary += "\nSource: %s" % source_account
+	var source_reference: String = str(outcome.get("source_reference", baseline.get("source_reference", "")))
+	if not source_reference.is_empty():
+		summary += "\nReference: %s" % source_reference
 	return summary
 
 

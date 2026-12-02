@@ -4,8 +4,8 @@ extends Resource
 ## A person in the scene, and where they were sitting.
 ##
 ## This is the roster the crash cinematic and the character-select screen both
-## read. It deliberately records only what the sources establish: who was in
-## which vehicle, in which seat, and what they were carrying.
+## read. `source_note` distinguishes sourced facts from corroborated claims and
+## modeled assignments.
 ##
 ## The `vehicle_id` and `seat_id` fields link an occupant to a SeatAnchor.
 ## The two are kept separate so that an occupant can be reassigned (a

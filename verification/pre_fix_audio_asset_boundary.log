@@ -1,5 +1,0 @@
-MEASURE: file=rifle_crack.wav frames=10080 peak=30145 peak_full_scale=0.919952
-MEASURE: file=pistol_crack.wav frames=7200 peak=26300 peak_full_scale=0.802612
-MEASURE: file=shotgun_boom.wav frames=13919 peak=30145 peak_full_scale=0.919952
-MEASURE: file=street_ambience.wav frames=192000 peak=2050 boundary_delta_samples=386 boundary_delta_full_scale=0.011780
-MEASURE: file=engine_idle.wav frames=72000 peak=8302 boundary_delta_samples=6832 boundary_delta_full_scale=0.208496

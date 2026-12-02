@@ -12,4 +12,4 @@ faction = 0
 objective = 1
 starting_weapon = ExtResource("2_starting_weapon")
 backup_weapon = ExtResource("3_backup_weapon")
-source_note = "His service revolver was lost in the collision; he crossed the street using a five-shot backup revolver."
+source_note = "SOURCED: His service revolver was lost in the collision and he crossed the street with a backup revolver (FBI-1; docs/RESEARCH_crash.md and docs/RESEARCH_spawns.md)."

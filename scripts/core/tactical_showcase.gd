@@ -33,9 +33,9 @@ enum CompanionPhase {
 	INTERRUPTED,
 }
 
-const WINDOW_THROUGH_POSITION: Vector3 = CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION
-const WINDOW_CLEAR_POSITION: Vector3 = CrashGeometry.SUBJECT_DRIVER_WINDOW_CLEAR_POSITION
-const WINDOW_EXIT_POSITION: Vector3 = CrashGeometry.SUBJECT_DRIVER_WINDOW_EXIT_POSITION
+const WINDOW_THROUGH_POSITION: Vector3 = CrashGeometry.SUBJECT_PASSENGER_WINDOW_POSITION
+const WINDOW_CLEAR_POSITION: Vector3 = CrashGeometry.SUBJECT_CUTLASS_ROOF_ENTRY_POSITION
+const WINDOW_EXIT_POSITION: Vector3 = CrashGeometry.SUBJECT_CUTLASS_ROOF_EXIT_POSITION
 const WINDOW_EXIT_DELAY: float = 0.85
 const VAULT_START_POSITION: Vector3 = CrashGeometry.SUBJECT_VAULT_START_POSITION
 const VAULT_END_POSITION: Vector3 = CrashGeometry.SUBJECT_VAULT_END_POSITION
@@ -51,9 +51,9 @@ const SUPPRESSION_ROUND_INTERVAL: float = 0.12
 const SUPPRESSION_TARGET_IDS: Array[String] = ["richard_manauzzi", "gordon_mcneill"]
 const OPPONENT_REPORT_INTERVAL: int = 25
 const PLAYER_REPORT_INTERVAL: int = 10
-const BLOCKED_DOOR_MESSAGE: String = "DRIVER DOOR BLOCKED - PLATT EXITS THROUGH THE DRIVER-SIDE WINDOW."
+const BLOCKED_DOOR_MESSAGE: String = "DRIVER DOOR PINNED [CORROBORATED]; MANAUZZI ADJACENCY [MODELED]. PASSENGER EXIT [CORROBORATED]; CUTLASS ROOF/HOOD [MODELED]."
 const COMPANION_ROUTE_ID: String = "tactical_companion_platt_traversal"
-const COMPANION_ROUTE_DESCRIPTION: String = "Platt exits through the driver-side window and vaults the Cutlass hood."
+const COMPANION_ROUTE_DESCRIPTION: String = "CORROBORATED passenger-side window exit (Firearms News); MODELED climb onto the Cutlass roof and across its hood."
 const DRIVER_SEAT_LOCAL_POSITION: Vector3 = Vector3(-0.42, 0.62, -0.35)
 const PASSENGER_SEAT_LOCAL_POSITION: Vector3 = Vector3(0.42, 0.62, -0.35)
 
@@ -309,17 +309,20 @@ func request_vault() -> bool:
 	_vaulting = true
 	if _player_controller != null:
 		_player_controller.set_movement_locked(true)
-	var start_position: Vector3 = selected_actor.global_position
-	var midpoint: Vector3 = start_position.lerp(VAULT_END_POSITION, 0.5) + Vector3.UP * 1.15
 	var tween: Tween = create_tween()
 	_active_tween = tween
 	tween.tween_callback(Callable(selected_actor, "set_climb_style").bind("hood_vault"))
-	tween.tween_property(selected_actor, "global_position", midpoint, 0.34)
+	tween.tween_property(
+		selected_actor,
+		"global_position",
+		CrashGeometry.SUBJECT_CUTLASS_ROOF_CLEAR_POSITION,
+		0.34
+	)
 	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.0, 1.0, 0.34)
 	tween.tween_property(selected_actor, "global_position", VAULT_END_POSITION, 0.38)
 	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 1.0, 0.0, 0.38)
 	tween.tween_callback(_finish_vault)
-	_record("VAULT: Platt climbs over the Cutlass hood under fire.")
+	_record("MODELED VAULT: Platt crosses the Cutlass roof and hood under fire.")
 	return true
 
 
@@ -488,7 +491,7 @@ func _prepare_mission() -> void:
 			objective_message = "Engage the opposing participants with live line-of-sight combat."
 		return
 	objective_phase = ObjectivePhase.EXIT
-	objective_message = "Suppress nearby agents from the passenger seat, then exit through the driver-side window."
+	objective_message = "Exit via the passenger-side window [CORROBORATED], then climb onto the Cutlass roof and cross its hood [MODELED]."
 	_record("MODELED SEAT ASSIGNMENT: Matix drives the Monte Carlo; Platt occupies the front passenger seat.")
 
 
@@ -620,14 +623,14 @@ func _start_companion_traversal(platt: Actor) -> void:
 	) as Node3D
 	if subject_vehicle != null:
 		passenger_seat_position = subject_vehicle.to_global(PASSENGER_SEAT_LOCAL_POSITION)
-	var vault_midpoint: Vector3 = VAULT_START_POSITION.lerp(VAULT_END_POSITION, 0.5) + Vector3.UP * 1.15
+	var vault_clear_position: Vector3 = CrashGeometry.SUBJECT_CUTLASS_ROOF_CLEAR_POSITION
 	var tween: Tween = create_tween()
 	_ensure_director_logger()
 	var start_action: Callable = Callable(self, "_queue_companion_traversal").bind(
 		tween,
 		platt,
 		passenger_seat_position,
-		vault_midpoint
+		vault_clear_position
 	)
 	var source_metadata: Dictionary = {
 		"kind": "tactical_companion_tween",
@@ -649,7 +652,7 @@ func _queue_companion_traversal(
 		tween: Tween,
 		platt: Actor,
 		passenger_seat_position: Vector3,
-		vault_midpoint: Vector3
+		vault_clear_position: Vector3
 ) -> bool:
 	if tween == null or not tween.is_valid() or platt == null:
 		return false
@@ -670,7 +673,7 @@ func _queue_companion_traversal(
 	tween.tween_callback(_finish_companion_window_exit.bind(platt))
 	tween.tween_property(platt, "global_position", VAULT_START_POSITION, 0.20)
 	tween.tween_callback(Callable(platt, "set_climb_style").bind("hood_vault"))
-	tween.tween_property(platt, "global_position", vault_midpoint, 0.34)
+	tween.tween_property(platt, "global_position", vault_clear_position, 0.34)
 	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.0, 1.0, 0.34)
 	tween.tween_property(platt, "global_position", VAULT_END_POSITION, 0.38)
 	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 1.0, 0.0, 0.38)
@@ -684,7 +687,7 @@ func _start_companion_window_exit(platt: Actor) -> void:
 	if platt == null:
 		return
 	companion_phase = CompanionPhase.WINDOW_EXIT
-	_record("COMPANION WINDOW EXIT: Platt climbs through the driver-side window.")
+	_record("CORROBORATED COMPANION WINDOW EXIT: Platt exits through the passenger-side window (Firearms News).")
 
 
 func _finish_companion_window_exit(platt: Actor) -> void:
@@ -693,7 +696,7 @@ func _finish_companion_window_exit(platt: Actor) -> void:
 	platt.global_position = WINDOW_EXIT_POSITION
 	platt.set_seated(false, 0.0)
 	companion_phase = CompanionPhase.HOOD_VAULT
-	_record("COMPANION VAULT: Platt crosses the Cutlass hood.")
+	_record("MODELED COMPANION VAULT: Platt crosses the Cutlass roof and hood.")
 
 
 func _finish_companion_vault(platt: Actor) -> void:
@@ -783,7 +786,7 @@ func _prepare_door_blocked_marker() -> void:
 		_door_blocked_marker.queue_free()
 	_door_blocked_marker = Label3D.new()
 	_door_blocked_marker.name = "BlockedDoorMarker"
-	_door_blocked_marker.text = "DRIVER DOOR BLOCKED\nPLATT EXITS DRIVER-SIDE WINDOW\nVAULT CUTLASS"
+	_door_blocked_marker.text = "DRIVER DOOR PINNED [CORROBORATED]\nMANAUZZI ADJACENCY [MODELED]\nPASSENGER EXIT [CORROBORATED]"
 	_door_blocked_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_door_blocked_marker.no_depth_test = true
 	_door_blocked_marker.font_size = 26
@@ -908,10 +911,10 @@ func _update_objective_marker() -> void:
 	match objective_phase:
 		ObjectivePhase.EXIT:
 			target_position = WINDOW_EXIT_POSITION
-			marker_text = "F: EXIT WINDOW"
+			marker_text = "F: PASSENGER EXIT [CORROBORATED]"
 		ObjectivePhase.HOOD:
 			target_position = VAULT_START_POSITION
-			marker_text = "F: VAULT CUTLASS"
+			marker_text = "F: CUTLASS VAULT [MODELED]"
 		ObjectivePhase.COVER:
 			target_position = COVER_POSITION
 			marker_text = "REACH COVER"
@@ -941,14 +944,12 @@ func _finish_vault() -> void:
 	selected_actor.global_position = VAULT_END_POSITION
 	objective_phase = ObjectivePhase.COVER
 	objective_message = "Reach cover beside the parked vehicles."
-	_record("OBJECTIVE: Platt crossed the hood; advance to cover.")
+	_record("MODELED OBJECTIVE: Platt crossed the hood; advance to cover.")
 
 
 func _finish_window_exit() -> void:
 	_active_tween = null
 	_exiting_window = false
-	if _player_controller != null:
-		_player_controller.set_movement_locked(false)
 	if is_complete:
 		return
 	if selected_actor == null:
@@ -956,9 +957,10 @@ func _finish_window_exit() -> void:
 	selected_actor.global_position = WINDOW_EXIT_POSITION
 	selected_actor.set_seated(false, 0.0)
 	objective_phase = ObjectivePhase.HOOD
-	objective_message = "Approach the Cutlass and press F to vault its hood."
-	_record("OBJECTIVE: reach the Cutlass hood.")
-	_record("WINDOW EXIT: Platt exits from the front passenger seat through the driver-side window.")
+	objective_message = "Press F to cross the Cutlass hood from its roof [MODELED]."
+	_record("MODELED OBJECTIVE: reach the Cutlass hood from its roof.")
+	_record("CORROBORATED WINDOW EXIT: Platt exits from the front passenger seat through the passenger-side window (Firearms News).")
+	_record("MODELED LANDING: Platt climbs directly onto the adjacent Cutlass roof; the 0.05 m gap is not traversable on foot.")
 
 
 func _check_objective_progress() -> void:

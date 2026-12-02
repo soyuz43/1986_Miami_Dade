@@ -10,4 +10,4 @@ display_name = "Gordon McNeill"
 faction = 0
 objective = 1
 starting_weapon = ExtResource("2_starting_weapon")
-source_note = "Arrived after the crash and fired across Manauzzi's vehicle hood."
+source_note = "SOURCED: Arrived after the crash and fired across Manauzzi's vehicle hood (FBI-1; docs/RESEARCH_crash.md and docs/RESEARCH_spawns.md)."

@@ -23,7 +23,8 @@ The FBI's June 5, 1986 *Shooting Incident, 4/11/86 Miami, FL* report states:
 - The subjects opened fire as the vehicles stopped.
 - Manauzzi was shot while exiting; McNeill fired across Manauzzi's hood;
   Mireles and Hanlon crossed toward the fight; Platt moved around the passenger
-  side and attacked Grogan and Dove's vehicle; both suspects entered that
+  side and attacked Grogan and Dove's vehicle. That reported movement does not
+  establish which Monte Carlo window Platt used to exit. Both suspects entered that
   vehicle; Mireles used his shotgun and then his revolver to kill them.
 
 The report also contains the FBI radio transcript. Its operational order is
@@ -31,6 +32,8 @@ important even where it has no clock time: felony car stop, subjects observed
 loading something in the front, "PEOPLE DOWN", then emergency medical response.
 
 Source:
+`https://vault.fbi.gov/FBI%20Miami%20Shooting%204-11-86%20/Miami%20Shooting%204-11-86%20Part%2001/view`
+
 `https://archive.org/stream/MiamiShootingIncident/shooting1a_djvu.txt`
 
 ### FBI historical summary
@@ -43,6 +46,25 @@ they attempt to escape.
 
 Source:
 `https://www.fbi.gov/news/stories/fatal-firefight-in-miami`
+
+### Participant outcomes
+
+The debrief's historical outcome uses the FBI's incident-level casualty record,
+not a name search through timeline prose. The June 5, 1986 report records
+Grogan, Dove, Platt, and Matix killed; McNeill, Mireles, and Hanlon seriously
+wounded; and Manauzzi and Orrantia with minor wounds. The FBI's later summary
+says Manauzzi and Orrantia were treated and released, and that Risner was not
+injured. These are outcomes of the April 11, 1986 incident, not claims about
+each person's eventual lifetime fate.
+
+The 2011 FBI summary's opening narrative calls Manauzzi "seriously wounded," but
+its casualty breakdown lists him with the two other injured agents treated and
+released. The contemporaneous 1986 report classifies his wound as minor, so the
+debrief follows the report and casualty breakdown rather than that conflicting
+narrative phrase.
+
+Source:
+`https://archive.org/stream/MiamiShootingIncident/shooting1a_djvu.txt`
 
 ### MH-2 — Miami Herald, April 12, 1986 report
 
@@ -98,14 +120,14 @@ The simulation timeline uses this conservative order:
 4. Matix receives a right-forearm wound during that exchange.
 5. McNeill fires across Manauzzi's hood and is credited with striking Matix in
    the head and neck.
-6. Platt exits the Monte Carlo and moves around the passenger side.
+6. Platt exits through the passenger-side window (**CORROBORATED** by one secondary account; Sources A and B do not specify a side), then follows the **MODELED** route onto the Cutlass roof and across its hood. The former driver-side route is retained only as a **MODELED** alternative.
 7. Platt fires toward Risner and Orrantia across the street.
 8. Hanlon and Mireles cross toward the fight.
 9. Platt attacks Grogan and Dove's vehicle from the passenger side, killing
    Grogan and Dove and wounding Hanlon.
 10. Mireles fires the Remington 870 toward the suspects; Anderson credits the
     first blast with Platt's foot wounds.
-11. Platt and Matix enter Grogan and Dove's Buick and attempt to escape.
+11. **MODELED authored order:** Matix enters Grogan and Dove's Buick, then Platt joins him, both at T:180. Entry order is **DISPUTED**: LMGFL describes Matix already in the FBI car before Platt joins him; Officer.com says Platt entered first and Matix joined him.
 12. Mireles rises, draws his revolver, advances roughly 15 feet, and fires six
     rounds.
 13. Both suspects are killed and the gunfight ends.
