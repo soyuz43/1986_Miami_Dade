@@ -98,6 +98,7 @@ echo "<name> EXIT=${PIPESTATUS[0]}"
 PowerShell — `$LASTEXITCODE` survives a pipe to `Tee-Object`, because cmdlets do not set it:
 
 ```powershell
+New-Item -ItemType Directory -Force verification | Out-Null
 $godot = 'E:\Video_Games\Godot_4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . res://scenes/<name>_verifier.tscn 2>&1 |
   Tee-Object -FilePath verification/<name>.log

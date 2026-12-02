@@ -395,6 +395,20 @@ func _test_role_objectives_and_aar() -> void:
 			str(recorded_outcome.get("source_reference", "")).contains("June 5, 1986"),
 			"AAR cites the 1986 FBI report for %s's incident outcome" % actor_id
 		)
+		if expected_incident_outcomes[actor_id] != "KILLED":
+			var death_run: TacticalRunState = TacticalRunState.new()
+			death_run.begin(incident_profile)
+			death_run.finish(
+				TacticalRunState.RunOutcome.INCAPACITATED,
+				TacticalRunState.ObjectiveStatus.FAILED,
+				"KILLED",
+				"Selected actor killed."
+			)
+			var death_report: Dictionary = AfterActionReport.generate(death_run, incident_profile)
+			_check(
+				death_report.get("comparison", {}).get("status", "") == "DIVERGED",
+				"AAR identifies %s's death as diverging from the documented survivor outcome" % actor_id
+			)
 
 	var platt_profile: ActorProfile = ActorProfileRegistry.get_profile("michael_platt")
 	var matched_run: TacticalRunState = TacticalRunState.new()

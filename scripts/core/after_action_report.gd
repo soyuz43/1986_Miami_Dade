@@ -177,6 +177,9 @@ static func _outcome_comparison(
 			return {"status": "MATCHED", "summary": "The player-controlled actor and the documented baseline outcome are both killed."}
 		if run.actor_fate.begins_with("ALIVE"):
 			return {"status": "DIVERGED", "summary": "The player-controlled actor remained alive at run end; the baseline documents this actor as killed."}
+	if baseline_status in ["SERIOUSLY_WOUNDED", "MINOR_WOUND_TREATED_RELEASED", "UNHARMED"] \
+			and run.actor_fate == "KILLED":
+		return {"status": "DIVERGED", "summary": "The player-controlled actor was killed; the documented baseline records this actor as surviving."}
 	if _has_divergences(divergence_log):
 		return {"status": "DIVERGED", "summary": "The historical scenario director recorded skipped or diverged historical beats."}
 	return {"status": "UNDETERMINED", "summary": "The available timeline does not support a final-outcome comparison for this run."}
