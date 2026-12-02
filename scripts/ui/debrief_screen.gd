@@ -92,10 +92,14 @@ func _populate_divergences(divergences: Array) -> void:
 		var heading: Label = Label.new()
 		var event_id: String = str(divergence.get("event_id", ""))
 		var event_suffix: String = "  |  %s" % event_id if not event_id.is_empty() else ""
+		var time_label: String = _format_time(divergence.get("historical_timestamp_seconds", 0.0))
+		if bool(divergence.get("interruption", false)):
+			var simulation_timestamp: float = float(divergence.get("simulation_timestamp_seconds", 0.0))
+			time_label = "%03ds run time" % int(round(simulation_timestamp))
 		heading.text = "%d. %s  |  %s%s" % [
 			index + 1,
 			str(divergence.get("result", "DIVERGED")).to_upper(),
-			_format_time(divergence.get("historical_timestamp_seconds", 0.0)),
+			time_label,
 			event_suffix,
 		]
 		heading.add_theme_color_override("font_color", COLOR_WARNING)

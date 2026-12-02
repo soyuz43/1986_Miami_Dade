@@ -5,9 +5,13 @@ extends Node3D
 ## collision, U-turn, second ram, impact and settle.
 
 signal phase_changed(phase_name: String, phase_index: int)
+signal vehicle_contact(contact_id: String, sequence_time: float, world_position: Vector3)
 signal sequence_finished
 
 const SEQUENCE_DURATION: float = 13.0
+const AUDIO_CONTACT_CLEARANCE: float = 0.25
+const INITIAL_COLLISION_START: float = 4.2
+const SECOND_RAM_PHASE_START: float = 7.6
 
 const PHASE_APPROACH: int = 0
 const PHASE_CAR_STOP: int = 1
@@ -25,6 +29,11 @@ var _running: bool = false
 var _finished: bool = false
 var _current_phase: int = -1
 var _is_setup: bool = false
+var _emitted_contacts: Dictionary = {}
+var _previous_contact_clearances: Dictionary = {}
+var _previous_contact_times: Dictionary = {}
+var _previous_contact_positions: Dictionary = {}
+var _contact_approaching: Dictionary = {}
 
 var subject_vehicle: Node3D
 var grogan_dove_car: Node3D
@@ -70,6 +79,11 @@ func start() -> void:
 	_finished = false
 	_current_phase = -1
 	_running = true
+	_emitted_contacts.clear()
+	_previous_contact_clearances.clear()
+	_previous_contact_times.clear()
+	_previous_contact_positions.clear()
+	_contact_approaching.clear()
 	_reset_drivers()
 	_apply_at_time(0.0)
 
@@ -124,7 +138,83 @@ func _apply_at_time(time: float) -> void:
 	grogan_driver.apply_at_time(time)
 	mcneill_driver.apply_at_time(time)
 	risner_driver.apply_at_time(time)
+	_emit_vehicle_contacts(time)
 	_update_phase_for_time(time)
+
+
+func _emit_vehicle_contacts(time: float) -> void:
+	var contact_pairs: Array[Dictionary] = [
+		{"id": "subject_hanlon", "vehicle": hanlon_mireles_car},
+		{"id": "subject_manauzzi", "vehicle": manauzzi_car},
+	]
+	for contact_pair: Dictionary in contact_pairs:
+		var contact_id: String = str(contact_pair["id"])
+		if _emitted_contacts.has(contact_id):
+			continue
+		if contact_id == "subject_hanlon" and time < INITIAL_COLLISION_START:
+			continue
+		if contact_id == "subject_manauzzi" and time < SECOND_RAM_PHASE_START:
+			continue
+		var other_vehicle: Node3D = contact_pair["vehicle"] as Node3D
+		var clearance: float = _vehicle_rect_clearance(subject_vehicle, other_vehicle)
+		var midpoint: Vector3 = (subject_vehicle.position + other_vehicle.position) * 0.5
+		# The second-ram pair has a sampled SAT overlap; emit at its first overlap.
+		if contact_id == "subject_manauzzi" and clearance <= 0.0:
+			_emit_vehicle_contact(contact_id, time, midpoint)
+			continue
+		# Hanlon's path misses SAT overlap, so emit at closest approach within the verifier tolerance.
+		if contact_id == "subject_hanlon" \
+				and _previous_contact_clearances.has(contact_id) \
+				and bool(_contact_approaching.get(contact_id, false)) \
+				and float(_previous_contact_clearances[contact_id]) <= AUDIO_CONTACT_CLEARANCE \
+				and clearance > float(_previous_contact_clearances[contact_id]) + 0.000001:
+			_emit_vehicle_contact(
+				contact_id,
+				float(_previous_contact_times[contact_id]),
+				_previous_contact_positions[contact_id] as Vector3
+			)
+			continue
+		if _previous_contact_clearances.has(contact_id) \
+				and clearance < float(_previous_contact_clearances[contact_id]) - 0.000001:
+			_contact_approaching[contact_id] = true
+		_previous_contact_clearances[contact_id] = clearance
+		_previous_contact_times[contact_id] = time
+		_previous_contact_positions[contact_id] = midpoint
+
+
+func _emit_vehicle_contact(contact_id: String, time: float, local_position: Vector3) -> void:
+	_emitted_contacts[contact_id] = true
+	var contact_position: Vector3 = local_position
+	if is_inside_tree():
+		contact_position = to_global(local_position)
+	vehicle_contact.emit(contact_id, time, contact_position)
+
+
+func _vehicle_rect_clearance(first: Node3D, second: Node3D) -> float:
+	var first_spec: CrashVehicleSpec = _specs.get(first.name) as CrashVehicleSpec
+	var second_spec: CrashVehicleSpec = _specs.get(second.name) as CrashVehicleSpec
+	var first_yaw: float = first.rotation.y
+	var second_yaw: float = second.rotation.y
+	var delta: Vector2 = Vector2(second.position.x - first.position.x, second.position.z - first.position.z)
+	var axes: Array[Vector2] = [
+		Vector2(cos(first_yaw), -sin(first_yaw)),
+		Vector2(sin(first_yaw), cos(first_yaw)),
+		Vector2(cos(second_yaw), -sin(second_yaw)),
+		Vector2(sin(second_yaw), cos(second_yaw)),
+	]
+	var clearance: float = -INF
+	for axis: Vector2 in axes:
+		var first_radius: float = _vehicle_projection_radius(first_spec, first_yaw, axis)
+		var second_radius: float = _vehicle_projection_radius(second_spec, second_yaw, axis)
+		clearance = maxf(clearance, absf(delta.dot(axis)) - first_radius - second_radius)
+	return clearance
+
+
+func _vehicle_projection_radius(spec: CrashVehicleSpec, yaw: float, axis: Vector2) -> float:
+	var local_x: Vector2 = Vector2(cos(yaw), -sin(yaw))
+	var local_z: Vector2 = Vector2(sin(yaw), cos(yaw))
+	return spec.width * 0.5 * absf(axis.dot(local_x)) \
+		+ spec.length * 0.5 * absf(axis.dot(local_z))
 
 func _update_phase_for_time(time: float) -> void:
 	var beat: CrashChoreography.Beat = CrashChoreography.find_beat(_beats, time)

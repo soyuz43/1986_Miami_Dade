@@ -12,6 +12,10 @@ const DEFAULT_WHEEL_RADIUS: float = 0.35
 
 const CABIN_COLOR: Color = Color(0.10, 0.11, 0.12)
 const SEAT_COLOR: Color = Color(0.16, 0.17, 0.18)
+const SEAT_BOLSTER_COLOR: Color = Color(0.22, 0.23, 0.25)
+const DOOR_CARD_COLOR: Color = Color(0.13, 0.14, 0.16)
+const DASHBOARD_COLOR: Color = Color(0.08, 0.09, 0.10)
+const CONSOLE_COLOR: Color = Color(0.16, 0.17, 0.19)
 const WINDOW_COLOR: Color = Color(0.32, 0.39, 0.42, 0.24)
 const TYRE_COLOR: Color = Color(0.04, 0.04, 0.05)
 const HEADLIGHT_COLOR: Color = Color(0.85, 0.85, 0.75)
@@ -166,14 +170,9 @@ static func _build_cabin(
 		window_mesh.material_override = window_material
 		parent.add_child(window_mesh)
 
-	var dashboard: MeshInstance3D = MeshInstance3D.new()
-	dashboard.name = "Dashboard"
-	var dashboard_mesh: BoxMesh = BoxMesh.new()
-	dashboard_mesh.size = Vector3(width * 0.82, 0.20, 0.30)
-	dashboard.mesh = dashboard_mesh
-	dashboard.position = Vector3(0.0, 0.91, -length * 0.31)
-	dashboard.material_override = _make_material(CABIN_COLOR, 0.75)
-	parent.add_child(dashboard)
+	_build_dashboard(parent, length, width)
+	_build_door_cards(parent, length, width)
+	_build_rear_cabin(parent, length, width)
 
 	var steering_wheel: MeshInstance3D = MeshInstance3D.new()
 	steering_wheel.name = "SteeringWheel"
@@ -197,24 +196,143 @@ static func _build_cabin(
 		_add_cabin_box(
 			seat_root,
 			"Cushion",
-			Vector3(0.62, 0.14, 0.56),
-			Vector3(0.0, -0.07, 0.08),
+			Vector3(0.54, 0.15, 0.52),
+			Vector3(0.0, -0.075, 0.05),
 			_make_material(SEAT_COLOR, 0.95)
 		)
 		_add_cabin_box(
 			seat_root,
+			"SeatBase",
+			Vector3(0.48, 0.10, 0.44),
+			Vector3(0.0, -0.20, 0.05),
+			_make_material(Color(0.09, 0.10, 0.11), 0.92)
+		)
+		_add_cabin_box(
+			seat_root,
+			"SeatRailLeft",
+			Vector3(0.045, 0.08, 0.46),
+			Vector3(-0.19, -0.25, 0.05),
+			_make_material(Color(0.18, 0.19, 0.20), 0.72)
+		)
+		_add_cabin_box(
+			seat_root,
+			"SeatRailRight",
+			Vector3(0.045, 0.08, 0.46),
+			Vector3(0.19, -0.25, 0.05),
+			_make_material(Color(0.18, 0.19, 0.20), 0.72)
+		)
+		_add_cabin_box(
+			seat_root,
 			"Backrest",
-			Vector3(0.62, 0.64, 0.16),
-			Vector3(0.0, 0.30, 0.30),
+			Vector3(0.54, 0.62, 0.14),
+			Vector3(0.0, 0.27, 0.29),
 			_make_material(SEAT_COLOR, 0.95)
 		)
 		_add_cabin_box(
 			seat_root,
 			"Headrest",
-			Vector3(0.40, 0.20, 0.16),
-			Vector3(0.0, 0.68, 0.33),
+			Vector3(0.38, 0.19, 0.14),
+			Vector3(0.0, 0.66, 0.32),
 			_make_material(SEAT_COLOR, 0.95)
 		)
+		_add_cabin_box(
+			seat_root,
+			"LeftBolster",
+			Vector3(0.10, 0.18, 0.54),
+			Vector3(-0.27, 0.00, 0.05),
+			_make_material(SEAT_BOLSTER_COLOR, 0.92)
+		)
+		_add_cabin_box(
+			seat_root,
+			"RightBolster",
+			Vector3(0.10, 0.18, 0.54),
+			Vector3(0.27, 0.00, 0.05),
+			_make_material(SEAT_BOLSTER_COLOR, 0.92)
+		)
+		_add_cabin_box(
+			seat_root,
+			"BackrestBolsterLeft",
+			Vector3(0.09, 0.58, 0.16),
+			Vector3(-0.25, 0.28, 0.21),
+			_make_material(SEAT_BOLSTER_COLOR, 0.92)
+		)
+		_add_cabin_box(
+			seat_root,
+			"BackrestBolsterRight",
+			Vector3(0.09, 0.58, 0.16),
+			Vector3(0.25, 0.28, 0.21),
+			_make_material(SEAT_BOLSTER_COLOR, 0.92)
+		)
+
+
+static func _build_dashboard(parent: Node3D, length: float, width: float) -> void:
+	var dashboard_root: Node3D = Node3D.new()
+	dashboard_root.name = "Dashboard"
+	parent.add_child(dashboard_root)
+
+	_add_cabin_box(
+		dashboard_root,
+		"DashboardBody",
+		Vector3(width * 0.82, 0.22, 0.34),
+		Vector3(0.0, 0.92, -length * 0.30),
+		_make_material(DASHBOARD_COLOR, 0.78)
+	)
+	_add_cabin_box(
+		dashboard_root,
+		"InstrumentCluster",
+		Vector3(0.44, 0.18, 0.10),
+		Vector3(-width * 0.20, 1.02, -length * 0.26),
+		_make_material(Color(0.04, 0.10, 0.08), 0.55)
+	)
+	_add_cabin_box(
+		dashboard_root,
+		"CenterConsole",
+		Vector3(0.24, 0.24, 0.62),
+		Vector3(0.0, 0.84, -length * 0.08),
+		_make_material(CONSOLE_COLOR, 0.86)
+	)
+	_add_cabin_box(
+		dashboard_root,
+		"Radio",
+		Vector3(0.20, 0.10, 0.05),
+		Vector3(0.0, 1.02, -length * 0.18),
+		_make_material(Color(0.03, 0.035, 0.04), 0.62)
+	)
+
+
+static func _build_door_cards(parent: Node3D, length: float, width: float) -> void:
+	for side: int in [-1, 1]:
+		var door_card: MeshInstance3D = _make_cabin_box_mesh(
+			"DoorCard%s" % ["Left" if side < 0 else "Right"],
+			Vector3(0.10, 0.34, length * 0.67),
+			Vector3(side * (width * 0.42), 0.82, 0.02),
+			_make_material(DOOR_CARD_COLOR, 0.92)
+		)
+		parent.add_child(door_card)
+		var armrest: MeshInstance3D = _make_cabin_box_mesh(
+			"Armrest%s" % ["Left" if side < 0 else "Right"],
+			Vector3(0.16, 0.10, length * 0.44),
+			Vector3(side * (width * 0.36), 0.96, 0.06),
+			_make_material(SEAT_BOLSTER_COLOR, 0.90)
+		)
+		parent.add_child(armrest)
+
+
+static func _build_rear_cabin(parent: Node3D, length: float, width: float) -> void:
+	_add_cabin_box(
+		parent,
+		"RearBulkhead",
+		Vector3(width * 0.78, 0.34, 0.10),
+		Vector3(0.0, 1.08, length * 0.16),
+		_make_material(DOOR_CARD_COLOR, 0.92)
+	)
+	_add_cabin_box(
+		parent,
+		"FrontSeatBacks",
+		Vector3(width * 0.76, 0.38, 0.10),
+		Vector3(0.0, 1.02, -length * 0.03),
+		_make_material(DOOR_CARD_COLOR, 0.92)
+	)
 
 
 static func _add_cabin_box(
@@ -232,6 +350,22 @@ static func _add_cabin_box(
 	mesh_instance.position = position
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
+
+
+static func _make_cabin_box_mesh(
+		box_name: String,
+		size: Vector3,
+		position: Vector3,
+		material: Material
+) -> MeshInstance3D:
+	var mesh_instance: MeshInstance3D = MeshInstance3D.new()
+	mesh_instance.name = box_name
+	var box: BoxMesh = BoxMesh.new()
+	box.size = size
+	mesh_instance.mesh = box
+	mesh_instance.position = position
+	mesh_instance.material_override = material
+	return mesh_instance
 
 
 static func add_label(parent: Node3D, text: String, height: float = 2.1) -> Label3D:

@@ -9,6 +9,7 @@ const HistoricalScenarioDirectorScript = preload("res://scripts/core/historical_
 
 var _failures: Array[String] = []
 var _finished_report: Dictionary = {}
+var _reaction_cancel_count: int = 0
 
 
 func _ready() -> void:
@@ -16,6 +17,8 @@ func _ready() -> void:
 
 
 func _run() -> void:
+	_test_audio_cue_loading()
+	await _test_audio_playback_lifecycle()
 	_test_role_objectives_and_aar()
 	_test_weapon_runtime()
 	_test_traversal_controller()
@@ -28,6 +31,11 @@ func _run() -> void:
 	await _test_historical_fbi_neutralize_objective()
 	await _test_selected_actor_incapacitation()
 	await _test_companion_platt_traversal()
+	await _test_authored_reaction_registration_contract()
+	await _test_authored_reaction_supersession()
+	await _test_companion_terminal_interruption(Actor.ActorState.DEAD, "death")
+	await _test_companion_terminal_interruption(Actor.ActorState.INCAPACITATED, "incapacitation")
+	await _test_player_interruption_reaches_report()
 	await _test_faction_opponents()
 	await _test_ai_respects_cover()
 	await _test_ai_sighting_updates_after_cover_transition()
@@ -48,6 +56,123 @@ func _run() -> void:
 	for failure: String in _failures:
 		printerr("VERIFY: FAIL - %s" % failure)
 	get_tree().quit(1)
+
+
+func _test_audio_cue_loading() -> void:
+	for cue: String in ["engine_idle", "street_ambience"]:
+		var stream: AudioStreamWAV = SoundEffects._streams.get(cue) as AudioStreamWAV
+		if stream == null:
+			continue
+		var implied_frames: float = stream.get_length() * stream.mix_rate
+		var bytes_per_frame: float = float(stream.data.size()) / implied_frames
+		var measurement: String = (
+			"MEASURE: cue=%s data_bytes=%d length_seconds=%.6f mix_rate=%d "
+			+ "implied_frames=%.3f bytes_per_frame=%.6f"
+		) % [
+				cue,
+				stream.data.size(),
+				stream.get_length(),
+				stream.mix_rate,
+				implied_frames,
+				bytes_per_frame,
+			]
+		print(measurement)
+	for cue: String in [
+		"rifle", "pistol", "shotgun", "footstep", "footstep_soft",
+		"street_ambience", "engine_idle", "crash_impact",
+	]:
+		_check(SoundEffects.has_cue(cue), "audio cue '%s' loads" % cue)
+	_check(SoundEffects.is_looping_cue("street_ambience"), "street ambience loops")
+	_check(SoundEffects.is_looping_cue("engine_idle"), "engine idle loops")
+	_check(not SoundEffects.is_looping_cue("rifle"), "rifle shot remains one-shot audio")
+	for cue: String in ["street_ambience", "engine_idle"]:
+		var stream: AudioStreamWAV = SoundEffects._streams.get(cue) as AudioStreamWAV
+		if stream == null:
+			continue
+		_check(
+			stream.loop_end == int(stream.get_length() * stream.mix_rate),
+			"%s loop end uses duration-derived frame count" % cue
+		)
+		_check(stream.loop_begin == 0, "%s loop starts at frame zero" % cue)
+	var sfx_bus_index: int = AudioServer.get_bus_index(&"SFX")
+	var ambience_bus_index: int = AudioServer.get_bus_index(&"Ambience")
+	_check(sfx_bus_index >= 0, "SFX bus exists")
+	_check(ambience_bus_index >= 0, "Ambience bus exists")
+	var mini14: WeaponData = WeaponRegistry.get_weapon("ruger_mini14")
+	var revolver: WeaponData = WeaponRegistry.get_weapon("service_revolver_38")
+	_check(
+		SoundEffects.gunshot_cue_for_weapon(mini14) == "rifle",
+		"Mini-14 selects the unsuppressed rifle cue"
+	)
+	_check(
+		SoundEffects.gunshot_volume_db_for_weapon(mini14) > SoundEffects.gunshot_volume_db_for_weapon(revolver),
+		"Mini-14 report volume exceeds revolver volume"
+	)
+
+
+func _test_audio_playback_lifecycle() -> void:
+	var failure_count_before_audio: int = _failures.size()
+	print("MEASURE: starting headless audio playback lifecycle checks")
+	var original_master_volume: float = AudioServer.get_bus_volume_linear(0)
+	var original_master_muted: bool = AudioServer.is_bus_mute(0)
+	SoundEffects.set_master_volume_linear(0.37)
+	_check(
+		is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.37),
+		"master volume API applies linear volume"
+	)
+	SoundEffects.set_master_volume_linear(2.0)
+	_check(
+		is_equal_approx(AudioServer.get_bus_volume_linear(0), 1.0),
+		"master volume API clamps to the supported range"
+	)
+	SoundEffects.set_master_muted(true)
+	_check(AudioServer.is_bus_mute(0), "master mute API mutes the master bus")
+	SoundEffects.set_master_muted(original_master_muted)
+	SoundEffects.set_master_volume_linear(original_master_volume)
+
+	var one_shot: AudioStreamPlayer3D = SoundEffects.play_sound("footstep", Vector3.ZERO)
+	_check(one_shot != null, "one-shot playback constructs a player")
+	if one_shot != null:
+		_check(is_instance_valid(one_shot), "one-shot player is a valid instance")
+		_check(one_shot.get_parent() == SoundEffects, "one-shot player is parented to SoundEffects")
+		_check(one_shot.bus == &"SFX", "one-shot player routes to SFX")
+		var one_shot_duration: float = one_shot.stream.get_length()
+		print(
+			"MEASURE: one_shot duration=%.6f playing_after_play=%s"
+			% [one_shot_duration, str(one_shot.playing)]
+		)
+		await get_tree().create_timer(one_shot_duration + 1.0).timeout
+		var one_shot_still_valid: bool = is_instance_valid(one_shot)
+		var one_shot_still_playing: bool = one_shot.playing if one_shot_still_valid else false
+		print(
+			"MEASURE: one_shot valid_after_wait=%s playing_after_wait=%s"
+			% [str(one_shot_still_valid), str(one_shot_still_playing)]
+		)
+		_check(not is_instance_valid(one_shot), "one-shot player frees after finished")
+
+	var loop_player: AudioStreamPlayer3D = SoundEffects.play_loop("engine_idle", Vector3.ZERO)
+	_check(loop_player != null, "loop playback constructs a player")
+	if loop_player != null:
+		_check(is_instance_valid(loop_player), "loop player is a valid instance")
+		_check(loop_player.get_parent() == SoundEffects, "loop player is parented to SoundEffects")
+		_check(loop_player.bus == &"Ambience", "loop player routes to Ambience")
+		await get_tree().create_timer(loop_player.stream.get_length() + 0.2).timeout
+		_check(is_instance_valid(loop_player), "loop player does not self-free at stream end")
+		_check(loop_player.playing, "loop player continues playing after stream end")
+		var stopped_loop: bool = SoundEffects.stop_loop(loop_player)
+		_check(stopped_loop, "stop_loop reports stopping a live loop player")
+		await get_tree().process_frame
+		_check(not is_instance_valid(loop_player), "stop_loop frees a loop player")
+		var stopped_freed_loop: bool = SoundEffects.stop_loop(loop_player)
+		var stopped_null: bool = SoundEffects.stop_loop(null)
+		_check(
+			not stopped_freed_loop and not stopped_null,
+			"stop_loop safely ignores already-freed and null players"
+		)
+	if _failures.size() == failure_count_before_audio:
+		print("VERIFY: PASS - audio playback lifecycle and bus controls are exercised.")
+	else:
+		print("VERIFY: FAIL - audio playback lifecycle or bus controls failed.")
 
 
 func _test_weapon_runtime() -> void:
@@ -105,7 +230,11 @@ func _test_first_person_crouch() -> void:
 	controller.set_active(true)
 	var standing_height: float = actor.get_body_height()
 	var standing_eye_height: float = actor.get_eye_height()
-	controller.set_crouched(true)
+	var crouch_key: InputEventKey = InputEventKey.new()
+	crouch_key.keycode = KEY_CTRL
+	crouch_key.physical_keycode = KEY_CTRL
+	crouch_key.pressed = true
+	Input.parse_input_event(crouch_key)
 	await get_tree().create_timer(0.2).timeout
 	_check(actor.get_body_height() < standing_height, "crouching lowers the actor body height")
 	_check(actor.get_eye_height() < standing_eye_height, "crouching lowers the actor eye height")
@@ -115,7 +244,9 @@ func _test_first_person_crouch() -> void:
 	_check(collision != null and collision.shape is CapsuleShape3D, "actor collider exists for crouch verification")
 	if collision != null and collision.shape is CapsuleShape3D:
 		_check(is_equal_approx((collision.shape as CapsuleShape3D).height, actor.get_body_height()), "crouching updates the actor hit shape")
-	_check(controller.camera.global_position.y < actor.global_position.y + standing_eye_height + 0.01, "crouching lowers the first-person camera")
+	_check(controller.camera.global_position.y < actor.global_position.y + standing_eye_height - 0.1, "crouching lowers the first-person camera")
+	crouch_key.pressed = false
+	Input.parse_input_event(crouch_key)
 	controller.queue_free()
 	camera.queue_free()
 	actor.queue_free()
@@ -191,6 +322,9 @@ func _test_mission_flow() -> void:
 	_check(matix.posture == Actor.Posture.SEATED, "Matix retains his historical seated posture")
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.EXIT, "mission begins at the driver-side window exit")
 	_check(showcase.request_window_exit(), "driver-side window exit is available at mission start")
+	await get_tree().create_timer(1.8).timeout
+	_check(platt.get_climb_progress() > 0.0, "Platt enters an articulated climb pose while leaving the vehicle")
+	_check(is_zero_approx(platt.global_rotation.z), "Platt stays upright during the window climb")
 	await get_tree().create_timer(3.1).timeout
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.HOOD, "window exit advances to hood crossing")
 	platt.global_position = TacticalShowcase.VAULT_START_POSITION
@@ -482,6 +616,211 @@ func _test_companion_platt_traversal() -> void:
 	await get_tree().create_timer(5.0).timeout
 	var second_log: String = showcase.get_log_text(20)
 	_check(first_log == second_log, "deterministic restart reproduces the companion route and log")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_authored_reaction_registration_contract() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	_create_subject_vehicle(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [platt, matix, grogan, dove, manauzzi]
+	_check(showcase.start(mission_root, actors, grogan), "authored reaction registration test starts the tactical mission")
+	var reaction: Dictionary = showcase._historical_director.get_active_authored_reaction(platt)
+	_check(
+		showcase._historical_director.has_active_authored_reaction(platt, TacticalShowcase.COMPANION_ROUTE_ID),
+		"Platt's authored traversal becomes active only with a registered reaction"
+	)
+	_check(reaction.get("actor", null) == platt, "authored reaction registration retains its actor")
+	var cancel_handle: Callable = reaction.get("cancel_handle", Callable())
+	_check(
+		cancel_handle.is_valid(),
+		"authored reaction registration retains a valid cancel handle"
+	)
+	var source_metadata: Dictionary = reaction.get("source_metadata", {}) as Dictionary
+	_check(
+		source_metadata.get("execution_path", "") == "non_historical_tactical",
+		"authored reaction registration retains source provenance"
+	)
+	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.SUPPRESSION, "companion route starts after registration succeeds")
+	showcase._cancel_companion_traversal()
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_authored_reaction_supersession() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var actor: Actor = _create_actor("michael_platt", Vector3.ZERO, mission_root)
+	var director: Node = HistoricalScenarioDirectorScript.new()
+	mission_root.add_child(director)
+	var actors: Array[Actor] = [actor]
+	_check(director.start(actors, actor), "reaction supersession test starts its director")
+	director.historical_time = 95.0
+	_reaction_cancel_count = 0
+	var first_started: bool = director.start_authored_reaction(
+		"first_route",
+		"Initial authored route.",
+		actor,
+		Callable(self, "_count_reaction_cancel"),
+		{"kind": "test"},
+		Callable(self, "_start_test_reaction")
+	)
+	var replacement_started: bool = director.start_authored_reaction(
+		"replacement_route",
+		"Replacement authored route.",
+		actor,
+		Callable(self, "_count_reaction_cancel"),
+		{"kind": "test"},
+		Callable(self, "_start_test_reaction")
+	)
+	_check(first_started and replacement_started, "replacement route starts after superseding the first")
+	_check(_reaction_cancel_count == 1, "superseded route invokes its cancel handle once")
+	_check(
+		director.has_active_authored_reaction(actor, "replacement_route"),
+		"replacement route remains the actor's active reaction"
+	)
+	_check(director.beat_log.size() == 1, "supersession writes one reaction-log entry")
+	if not director.beat_log.is_empty():
+		var supersession: Dictionary = director.beat_log[0]
+		_check(supersession.get("result", "") == "SUPERSEDED", "supersession has its own result type")
+		_check(
+			is_equal_approx(float(supersession.get("timestamp", -1.0)), 95.0),
+			"supersession records historical timeline time"
+		)
+		_check(
+			supersession.get("superseded_by_event_id", "") == "replacement_route",
+			"supersession identifies the replacement event"
+		)
+	_check(director.divergence_count == 0, "supersession does not increment historical divergences")
+	_check(
+		AfterActionReport._key_divergences(director.beat_log).is_empty(),
+		"AAR excludes superseded reactions from key divergences"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _count_reaction_cancel() -> void:
+	_reaction_cancel_count += 1
+
+
+func _start_test_reaction() -> bool:
+	return true
+
+
+func _test_companion_terminal_interruption(terminal_state: Actor.ActorState, label: String) -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	_create_subject_vehicle(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [platt, matix, grogan, dove, manauzzi]
+	_check(showcase.start(mission_root, actors, grogan), "%s interruption test starts the tactical mission" % label)
+	var deadline_msec: int = Time.get_ticks_msec() + 7000
+	while showcase.companion_phase != TacticalShowcase.CompanionPhase.HOOD_VAULT \
+			and showcase.companion_phase != TacticalShowcase.CompanionPhase.COVER \
+			and showcase.companion_phase not in [TacticalShowcase.CompanionPhase.COMPLETE, TacticalShowcase.CompanionPhase.INTERRUPTED] \
+			and Time.get_ticks_msec() < deadline_msec:
+		await get_tree().process_frame
+	_check(
+		showcase.companion_phase in [TacticalShowcase.CompanionPhase.HOOD_VAULT, TacticalShowcase.CompanionPhase.COVER],
+		"Platt reaches the hood vault before %s" % label
+	)
+	var position_at_interruption: Vector3 = platt.global_position
+	platt.set_actor_state(terminal_state)
+	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.INTERRUPTED, "terminal %s marks Platt's companion route interrupted" % label)
+	await get_tree().create_timer(1.7).timeout
+	_check(platt.global_position.is_equal_approx(position_at_interruption), "terminal %s cancels Platt's active Tween movement" % label)
+	_check(not showcase.intervention_log.any(func(entry: String) -> bool: return entry.contains("COMPANION COVER:")), "terminal %s does not log traversal completion" % label)
+	_check(not showcase._opponents.has(platt), "terminal %s does not activate Platt as a combatant after the cancelled route" % label)
+	showcase._finish_companion_traversal(platt)
+	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.INTERRUPTED, "terminal %s completion callback cannot overwrite the interrupted route" % label)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_player_interruption_reaches_report() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	_create_subject_vehicle(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [platt, matix, grogan, dove, manauzzi]
+	var notifications: Array[Dictionary] = []
+	showcase.historical_divergence_detected.connect(func(timestamp: float, title: String, detail: String) -> void:
+		notifications.append({"timestamp": timestamp, "title": title, "detail": detail})
+	)
+	_check(showcase.start(mission_root, actors, grogan), "player interruption test starts the tactical mission")
+	await get_tree().create_timer(0.15).timeout
+	var interruption_timestamp: float = showcase.tactical_run.elapsed_seconds
+	var interruption_historical_time: float = showcase._historical_director.historical_time
+	showcase._apply_player_damage(platt, 1000.0, "torso")
+	_check(platt.current_state == Actor.ActorState.DEAD, "player-caused interruption makes Platt terminal")
+	_check(not notifications.is_empty(), "player-caused interruption emits the live divergence notification")
+	var interruption_found: bool = false
+	for beat: Dictionary in showcase._historical_director.beat_log:
+		if str(beat.get("event_id", "")) != TacticalShowcase.COMPANION_ROUTE_ID:
+			continue
+		interruption_found = str(beat.get("result", "")) == "DIVERGED" \
+			and bool(beat.get("interruption", false)) \
+			and str(beat.get("actor_id", "")) == "michael_platt" \
+			and str(beat.get("cause", "")).contains("player gunfire") \
+			and is_equal_approx(float(beat.get("timestamp", -1.0)), interruption_historical_time) \
+			and is_equal_approx(float(beat.get("simulation_timestamp_seconds", -1.0)), interruption_timestamp)
+		break
+	_check(interruption_found, "director log records route, actor, cause, result, and simulation timestamp")
+	if not notifications.is_empty():
+		_check(notifications[0].get("title", "") == TacticalShowcase.COMPANION_ROUTE_DESCRIPTION, "live divergence notification identifies the interrupted route")
+	var later_beat: TimelineEvent = TimelineEvent.new()
+	later_beat.event_id = "phase_later_platt_action"
+	later_beat.actor_id = "michael_platt"
+	later_beat.description = "Platt performs a later authored action."
+	showcase._historical_director._emit_beats(later_beat, "SKIPPED", "The later action is blocked by Platt's terminal state.")
+	var later_log_entry: Dictionary = showcase._historical_director.beat_log[-1]
+	_check(
+		str(later_log_entry.get("interrupted_by_event_id", "")) == TacticalShowcase.COMPANION_ROUTE_ID,
+		"director links later skipped beats to their originating interruption"
+	)
+	showcase._finalize_tactical_run(
+		TacticalRunState.RunOutcome.TIMEOUT,
+		false,
+		"Interruption report test completed."
+	)
+	var key_divergences: Array = showcase.after_action_report.get("key_divergences", []) as Array
+	_check(key_divergences.size() == 1, "AAR reports the interruption once instead of double-counting its later skipped beat")
+	if not key_divergences.is_empty():
+		_check(key_divergences[0].get("event_id", "") == TacticalShowcase.COMPANION_ROUTE_ID, "AAR surfaces the interrupted companion route")
+		_check(
+			is_equal_approx(float(key_divergences[0].get("historical_timestamp_seconds", -1.0)), interruption_historical_time),
+			"AAR preserves the interruption's historical timeline timestamp"
+		)
+		_check(str(key_divergences[0].get("detail", "")).contains("phase_later_platt_action"), "AAR links the later skipped beat to the interruption")
+		_check(
+			is_equal_approx(float(key_divergences[0].get("simulation_timestamp_seconds", -1.0)), interruption_timestamp),
+			"AAR preserves the interruption simulation timestamp"
+		)
+	showcase._cancel_companion_traversal()
 	mission_root.queue_free()
 	await get_tree().process_frame
 

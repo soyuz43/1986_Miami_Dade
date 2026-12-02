@@ -10,7 +10,7 @@ The current build is a forensic visualization prototype with three post-crash mo
 - Mouse look aims; left click fires; `R` reloads; `F` performs the current traversal action.
 - `C` toggles the overview camera, `B` returns to baseline replay, `H` starts/restarts the historical scenario, `T` starts/restarts the tactical sandbox, and `Esc` releases the mouse.
 
-The replay and tactical mission use a **modeled reconstruction** of the subject seats: **Matix drives and Platt occupies the front passenger seat**. Platt leans across Matix and fires the Mini-14 through the driver-side window, then exits first through the driver-side window and crosses the Cutlass hood. The historical replay then shows Matix, wounded and incapacitated, regaining consciousness and following Platt before both enter Grogan and Dove's Buick. The seat assignment, exact second-level timing, and movement waypoints are modeled estimates, not directly documented FBI facts.
+The replay and tactical mission use a **modeled reconstruction** of the subject seats: **Matix drives and Platt occupies the front passenger seat**. Platt leans across Matix and fires the Mini-14 through the driver-side window, then uses an animated climb-out and hood-crossing traversal. The historical replay then shows Matix, wounded and incapacitated, regaining consciousness and following Platt before both enter Grogan and Dove's Buick. The seat assignment, interior detailing, climb animation, exact second-level timing, and movement waypoints are modeled estimates, not directly documented FBI facts. The animation communicates the gameplay route but does not claim that the precise climb-over motion was witnessed.
 
 ---
 

@@ -50,6 +50,8 @@ var _crosshair_label: Label = null
 var _divergence_hud: CanvasLayer = null
 var _debrief_screen: Control = null
 var _rendered_log_size: int = -1
+var _street_ambience_player: AudioStreamPlayer3D = null
+var _engine_audio_player: AudioStreamPlayer3D = null
 
 
 func _ready() -> void:
@@ -76,15 +78,30 @@ func _ready() -> void:
 	_update_labels()
 
 	crash_sequence.phase_changed.connect(_on_phase_changed)
+	crash_sequence.vehicle_contact.connect(_on_vehicle_contact)
 	crash_sequence.sequence_finished.connect(_on_sequence_finished)
+	_start_street_ambience()
+	if crash_sequence.is_running():
+		_start_engine_audio()
 
 
 func _process(_delta: float) -> void:
 	_render_event_log()
 	_render_tactical_hud()
+	if _engine_audio_player != null and is_instance_valid(_engine_audio_player) \
+			and crash_sequence.subject_vehicle != null \
+			and is_instance_valid(crash_sequence.subject_vehicle):
+		_engine_audio_player.global_position = crash_sequence.subject_vehicle.global_position
 	if _inspect_mode or _player_active:
 		return
 	_follow_subject_vehicle()
+
+
+func _exit_tree() -> void:
+	SoundEffects.stop_loop(_street_ambience_player)
+	SoundEffects.stop_loop(_engine_audio_player)
+	_street_ambience_player = null
+	_engine_audio_player = null
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -125,7 +142,7 @@ func _restart() -> void:
 	_hide_debrief()
 	if _divergence_hud != null:
 		_divergence_hud.clear_notifications()
-	_run_mode = RunMode.CRASH
+	_set_run_mode(RunMode.CRASH)
 	_inspect_mode = false
 	_player_active = false
 	_overview_mode = false
@@ -142,6 +159,7 @@ func _restart() -> void:
 	SimulationManager.reset()
 	_rendered_log_size = -1
 	crash_sequence.start()
+	_start_engine_audio()
 	_configure_camera()
 	_update_labels()
 
@@ -191,14 +209,40 @@ func _configure_camera() -> void:
 	camera.look_at(Vector3(2.0, 0.6, -18.0), Vector3.UP)
 
 
-func _on_phase_changed(_phase_name: String, _phase_index: int) -> void:
+func _on_phase_changed(_phase_name: String, phase_index: int) -> void:
 	_update_labels()
+	var subject_position: Vector3 = crash_sequence.subject_vehicle.global_position \
+		if crash_sequence.subject_vehicle != null else global_position
+	match phase_index:
+		CrashSequence.PHASE_IMPACT:
+			SoundEffects.play_sound("crash_impact", subject_position, 0.0, 0.84)
+
+
+func _on_vehicle_contact(contact_id: String, _sequence_time: float, _world_position: Vector3) -> void:
+	match contact_id:
+		"subject_hanlon":
+			SoundEffects.play_sound(
+				"crash_impact", crash_sequence.subject_vehicle.global_position, -2.0
+			)
+			SoundEffects.play_sound(
+				"crash_impact", crash_sequence.hanlon_mireles_car.global_position, -6.0, 0.88
+			)
+		"subject_manauzzi":
+			SoundEffects.play_sound(
+				"crash_impact", crash_sequence.subject_vehicle.global_position, -1.0, 0.92
+			)
+			SoundEffects.play_sound(
+				"crash_impact", crash_sequence.manauzzi_car.global_position, -4.0, 1.08
+			)
 
 
 func _on_sequence_finished() -> void:
+	SoundEffects.stop_loop(_engine_audio_player)
+	_engine_audio_player = null
+	_stop_street_ambience()
 	_spawn_historical_actors()
 	if _selected_actor != null:
-		_run_mode = RunMode.CHOOSING
+		_set_run_mode(RunMode.CHOOSING)
 		_inspect_mode = true
 		_place_inspection_camera()
 		SimulationManager.active_timeline = null
@@ -206,6 +250,34 @@ func _on_sequence_finished() -> void:
 		_run_mode_panel.visible = true
 		_rendered_log_size = -1
 	_update_labels()
+
+
+func _start_engine_audio() -> void:
+	SoundEffects.stop_loop(_engine_audio_player)
+	var engine_position: Vector3 = crash_sequence.subject_vehicle.global_position \
+		if crash_sequence.subject_vehicle != null else global_position
+	_engine_audio_player = SoundEffects.play_loop("engine_idle", engine_position, -10.0)
+
+
+func _set_run_mode(mode: RunMode) -> void:
+	_run_mode = mode
+	if mode == RunMode.CRASH:
+		if _street_ambience_player == null or not is_instance_valid(_street_ambience_player):
+			_start_street_ambience()
+	else:
+		_stop_street_ambience()
+
+
+func _start_street_ambience() -> void:
+	SoundEffects.stop_loop(_street_ambience_player)
+	_street_ambience_player = SoundEffects.play_loop(
+		"street_ambience", Vector3(0.0, 0.0, -18.0), -23.0
+	)
+
+
+func _stop_street_ambience() -> void:
+	SoundEffects.stop_loop(_street_ambience_player)
+	_street_ambience_player = null
 
 
 func _start_baseline_replay() -> void:
@@ -224,7 +296,7 @@ func _start_baseline_replay() -> void:
 	_player_active = false
 	_overview_mode = false
 	_inspect_mode = true
-	_run_mode = RunMode.BASELINE
+	_set_run_mode(RunMode.BASELINE)
 	var timeline: TimelineData = load(HISTORICAL_TIMELINE_PATH) as TimelineData
 	if timeline == null:
 		push_error("CrashScene could not load the historical timeline at '%s'." % HISTORICAL_TIMELINE_PATH)
@@ -245,7 +317,7 @@ func _start_tactical_run() -> void:
 	_hide_debrief()
 	if _divergence_hud != null:
 		_divergence_hud.clear_notifications()
-	_run_mode = RunMode.TACTICAL
+	_set_run_mode(RunMode.TACTICAL)
 	_inspect_mode = false
 	_overview_mode = false
 	HistoricalSpawnSystem.remove_actor_visual(_selected_actor)
@@ -258,7 +330,7 @@ func _start_tactical_run() -> void:
 		push_error("Tactical showcase needs a selected actor and an opposing target.")
 		SimulationManager.active_timeline = null
 		SimulationManager.reset()
-		_run_mode = RunMode.CHOOSING
+		_set_run_mode(RunMode.CHOOSING)
 		_inspect_mode = true
 		_run_mode_panel.visible = true
 		return
@@ -281,7 +353,7 @@ func _start_historical_scenario() -> void:
 	_hide_debrief()
 	if _divergence_hud != null:
 		_divergence_hud.clear_notifications()
-	_run_mode = RunMode.HISTORICAL_SCENARIO
+	_set_run_mode(RunMode.HISTORICAL_SCENARIO)
 	_inspect_mode = false
 	_overview_mode = false
 	HistoricalSpawnSystem.remove_actor_visual(_selected_actor)
@@ -292,7 +364,7 @@ func _start_historical_scenario() -> void:
 	HistoricalSpawnSystem.restore_gunfight_opening_spawns(actors, crash_sequence)
 	if not _tactical_showcase.start(self, actors, _selected_actor, true):
 		push_error("Historical scenario needs a selected actor and a source timeline.")
-		_run_mode = RunMode.CHOOSING
+		_set_run_mode(RunMode.CHOOSING)
 		_inspect_mode = true
 		_run_mode_panel.visible = true
 		return

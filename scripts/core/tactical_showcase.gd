@@ -30,6 +30,7 @@ enum CompanionPhase {
 	HOOD_VAULT,
 	COVER,
 	COMPLETE,
+	INTERRUPTED,
 }
 
 const WINDOW_THROUGH_POSITION: Vector3 = CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION
@@ -51,6 +52,8 @@ const SUPPRESSION_TARGET_IDS: Array[String] = ["richard_manauzzi", "gordon_mcnei
 const OPPONENT_REPORT_INTERVAL: int = 25
 const PLAYER_REPORT_INTERVAL: int = 10
 const BLOCKED_DOOR_MESSAGE: String = "DRIVER DOOR BLOCKED - PLATT EXITS THROUGH THE DRIVER-SIDE WINDOW."
+const COMPANION_ROUTE_ID: String = "tactical_companion_platt_traversal"
+const COMPANION_ROUTE_DESCRIPTION: String = "Platt exits through the driver-side window and vaults the Cutlass hood."
 const DRIVER_SEAT_LOCAL_POSITION: Vector3 = Vector3(-0.42, 0.62, -0.35)
 const PASSENGER_SEAT_LOCAL_POSITION: Vector3 = Vector3(0.42, 0.62, -0.35)
 
@@ -84,7 +87,8 @@ var _objective_marker: Label3D = null
 var _door_blocked_marker: Label3D = null
 var _door_jam_visual: MeshInstance3D = null
 var _companion_platt: Actor = null
-var _companion_tween: Tween = null
+var _observed_traversal_actors: Array[Actor] = []
+var _pending_player_action_causes: Dictionary = {}
 var _companion_suppression_runtime: WeaponRuntime = WeaponRuntime.new()
 var _suppression_target: Actor = null
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -110,6 +114,9 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_sce
 	selected_actor = selected
 	if selected_actor == null:
 		return false
+	for actor: Actor in actors:
+		_observe_actor_terminal_state(actor)
+	_observe_actor_terminal_state(selected_actor)
 	if selected_actor.profile != null:
 		selected_actor.current_health = maxf(selected_actor.profile.starting_health, 1.0)
 	if selected_actor.current_state == Actor.ActorState.DEAD:
@@ -159,6 +166,8 @@ func configure_player(controller: FirstPersonController) -> void:
 func clear_scene_objects() -> void:
 	_cancel_player_traversal()
 	_cancel_companion_traversal()
+	_disconnect_traversal_actor_signals()
+	_pending_player_action_causes.clear()
 	selected_actor = null
 	target_actor = null
 	tactical_run = null
@@ -251,6 +260,7 @@ func fire(camera: Camera3D) -> void:
 		return
 	selected_actor.current_ammo = _weapon.ammo
 	var origin: Vector3 = camera.global_position
+	SoundEffects.play_gunshot(origin, _weapon.weapon)
 	var direction: Vector3 = _weapon.apply_spread(-camera.global_transform.basis.z)
 	player_shots_fired += 1
 	var result: LiveShotResult = ShotResolver.resolve(
@@ -258,7 +268,7 @@ func fire(camera: Camera3D) -> void:
 	)
 	if result.hit_success:
 		player_hits_landed += 1
-		result.target_actor.take_damage(result.damage, result.hit_location)
+		_apply_player_damage(result.target_actor, result.damage, result.hit_location)
 		_record("SHOT: HIT %s (%s) for %.0f; ammo %d." % [
 			_actor_name(result.target_actor), result.hit_location, result.damage, _weapon.ammo
 		])
@@ -269,6 +279,15 @@ func fire(camera: Camera3D) -> void:
 		_record("SHOT: %s Ammo %d." % [result.reason, _weapon.ammo])
 	else:
 		_record("SHOT: MISS; ammo %d." % _weapon.ammo)
+
+
+func _apply_player_damage(actor: Actor, damage: float, hit_location: String) -> void:
+	if actor == null:
+		return
+	var actor_instance_id: int = actor.get_instance_id()
+	_pending_player_action_causes[actor_instance_id] = "player gunfire to %s" % hit_location
+	actor.take_damage(damage, hit_location)
+	_pending_player_action_causes.erase(actor_instance_id)
 
 
 func reload() -> void:
@@ -294,10 +313,13 @@ func request_vault() -> bool:
 	var midpoint: Vector3 = start_position.lerp(VAULT_END_POSITION, 0.5) + Vector3.UP * 1.15
 	var tween: Tween = create_tween()
 	_active_tween = tween
+	tween.tween_callback(Callable(selected_actor, "set_climb_style").bind("hood_vault"))
 	tween.tween_property(selected_actor, "global_position", midpoint, 0.34)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.0, 1.0, 0.34)
 	tween.tween_property(selected_actor, "global_position", VAULT_END_POSITION, 0.38)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 1.0, 0.0, 0.38)
 	tween.tween_callback(_finish_vault)
-	_record("VAULT: Platt rolls across the Cutlass hood under fire.")
+	_record("VAULT: Platt climbs over the Cutlass hood under fire.")
 	return true
 
 
@@ -321,10 +343,15 @@ func request_window_exit() -> bool:
 		tween.tween_callback(_fire_suppression_round.bind(selected_actor, _weapon, true))
 		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
 	tween.tween_callback(_show_blocked_door_feedback)
+	tween.tween_callback(Callable(selected_actor, "set_climb_style").bind("window_exit"))
 	tween.tween_property(selected_actor, "global_position", passenger_seat_position, 0.35)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.0, 0.35, 0.35)
 	tween.tween_property(selected_actor, "global_position", WINDOW_THROUGH_POSITION, 0.35)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.35, 1.0, 0.35)
 	tween.tween_property(selected_actor, "global_position", WINDOW_CLEAR_POSITION, 0.35)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 1.0, 0.25, 0.35)
 	tween.tween_property(selected_actor, "global_position", WINDOW_EXIT_POSITION, 0.35)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.25, 0.0, 0.35)
 	tween.tween_callback(_finish_window_exit)
 	return true
 
@@ -474,6 +501,7 @@ func _prepare_companion_platt(actors: Array[Actor]) -> void:
 	if platt == null:
 		return
 	_companion_platt = platt
+	_ensure_director_logger()
 	companion_phase = CompanionPhase.SUPPRESSION
 	platt.current_health = maxf(platt.profile.starting_health, 1.0)
 	if platt.current_state == Actor.ActorState.DEAD:
@@ -490,13 +518,60 @@ func _prepare_companion_platt(actors: Array[Actor]) -> void:
 
 
 func _start_historical_scenario(actors: Array[Actor]) -> void:
+	_ensure_director_logger()
+	if not _historical_director.start(actors, selected_actor):
+		push_warning("Historical scenario could not load its source timeline.")
+
+
+func _ensure_director_logger() -> void:
+	if _historical_director != null:
+		return
 	_historical_director = HistoricalScenarioDirectorScript.new()
 	_historical_director.name = "HistoricalScenarioDirector"
 	add_child(_historical_director)
 	_historical_director.beat_resolved.connect(_on_historical_beat_resolved)
 	_historical_director.scenario_completed.connect(_on_historical_scenario_completed)
-	if not _historical_director.start(actors, selected_actor):
-		push_warning("Historical scenario could not load its source timeline.")
+
+
+func _observe_actor_terminal_state(actor: Actor) -> void:
+	if actor == null or _observed_traversal_actors.has(actor):
+		return
+	actor.terminal_state_entered.connect(_on_actor_terminal_state_entered)
+	_observed_traversal_actors.append(actor)
+
+
+func _disconnect_traversal_actor_signals() -> void:
+	for actor: Actor in _observed_traversal_actors:
+		if is_instance_valid(actor) and actor.terminal_state_entered.is_connected(_on_actor_terminal_state_entered):
+			actor.terminal_state_entered.disconnect(_on_actor_terminal_state_entered)
+	_observed_traversal_actors.clear()
+
+
+func _on_actor_terminal_state_entered(actor: Actor, state: Actor.ActorState) -> void:
+	var route: Dictionary = _get_active_authored_reaction(actor)
+	if route.is_empty() or _historical_director == null:
+		return
+	var cause: String = str(_pending_player_action_causes.get(actor.get_instance_id(), ""))
+	var cancelled_reaction: Dictionary = _historical_director.cancel_authored_reaction(
+		actor,
+		cause,
+		_get_simulation_timestamp()
+	)
+	if cancelled_reaction.is_empty():
+		return
+	if str(cancelled_reaction.get("event_id", "")) == COMPANION_ROUTE_ID:
+		companion_phase = CompanionPhase.INTERRUPTED
+		_record("COMPANION INTERRUPTED: Platt's traversal stopped when he became %s." % Actor.ActorState.keys()[state])
+
+
+func _get_active_authored_reaction(actor: Actor) -> Dictionary:
+	if actor == null or _historical_director == null:
+		return {}
+	return _historical_director.get_active_authored_reaction(actor)
+
+
+func _get_simulation_timestamp() -> float:
+	return tactical_run.elapsed_seconds if tactical_run != null else 0.0
 
 
 func _on_historical_beat_resolved(event: TimelineEvent, result: String, detail: String) -> void:
@@ -547,23 +622,62 @@ func _start_companion_traversal(platt: Actor) -> void:
 		passenger_seat_position = subject_vehicle.to_global(PASSENGER_SEAT_LOCAL_POSITION)
 	var vault_midpoint: Vector3 = VAULT_START_POSITION.lerp(VAULT_END_POSITION, 0.5) + Vector3.UP * 1.15
 	var tween: Tween = create_tween()
-	_companion_tween = tween
+	_ensure_director_logger()
+	var start_action: Callable = Callable(self, "_queue_companion_traversal").bind(
+		tween,
+		platt,
+		passenger_seat_position,
+		vault_midpoint
+	)
+	var source_metadata: Dictionary = {
+		"kind": "tactical_companion_tween",
+		"execution_path": "non_historical_tactical",
+	}
+	if not _historical_director.start_authored_reaction(
+		COMPANION_ROUTE_ID,
+		COMPANION_ROUTE_DESCRIPTION,
+		platt,
+		Callable(tween, "kill"),
+		source_metadata,
+		start_action
+	):
+		companion_phase = CompanionPhase.INTERRUPTED
+		_record("COMPANION ROUTE DENIED: Platt's traversal could not be registered.")
+
+
+func _queue_companion_traversal(
+		tween: Tween,
+		platt: Actor,
+		passenger_seat_position: Vector3,
+		vault_midpoint: Vector3
+) -> bool:
+	if tween == null or not tween.is_valid() or platt == null:
+		return false
 	for _round: int in range(SUPPRESSION_ROUND_COUNT):
 		tween.tween_callback(_fire_suppression_round.bind(platt, _companion_suppression_runtime, false))
 		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_callback(_start_companion_window_exit.bind(platt))
+	tween.tween_callback(Callable(platt, "set_climb_style").bind("window_exit"))
 	tween.tween_property(platt, "global_position", passenger_seat_position, 0.35)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.0, 0.35, 0.35)
 	tween.tween_property(platt, "global_position", WINDOW_THROUGH_POSITION, 0.35)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.35, 1.0, 0.35)
 	tween.tween_property(platt, "global_position", WINDOW_CLEAR_POSITION, 0.35)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 1.0, 0.25, 0.35)
 	tween.tween_property(platt, "global_position", WINDOW_EXIT_POSITION, 0.35)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.25, 0.0, 0.35)
 	tween.tween_callback(_finish_companion_window_exit.bind(platt))
 	tween.tween_property(platt, "global_position", VAULT_START_POSITION, 0.20)
+	tween.tween_callback(Callable(platt, "set_climb_style").bind("hood_vault"))
 	tween.tween_property(platt, "global_position", vault_midpoint, 0.34)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.0, 1.0, 0.34)
 	tween.tween_property(platt, "global_position", VAULT_END_POSITION, 0.38)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 1.0, 0.0, 0.38)
 	tween.tween_callback(_finish_companion_vault.bind(platt))
 	tween.tween_property(platt, "global_position", COVER_POSITION, 0.50)
 	tween.tween_callback(_finish_companion_traversal.bind(platt))
+	return true
 
 
 func _start_companion_window_exit(platt: Actor) -> void:
@@ -592,7 +706,14 @@ func _finish_companion_vault(platt: Actor) -> void:
 func _finish_companion_traversal(platt: Actor) -> void:
 	if platt == null or is_complete:
 		return
-	_companion_tween = null
+	if platt.current_state in [Actor.ActorState.INCAPACITATED, Actor.ActorState.DEAD]:
+		companion_phase = CompanionPhase.INTERRUPTED
+		_cancel_companion_traversal()
+		return
+	if not _historical_director.has_active_authored_reaction(platt, COMPANION_ROUTE_ID):
+		return
+	if not _historical_director.complete_authored_reaction(platt, COMPANION_ROUTE_ID):
+		return
 	platt.global_position = COVER_POSITION
 	companion_phase = CompanionPhase.COMPLETE
 	_record("COMPANION COVER: Platt reached the Cutlass fender cover position.")
@@ -717,10 +838,17 @@ func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime, player_side: 
 	runtime.ammo -= 1
 	runtime.cooldown_remaining = 60.0 / maxf(runtime.weapon.rounds_per_minute, 180.0)
 	actor.current_ammo = runtime.ammo
+	SoundEffects.play_gunshot(
+		actor.global_position + Vector3.UP * actor.get_eye_height(),
+		runtime.weapon
+	)
 	if player_side:
 		player_shots_fired += 1
 	else:
 		_opponent_suppression_shots_fired += 1
+	var suppression_aim: Vector3 = _suppression_target.global_position + Vector3.UP * _suppression_target.get_eye_height() \
+		if _suppression_target != null else (actor.global_position + actor.global_transform.basis.z * -8.0)
+	actor.trigger_fire_pose(suppression_aim)
 	_play_suppression_flash(actor)
 
 
@@ -978,9 +1106,8 @@ func _cancel_player_traversal() -> void:
 
 
 func _cancel_companion_traversal() -> void:
-	if _companion_tween != null and _companion_tween.is_valid():
-		_companion_tween.kill()
-	_companion_tween = null
+	if _companion_platt != null and _historical_director != null:
+		_historical_director.cancel_authored_reaction(_companion_platt)
 
 
 func _player_exclusions() -> Array[RID]:

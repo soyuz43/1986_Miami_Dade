@@ -40,7 +40,7 @@ description = "Manauzzi crossed to cover behind the west-side wall. The graybox 
 source_account = "FBI incident report"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative"
 timestamp_confidence = 2
-parameters = {"position": Vector3(-10.5, 0, -15.0), "waypoints": [Vector3(3.0, 0, -22.1), Vector3(-4.5, 0, -20.0), Vector3(-8.5, 0, -17.0)]}
+parameters = {"position": Vector3(-10.5, 0, -15.0), "waypoints": [Vector3(3.0, 0, -22.1), Vector3(-4.5, 0, -20.0), Vector3(-8.5, 0, -17.0)], "face_travel_direction": true}
 
 [sub_resource type="Resource" id="TimelineEvent_MatixShotgun"]
 script = ExtResource("2_timeline_event")
@@ -107,7 +107,7 @@ source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology, Phase II"
 timestamp_confidence = 2
 disputed = true
-parameters = {"position": Vector3(19.5, 0, -18.0), "stand_after_waypoint": 1, "waypoints": [Vector3(10.02, 0, -22.45), Vector3(8.3, 2, -22.65), Vector3(8.3, 2, -25.3), Vector3(8.3, 0, -25.3), Vector3(12.9, 0, -28.4)]}
+parameters = {"position": Vector3(19.5, 0, -18.0), "stand_after_waypoint": 1, "waypoints": [Vector3(10.02, 0, -22.45), Vector3(8.3, 2, -22.65), Vector3(8.3, 2, -25.3), Vector3(8.3, 0, -25.3), Vector3(12.9, 0, -28.4)], "face_travel_direction": true}
 
 [sub_resource type="Resource" id="TimelineEvent_PlattTargetsRisnerOrrantia"]
 script = ExtResource("2_timeline_event")
@@ -133,7 +133,7 @@ description = "Hanlon crossed from the west-side wall toward the fight. The endp
 source_account = "FBI incident report"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative"
 timestamp_confidence = 2
-parameters = {"position": Vector3(-8.2, 0, -20.5), "waypoints": [Vector3(-7.4, 0, -15.8)]}
+parameters = {"position": Vector3(-8.2, 0, -20.5), "waypoints": [Vector3(-7.4, 0, -15.8)], "face_travel_direction": true}
 
 [sub_resource type="Resource" id="TimelineEvent_MirelesCross"]
 script = ExtResource("2_timeline_event")
@@ -146,7 +146,7 @@ description = "Mireles crossed with Hanlon toward the fight while carrying the R
 source_account = "FBI incident report"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative"
 timestamp_confidence = 2
-parameters = {"position": Vector3(-8.45, 0, -21.5), "waypoints": [Vector3(-8.0, 0, -17.3)]}
+parameters = {"position": Vector3(-8.45, 0, -21.5), "waypoints": [Vector3(-8.0, 0, -17.3)], "face_travel_direction": true}
 
 [sub_resource type="Resource" id="TimelineEvent_PlattAttacksVehicle"]
 script = ExtResource("2_timeline_event")
@@ -200,7 +200,7 @@ source_account = "Anderson chronology synthesis; FBI incident report"
 source_reference = "W. French Anderson chronology, Phase IV; FBI Shooting Incident (June 5, 1986), escape narrative"
 timestamp_confidence = 2
 disputed = true
-parameters = {"position": Vector3(8.3, 0, -25.3), "waypoints": [Vector3(9.18, 0, -22.45), Vector3(9.18, 2, -22.45), Vector3(8.3, 2, -22.65), Vector3(8.3, 2, -25.3), Vector3(8.3, 0, -25.1)]}
+parameters = {"position": Vector3(8.3, 0, -25.3), "waypoints": [Vector3(9.18, 0, -22.45), Vector3(9.18, 2, -22.45), Vector3(8.3, 2, -22.65), Vector3(8.3, 2, -25.3), Vector3(8.3, 0, -25.3)], "face_travel_direction": true, "movement_style": "crawl"}
 
 [sub_resource type="Resource" id="TimelineEvent_SuspectsEnterBuick"]
 script = ExtResource("2_timeline_event")
@@ -213,7 +213,7 @@ description = "Matix enters Grogan and Dove's Buick and attempts to escape. The 
 source_account = "FBI incident report; FBI historical summary"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami"
 timestamp_confidence = 2
-parameters = {"arrival_posture": "seated", "position": Vector3(-4.8, 0, -15.0), "waypoints": [Vector3(9.0, 0, -21.0), Vector3(5.0, 0, -17.0), Vector3(0.0, 0, -15.5)]}
+parameters = {"arrival_posture": "seated", "position": Vector3(-4.8, 0, -15.0), "waypoints": [Vector3(9.0, 0, -21.0), Vector3(5.0, 0, -17.0), Vector3(0.0, 0, -15.5)], "face_travel_direction": true}
 
 [sub_resource type="Resource" id="TimelineEvent_PlattEntersBuick"]
 script = ExtResource("2_timeline_event")
@@ -226,7 +226,7 @@ description = "Platt enters the same Buick with Matix. The endpoint marks the ve
 source_account = "FBI incident report; FBI historical summary"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami"
 timestamp_confidence = 2
-parameters = {"arrival_posture": "seated", "position": Vector3(-4.8, 0, -15.0), "waypoints": [Vector3(11.8, 0, -23.0), Vector3(9.0, 0, -18.0), Vector3(3.0, 0, -15.0)]}
+parameters = {"arrival_posture": "seated", "position": Vector3(-4.8, 0, -15.0), "waypoints": [Vector3(11.8, 0, -23.0), Vector3(9.0, 0, -18.0), Vector3(3.0, 0, -15.0)], "face_travel_direction": true}
 
 [sub_resource type="Resource" id="TimelineEvent_MirelesFinalAdvance"]
 script = ExtResource("2_timeline_event")

@@ -1,0 +1,2 @@
+MEASURE: file=street_ambience.wav frames=189120 duration_seconds=7.880000 boundary_delta_samples=25 boundary_delta_full_scale=0.000763 previous_boundary_delta_samples=386
+MEASURE: file=engine_idle.wav frames=69120 duration_seconds=2.880000 boundary_delta_samples=333 boundary_delta_full_scale=0.010162 previous_boundary_delta_samples=6832

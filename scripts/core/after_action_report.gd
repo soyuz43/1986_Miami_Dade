@@ -159,16 +159,38 @@ static func _outcome_comparison(
 
 static func _key_divergences(divergence_log: Array[Dictionary]) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
+	var interruption_event_ids: Dictionary = {}
 	for beat: Dictionary in divergence_log:
-		if str(beat.get("result", "")) not in ["SKIPPED", "DIVERGED"]:
+		if bool(beat.get("interruption", false)):
+			interruption_event_ids[str(beat.get("event_id", ""))] = true
+	for beat: Dictionary in divergence_log:
+		var beat_result: String = str(beat.get("result", ""))
+		if beat_result == "SUPERSEDED":
 			continue
-		result.append({
+		if beat_result not in ["SKIPPED", "DIVERGED"]:
+			continue
+		var interrupted_by_event_id: String = str(beat.get("interrupted_by_event_id", ""))
+		if not interrupted_by_event_id.is_empty() and interruption_event_ids.has(interrupted_by_event_id):
+			continue
+		var detail: String = str(beat.get("detail", ""))
+		if bool(beat.get("interruption", false)):
+			for followup: Dictionary in divergence_log:
+				if str(followup.get("interrupted_by_event_id", "")) != str(beat.get("event_id", "")):
+					continue
+				if str(followup.get("result", "")) != "SKIPPED":
+					continue
+				detail += " Subsequent beat %s was skipped as a consequence of this interruption." % str(followup.get("event_id", ""))
+		var key_divergence: Dictionary = {
 			"event_id": str(beat.get("event_id", "")),
 			"event_description": str(beat.get("event_description", "")),
 			"historical_timestamp_seconds": float(beat.get("timestamp", 0.0)),
 			"result": str(beat.get("result", "")),
-			"detail": str(beat.get("detail", "")),
-		})
+			"detail": detail,
+			"interruption": bool(beat.get("interruption", false)),
+		}
+		if beat.has("simulation_timestamp_seconds"):
+			key_divergence["simulation_timestamp_seconds"] = float(beat["simulation_timestamp_seconds"])
+		result.append(key_divergence)
 		if result.size() >= MAX_DIVERGENCES:
 			break
 	return result
