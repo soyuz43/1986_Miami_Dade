@@ -3,5 +3,6 @@
 /.vscode/
 /android/
 logs/
+/verification/
 # Ignore text files
 *.txt

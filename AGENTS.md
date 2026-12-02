@@ -23,9 +23,9 @@ $godot = 'E:\Video_Games\Godot_4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . res://scenes/debrief_screen_verifier.tscn
 ```
 
-For PR verification, capture verifier output under the tracked `verification/` directory,
+For verification, capture output under the gitignored `verification/` directory,
 for example `... | Tee-Object -FilePath verification/<name>.log`. Keep ad hoc local
-scratch runs in the gitignored `logs/` directory.
+scratch runs in the gitignored `logs/` directory. Do not add verification logs to commits.
 
 ## Applying Patches
 
@@ -51,8 +51,8 @@ $patch = @'
 
 ## Verifier output handling
 - Never hand-transcribe, reconstruct, or paraphrase terminal output in a report.
-- Tee every verifier run to a file. PR verification logs belong in tracked `verification/`;
-  local scratch logs belong in gitignored `logs/`.
+- Tee every verifier run to a file under gitignored `verification/`; do not commit those logs.
+  Ad hoc local scratch logs belong in gitignored `logs/`.
 - Report by citing the log path, or paste verbatim from the captured file.
 - If excerpting, label it as an excerpt and cite the full log path.
 - If a log line cannot be reproduced from a captured file, do not include it.
@@ -118,5 +118,5 @@ citing the log path, or paste verbatim from the captured file. If excerpting, la
 excerpt and cite the full path. If a line cannot be reproduced from a captured file, do not
 include it.
 
-**Location.** PR verification logs belong in tracked `verification/`. Ad hoc local scratch runs
-belong in gitignored `logs/`.
+**Location.** `verification/` is gitignored; keep verifier logs local and do not commit them.
+Ad hoc local scratch runs belong in gitignored `logs/`.
