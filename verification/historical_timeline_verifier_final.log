@@ -150,3 +150,4 @@ WARNING: Timeline seek reconstructs timeline state by replaying from zero; frame
 [T:183.00] Edmundo Mireles Jr. follows a 4.59 m route to (-6.19, 0.0, -17.5) over 1.84 s.
 [T:183.00] Edmundo Mireles Jr. MOVE_TO -> (-6.19, 0.0, -17.5) via 1 waypoint(s).
 VERIFY: PASS - the Miami timeline data is executable and every event resolves.
+PROCESS_EXIT_CODE=0

@@ -48,3 +48,4 @@ VERIFY: deepest tree penetration  -0.000 m
         tree state subject_vehicle at 12.20s, pos (9.6, 0.0, -22.1), yaw 0.0 deg
 VERIFY: roster entries checked     10
 VERIFY: PASS - crash opening is deterministic and reaches the documented end state.
+PROCESS_EXIT_CODE=0

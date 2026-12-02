@@ -227,9 +227,14 @@ func _test_first_person_crouch() -> void:
 	var controller: FirstPersonController = FirstPersonController.new()
 	add_child(controller)
 	controller.configure(actor, camera, Actor.STANDING_EYE_HEIGHT)
+	controller.set_active(true)
 	var standing_height: float = actor.get_body_height()
 	var standing_eye_height: float = actor.get_eye_height()
-	controller.set_crouched(true)
+	var crouch_key: InputEventKey = InputEventKey.new()
+	crouch_key.keycode = KEY_CTRL
+	crouch_key.physical_keycode = KEY_CTRL
+	crouch_key.pressed = true
+	Input.parse_input_event(crouch_key)
 	await get_tree().create_timer(0.2).timeout
 	_check(actor.get_body_height() < standing_height, "crouching lowers the actor body height")
 	_check(actor.get_eye_height() < standing_eye_height, "crouching lowers the actor eye height")
@@ -239,7 +244,9 @@ func _test_first_person_crouch() -> void:
 	_check(collision != null and collision.shape is CapsuleShape3D, "actor collider exists for crouch verification")
 	if collision != null and collision.shape is CapsuleShape3D:
 		_check(is_equal_approx((collision.shape as CapsuleShape3D).height, actor.get_body_height()), "crouching updates the actor hit shape")
-	_check(controller.camera.global_position.y < actor.global_position.y + standing_eye_height + 0.01, "crouching lowers the first-person camera")
+	_check(controller.camera.global_position.y < actor.global_position.y + standing_eye_height - 0.1, "crouching lowers the first-person camera")
+	crouch_key.pressed = false
+	Input.parse_input_event(crouch_key)
 	controller.queue_free()
 	camera.queue_free()
 	actor.queue_free()
