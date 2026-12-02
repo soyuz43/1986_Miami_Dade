@@ -31,6 +31,8 @@ important even where it has no clock time: felony car stop, subjects observed
 loading something in the front, "PEOPLE DOWN", then emergency medical response.
 
 Source:
+`https://vault.fbi.gov/FBI%20Miami%20Shooting%204-11-86%20/Miami%20Shooting%204-11-86%20Part%2001/view`
+
 `https://archive.org/stream/MiamiShootingIncident/shooting1a_djvu.txt`
 
 ### FBI historical summary
@@ -43,6 +45,25 @@ they attempt to escape.
 
 Source:
 `https://www.fbi.gov/news/stories/fatal-firefight-in-miami`
+
+### Participant outcomes
+
+The debrief's historical outcome uses the FBI's incident-level casualty record,
+not a name search through timeline prose. The June 5, 1986 report records
+Grogan, Dove, Platt, and Matix killed; McNeill, Mireles, and Hanlon seriously
+wounded; and Manauzzi and Orrantia with minor wounds. The FBI's later summary
+says Manauzzi and Orrantia were treated and released, and that Risner was not
+injured. These are outcomes of the April 11, 1986 incident, not claims about
+each person's eventual lifetime fate.
+
+The 2011 FBI summary's opening narrative calls Manauzzi "seriously wounded," but
+its casualty breakdown lists him with the two other injured agents treated and
+released. The contemporaneous 1986 report classifies his wound as minor, so the
+debrief follows the report and casualty breakdown rather than that conflicting
+narrative phrase.
+
+Source:
+`https://archive.org/stream/MiamiShootingIncident/shooting1a_djvu.txt`
 
 ### MH-2 — Miami Herald, April 12, 1986 report
 

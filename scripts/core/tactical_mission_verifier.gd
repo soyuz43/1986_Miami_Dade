@@ -363,6 +363,38 @@ func _test_role_objectives_and_aar() -> void:
 		_check(profile != null, "%s profile loads for objective validation" % actor_id)
 		if profile != null:
 			_check(profile.has_valid_objective(), "%s has a faction-appropriate objective" % actor_id)
+	var expected_incident_outcomes: Dictionary = {
+		"benjamin_grogan": "KILLED",
+		"jerry_dove": "KILLED",
+		"michael_platt": "KILLED",
+		"william_matix": "KILLED",
+		"gordon_mcneill": "SERIOUSLY_WOUNDED",
+		"edmundo_mireles": "SERIOUSLY_WOUNDED",
+		"john_hanlon": "SERIOUSLY_WOUNDED",
+		"richard_manauzzi": "MINOR_WOUND_TREATED_RELEASED",
+		"gilbert_orrantia": "MINOR_WOUND_TREATED_RELEASED",
+		"ronald_risner": "UNHARMED",
+	}
+	for actor_id: String in expected_incident_outcomes:
+		var incident_profile: ActorProfile = ActorProfileRegistry.get_profile(actor_id)
+		var incident_run: TacticalRunState = TacticalRunState.new()
+		incident_run.begin(incident_profile)
+		incident_run.finish(
+			TacticalRunState.RunOutcome.TIMELINE_ENDED,
+			TacticalRunState.ObjectiveStatus.FAILED,
+			"ALIVE_AT_TIMELINE_END",
+			"Historical baseline verifier run."
+		)
+		var incident_report: Dictionary = AfterActionReport.generate(incident_run, incident_profile)
+		var recorded_outcome: Dictionary = incident_report.get("historical_baseline", {}).get("outcome", {})
+		_check(
+			recorded_outcome.get("status", "") == expected_incident_outcomes[actor_id],
+			"AAR records %s's sourced 1986 incident outcome" % actor_id
+		)
+		_check(
+			str(recorded_outcome.get("source_reference", "")).contains("June 5, 1986"),
+			"AAR cites the 1986 FBI report for %s's incident outcome" % actor_id
+		)
 
 	var platt_profile: ActorProfile = ActorProfileRegistry.get_profile("michael_platt")
 	var matched_run: TacticalRunState = TacticalRunState.new()
@@ -377,7 +409,7 @@ func _test_role_objectives_and_aar() -> void:
 	_check(matched_report.get("valid", false), "completed tactical run generates AAR data")
 	_check(
 		matched_report.get("historical_baseline", {}).get("outcome", {}).get("status", "") == "KILLED",
-		"AAR derives Platt's final outcome from the baseline annotation"
+		"AAR records Platt's sourced historical incident outcome"
 	)
 	_check(matched_report.get("comparison", {}).get("status", "") == "MATCHED", "AAR identifies a matching historical fate")
 
@@ -442,8 +474,8 @@ func _test_role_objectives_and_aar() -> void:
 		"AAR ignores non-divergence beat log entries"
 	)
 	_check(
-		non_divergent_report.get("historical_baseline", {}).get("outcome", {}).get("status", "") == "WOUNDED_FINAL_FATE_UNKNOWN",
-		"AAR matches suffixed surnames against documented wounds"
+		non_divergent_report.get("historical_baseline", {}).get("outcome", {}).get("status", "") == "SERIOUSLY_WOUNDED",
+		"AAR records Hanlon's serious wound without implying his later fate is unknown"
 	)
 
 	var dove_profile: ActorProfile = ActorProfileRegistry.get_profile("jerry_dove")

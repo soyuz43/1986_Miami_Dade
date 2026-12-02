@@ -3,6 +3,20 @@ extends RefCounted
 
 const DEFAULT_TIMELINE_PATH: String = "res://data/timelines/miami_shootout_relative.tres"
 const MAX_DIVERGENCES: int = 3
+const HISTORICAL_OUTCOME_SOURCE_ACCOUNT: String = "FBI incident report; FBI historical summary"
+const HISTORICAL_OUTCOME_SOURCE_REFERENCE: String = "FBI Vault, Shooting Incident, Miami, Florida, April 11, 1986 (June 5, 1986), Part 1, synopsis; FBI, Fatal Firefight in Miami (April 11, 2011)"
+const HISTORICAL_INCIDENT_OUTCOMES: Dictionary = {
+	"benjamin_grogan": {"status": "KILLED", "detail": "was killed during the gunfight"},
+	"jerry_dove": {"status": "KILLED", "detail": "was killed during the gunfight"},
+	"michael_platt": {"status": "KILLED", "detail": "was killed during the gunfight"},
+	"william_matix": {"status": "KILLED", "detail": "was killed during the gunfight"},
+	"gordon_mcneill": {"status": "SERIOUSLY_WOUNDED", "detail": "was seriously wounded and survived"},
+	"edmundo_mireles": {"status": "SERIOUSLY_WOUNDED", "detail": "was seriously wounded and survived"},
+	"john_hanlon": {"status": "SERIOUSLY_WOUNDED", "detail": "was seriously wounded and survived"},
+	"richard_manauzzi": {"status": "MINOR_WOUND_TREATED_RELEASED", "detail": "received minor wounds and was treated and released"},
+	"gilbert_orrantia": {"status": "MINOR_WOUND_TREATED_RELEASED", "detail": "received minor wounds and was treated and released"},
+	"ronald_risner": {"status": "UNHARMED", "detail": "was not injured"},
+}
 
 
 static func generate(
@@ -62,6 +76,17 @@ static func generate(
 
 
 static func _historical_outcome(profile: ActorProfile, timeline: TimelineData) -> Dictionary:
+	if HISTORICAL_INCIDENT_OUTCOMES.has(profile.actor_id):
+		var incident_outcome: Dictionary = HISTORICAL_INCIDENT_OUTCOMES[profile.actor_id]
+		return {
+			"status": incident_outcome["status"],
+			"summary": "%s %s." % [profile.display_name, incident_outcome["detail"]],
+			"timestamp_seconds": -1.0,
+			"timestamp_confidence": "UNKNOWN",
+			"event_id": "fbi_1986_incident_report",
+			"source_account": HISTORICAL_OUTCOME_SOURCE_ACCOUNT,
+			"source_reference": HISTORICAL_OUTCOME_SOURCE_REFERENCE,
+		}
 	if timeline == null:
 		return _unknown_outcome("Historical timeline is unavailable.")
 
