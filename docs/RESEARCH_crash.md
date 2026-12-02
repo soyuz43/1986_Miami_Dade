@@ -38,7 +38,7 @@ an *estimate derived from written description*, not a transcription of the offic
 
 | Vehicle | Occupants | Description | Source |
 |---------|-----------|-------------|--------|
-| **Suspect vehicle** | Michael Lee Platt (front passenger), William R. Matix (driver) | 1982 Chevrolet Monte Carlo, black two-door, FL tag NTJ-891. Stolen March 12, 1986. | Modeled reconstruction; FBI-1/FBI-2 ballistics, MH-1 physical detail |
+| **Suspect vehicle** | Michael Lee Platt (front passenger), William R. Matix (driver) | 1982 Chevrolet Monte Carlo, black two-door, FL tag NTJ-891. Stolen March 12, 1986. | CORROBORATED subject seats (external Sources A-C in `docs/RESEARCH_provenance_addendum.md`); FBI-1/FBI-2 vehicle and ballistic details; MH-1 physical detail |
 | **FBI Car C** | SA Benjamin Grogan (driver), SA Jerry Dove (passenger) | Buick Century, described by MH-1 as lemon-yellow with a brown roof. Initiated the felony car stop. | FBI-1 (roles confirmed), MH-1 (color) |
 | **FBI Car A** | SA John F. Hanlon Jr. (driver), SA Edmundo Mireles Jr. (passenger) | Chrysler, described by MH-1 as gold, 1983 model. | FBI-1 (roles confirmed), MH-1 (make/color) |
 | **FBI Car B** | SA Richard A. Manauzzi (driver) | Buick, described by MH-1 as gray. Performed the decisive ram. | FBI-1 (role confirmed), MH-1 (color) |
@@ -75,8 +75,8 @@ what the simulation should follow, but this is a **known disputed point**.
   (FBI-1 also cites "approximately 9:32 a.m.") (FBI-1, FBI-2)
 
 > **Uncertainty — timing.** The FBI files and the Herald reconstruction disagree by roughly
-> 13 minutes on the moment of the car stop (≈9:32 vs ≈9:19). This is an unresolved
-> discrepancy between the official account and the newspaper account. The simulation should
+> 13 minutes on the moment of the car stop (≈9:32 vs ≈9:19). The source times are
+> DISPUTED; the simulation should
 > not assert a wall-clock time. It should label the sequence by **relative** phase
 > (approach → stop → ram → impact → settle) and, where a time is shown, mark it as
 > account-dependent.
@@ -131,7 +131,7 @@ what the simulation should follow, but this is a **known disputed point**.
 
 ### Phase 5 — The gunfight begins (context only; not built in Milestone 1)
 
-> **Replay implementation decision.** FBI-1/FBI-2 establish the ballistic roles: Platt fired the Mini-14 and Matix fired the shotgun. The exact seat assignment is not stated clearly in the retrieved FBI passages. This reconstruction places Matix in the driver seat and Platt in the front passenger seat: Platt leans across Matix to fire through the driver-side window, then uses an animated climb-out and hood-crossing traversal representing an exit through that window and over the nearby Cutlass hood. Matix is wounded and incapacitated, then regains consciousness and follows Platt before both enter Grogan and Dove's Buick. The seats, interior detail, climb animation, movement path, and second-level timing are graybox reconstruction rather than surveyed coordinates or a witnessed description of Platt's exact body motion.
+> **Replay implementation decision.** The subject seats are **CORROBORATED** by external Sources A-C, but are not SOURCED from a locally transcribed FBI seat passage. Platt fires the Mini-14 across Matix through the driver-side window (**CORROBORATED**); his exit through the passenger-side window is **CORROBORATED** by the single secondary account in Source D. The LMGFL eyewitness reporting and Officer.com account do not specify his exit side. The selected traversal—from that window directly onto the adjacent Cutlass roof, then across its hood—is **MODELED**. The old driver-side exit remains a **MODELED** alternative, not a competing sourced account. At T:180 this replay authors Matix entering the Buick before Platt; the order is **MODELED** and **DISPUTED** by Sources A and B. Interior detailing, exact body motion, second-level timing, and movement waypoints are reconstruction choices, not witnessed measurements.
 - FBI-1: "As the vehicles came to a halt, SA Manauzzi's vehicle was directly alongside the
   subjects' vehicle. SA Manauzzi was immediately taken under fire." The subjects fired from
   within the vehicle before agents could fully exit. (FBI-1, FBI-2)
@@ -144,7 +144,7 @@ what the simulation should follow, but this is a **known disputed point**.
   snub-nosed revolver from an ankle holster. (FBI-1)
 - Hanlon and Mireles exited their vehicle (which had struck the wall) and crossed the street
   to assist. (FBI-1)
-- The subject vehicle's **driver's door was jammed** against the parked Cutlass. (MH-1)
+- MH-1's actual wording is: **“Matix could not open his door because it was wedged against a shiny black Cutlass parked in the driveway, belonging to resident Cory Sukert.”** The quoted phrase “his door” does not identify it as the driver's door. LMGFL's Mireles account says Platt was behind “the driver's side door, which was pinned in.” In this blockout, the subject driver edge is `9.6 - 1.90 / 2 = 8.65`, adjacent to Manauzzi's east edge `7.65 + 1.90 / 2 = 8.60`; the subject passenger edge is `9.6 + 1.90 / 2 = 10.55`, adjacent to the Cutlass west edge `11.55 - 1.90 / 2 = 10.60`. The coordinate-based inference therefore places the pinned driver door beside Manauzzi, while the Cutlass adjoins the passenger side; this inference is not part of MH-1's quotation.
 
 ---
 
@@ -152,13 +152,13 @@ what the simulation should follow, but this is a **known disputed point**.
 
 | Point | FBI-1 / FBI-2 | Miami Herald (MH-1) | Status |
 |-------|----------------|----------------------|--------|
-| **Time of car stop** | ≈9:32 a.m. | ≈9:19 a.m. | **Unresolved.** ~13-minute gap between official account and newspaper account. |
+| **Time of car stop** | ≈9:32 a.m. | ≈9:19 a.m. | **DISPUTED.** ~13-minute gap between official account and newspaper account. |
 | **What stops the subject car** | Manauzzi rammed first, Hanlon rammed, then Manauzzi rammed again after the U-turn | Hanlon pulled alongside, Platt swerved into Hanlon, then Manauzzi rammed the driver's side | **Partially compatible.** Both accounts have Manauzzi's second ram as decisive and both have Hanlon involved, but they differ on the initiating contact. FBI-2 places Manauzzi's first ram *before* Hanlon's. |
 | **Identity of the tree struck** | "a tree" | 20-year-old bottlebrush tree | MH-1 is more specific. Consistent. |
 | **Where the Monte Carlo came to rest** | "in the parking area of a front yard" / "in a yard in front of the residence 12201, 12203 SW 82nd Avenue" | over the sidewalk, locked together with Manauzzi's car, against the Cutlass in the driveway | Broadly compatible: a residential front yard/driveway with a parked civilian car and a tree. **Exact geometry differs.** |
 | **Manauzzi's vehicle at rest** | FBI-2: behind the subject vehicle; FBI-1: "directly alongside" | "locked together" against the tree | Compatible. |
 | **Hanlon/Mireles vehicle impact** | "came to rest against a wall on the west side of 82nd Avenue" | "slammed into the wall of a Florida Power & Light substation" | Compatible; MH-1 identifies the wall's owner. |
-| **Mini-14 carrier** | Platt (FBI-1, FBI-2) | Agents at the scene identified Matix; MH-1 notes the ID was in doubt | **Disputed.** Follow the FBI ballistics, flag the dispute. |
+| **Mini-14 carrier** | Platt (FBI-1, FBI-2) | Agents at the scene identified Matix; MH-1 notes the ID was in doubt | **DISPUTED.** Follow the FBI ballistics, retain both accounts. |
 | **Total rounds fired** | FBI-1: "approximately 145" in the summary, "minimum of 131 and as many as 140-145" in the narrative, ~131 identifiable. FBI-2: "approximately 143" | not addressed | FBI-1 itself is internally inconsistent. Out of scope for Milestone 1. |
 | **Grogan/Dove vehicle position at rest** | FBI-2: parked to the rear of the subject vehicle, after making a U-turn | Photo caption: put in behind Manauzzi's car | Compatible. |
 

@@ -102,12 +102,13 @@ actor_id = "michael_platt"
 event_type = 1
 event_id = "phase_2_platt_window_hood_cover"
 sequence = 8
-description = "Platt leans across Matix and fires the Mini-14 through the driver-side window, exits through that window, rolls across the Cutlass hood, and advances along the fender. The seat assignment and waypoint route are modeled reconstruction; FBI ballistics identify Platt as the Mini-14 shooter."
-source_account = "FBI incident report; Anderson chronology synthesis"
-source_reference = "FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology, Phase II"
+description = "Platt leans across Matix and fires the Mini-14 through the driver-side window [CORROBORATED]. He exits through the passenger-side window [CORROBORATED by one secondary account], then climbs onto the adjacent Cutlass roof and crosses its hood [MODELED]. The eyewitness account does not name his exit side; the former driver-side route is retained only as a MODELED alternative."
+source_account = "LMGFL (Mireles interview); Officer.com; Firearms News; FBI incident report; Anderson chronology synthesis"
+source_reference = "docs/RESEARCH_provenance_addendum.md; Firearms News, https://www.firearmsnews.com/editorial/fbi-miami-firefight-part1/486108; FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology, Phase II"
+source_note = "CORROBORATED: passenger-side window exit is stated only by one secondary account (Firearms News). MODELED: direct climb onto the adjacent Cutlass roof and hood route; the eyewitness and Officer.com accounts do not specify an exit side or this body path."
 timestamp_confidence = 2
 disputed = true
-parameters = {"position": Vector3(19.5, 0, -18.0), "stand_after_waypoint": 1, "waypoints": [Vector3(10.02, 0, -22.45), Vector3(8.3, 2, -22.65), Vector3(8.3, 2, -25.3), Vector3(8.3, 0, -25.3), Vector3(12.9, 0, -28.4)], "face_travel_direction": true}
+parameters = {"position": Vector3(19.5, 0, -18.0), "stand_after_waypoint": 1, "waypoints": [Vector3(10.02, 0, -22.45), Vector3(10.9, 2, -22.65), Vector3(11.55, 1.61, -24.05), Vector3(11.55, 1.61, -25.4), Vector3(12.9, 0, -28.4)], "face_travel_direction": true}
 
 [sub_resource type="Resource" id="TimelineEvent_PlattTargetsRisnerOrrantia"]
 script = ExtResource("2_timeline_event")
@@ -195,9 +196,10 @@ actor_id = "william_matix"
 event_type = 1
 event_id = "phase_4_matix_crawls_from_patient"
 sequence = 15
-description = "Matix, wounded in the driver seat, crawls through the driver-side window after regaining consciousness and remains near the front fender. The graybox endpoint and route are estimates; the FBI report confirms that he subsequently joined Platt in the Buick."
-source_account = "Anderson chronology synthesis; FBI incident report"
-source_reference = "W. French Anderson chronology, Phase IV; FBI Shooting Incident (June 5, 1986), escape narrative"
+description = "Matix, wounded in the driver seat, crawls through the driver-side window after regaining consciousness and remains near the front fender [MODELED route; DISPUTED exit side]. Firearms News says he exited on the passenger side. The graybox endpoint and route are estimates; the FBI report confirms that he subsequently joined Platt in the Buick."
+source_account = "Anderson chronology synthesis; FBI incident report; Firearms News"
+source_reference = "W. French Anderson chronology, Phase IV; FBI Shooting Incident (June 5, 1986), escape narrative; docs/RESEARCH_provenance_addendum.md"
+source_note = "DISPUTED: this Anderson-based driver-side route conflicts with Firearms News' passenger-side account. The implemented waypoints remain MODELED estimates."
 timestamp_confidence = 2
 disputed = true
 parameters = {"position": Vector3(8.3, 0, -25.3), "waypoints": [Vector3(9.18, 0, -22.45), Vector3(9.18, 2, -22.45), Vector3(8.3, 2, -22.65), Vector3(8.3, 2, -25.3), Vector3(8.3, 0, -25.3)], "face_travel_direction": true, "movement_style": "crawl"}
@@ -209,10 +211,11 @@ actor_id = "william_matix"
 event_type = 1
 event_id = "phase_4_suspects_enter_buick"
 sequence = 16
-description = "Matix enters Grogan and Dove's Buick and attempts to escape. The endpoint marks the vehicle; intermediate waypoints are illustrative estimates, and vehicle entry is not modeled."
-source_account = "FBI incident report; FBI historical summary"
-source_reference = "FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami"
+description = "MODELED authored order: Matix enters Grogan and Dove's Buick before Platt at the same T:180. Entry order is DISPUTED: LMGFL says Matix was already in the FBI car; Officer.com says Platt entered first and Matix joined him. Waypoints are illustrative estimates, and vehicle entry is not modeled."
+source_account = "LMGFL; Officer.com; FBI incident report; FBI historical summary"
+source_reference = "docs/RESEARCH_provenance_addendum.md; FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami"
 timestamp_confidence = 2
+disputed = true
 parameters = {"arrival_posture": "seated", "position": Vector3(-4.8, 0, -15.0), "waypoints": [Vector3(9.0, 0, -21.0), Vector3(5.0, 0, -17.0), Vector3(0.0, 0, -15.5)], "face_travel_direction": true}
 
 [sub_resource type="Resource" id="TimelineEvent_PlattEntersBuick"]
@@ -222,10 +225,11 @@ actor_id = "michael_platt"
 event_type = 1
 event_id = "phase_4_platt_enters_buick"
 sequence = 17
-description = "Platt enters the same Buick with Matix. The endpoint marks the vehicle; intermediate waypoints are illustrative estimates, and vehicle entry is not modeled."
-source_account = "FBI incident report; FBI historical summary"
-source_reference = "FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami"
+description = "MODELED authored order: Platt enters the same Buick after Matix at the same T:180. Entry order is DISPUTED: LMGFL says Matix was already in the FBI car and Platt joined him; Officer.com says Platt entered first and Matix joined him. Waypoints are illustrative estimates, and vehicle entry is not modeled."
+source_account = "LMGFL; Officer.com; FBI incident report; FBI historical summary"
+source_reference = "docs/RESEARCH_provenance_addendum.md; FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami"
 timestamp_confidence = 2
+disputed = true
 parameters = {"arrival_posture": "seated", "position": Vector3(-4.8, 0, -15.0), "waypoints": [Vector3(11.8, 0, -23.0), Vector3(9.0, 0, -18.0), Vector3(3.0, 0, -15.0)], "face_travel_direction": true}
 
 [sub_resource type="Resource" id="TimelineEvent_MirelesFinalAdvance"]

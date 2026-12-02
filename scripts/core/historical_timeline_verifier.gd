@@ -198,11 +198,12 @@ func _validate_subject_escape_order(timeline: TimelineData) -> void:
 	_check(matix_incapacitated != null and matix_recovers != null and matix_exit != null, "replay includes Matix's incapacitation, recovery, and crawl-out")
 	if platt_exit != null:
 		var waypoints: Array = platt_exit.parameters.get("waypoints", [])
-		_check(waypoints.size() >= 4 and (waypoints[0] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION), "Platt crosses the cabin from the passenger-seat position")
-		_check(waypoints.size() >= 4 and (waypoints[1] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION), "Platt's route reaches the driver-side window")
-		_check(waypoints.size() >= 4 and (waypoints[2] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_DRIVER_WINDOW_CLEAR_POSITION), "Platt's elevated route clears the wedged driver-side vehicle")
-		_check(waypoints.size() >= 4 and (waypoints[3] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_DRIVER_WINDOW_EXIT_POSITION), "Platt's route exits beyond the wedged driver-side vehicles")
-		_check(waypoints.size() >= 5 and (waypoints[4] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_VAULT_END_POSITION), "Platt's route crosses the Cutlass hood")
+		_check(waypoints.size() >= 5 and (waypoints[0] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION), "Platt's route starts at the passenger-seat position")
+		_check(waypoints.size() >= 5 and (waypoints[1] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_PASSENGER_WINDOW_POSITION), "Platt's route reaches the corroborated passenger-side window")
+		_check(waypoints.size() >= 5 and (waypoints[1] as Vector3).x > CrashGeometry.SUBJECT_FINAL.x, "Platt's exit waypoint remains on the passenger side")
+		_check(waypoints.size() >= 5 and (waypoints[2] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_CUTLASS_ROOF_ENTRY_POSITION), "Platt's modeled route lands on the adjacent Cutlass roof")
+		_check(waypoints.size() >= 5 and (waypoints[3] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_CUTLASS_ROOF_EXIT_POSITION), "Platt's modeled route crosses the Cutlass roof")
+		_check(waypoints.size() >= 5 and (waypoints[4] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_VAULT_END_POSITION), "Platt's modeled route crosses the Cutlass hood and reaches its far side")
 	if matix_exit != null:
 		var matix_waypoints: Array = matix_exit.parameters.get("waypoints", [])
 		_check(matix_waypoints.size() >= 4 and (matix_waypoints[1] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_DRIVER_WINDOW_LIFT_POSITION), "Matix rises vertically before crossing into the wedged vehicle's occupied side")

@@ -12,4 +12,4 @@ faction = 0
 objective = 1
 starting_weapon = ExtResource("2_starting_weapon")
 backup_weapon = ExtResource("3_backup_weapon")
-source_note = "Carried the Remington 870 shotgun and a .357 Magnum revolver during the gunfight."
+source_note = "SOURCED: Carried the Remington 870 shotgun and a .357 Magnum revolver during the gunfight (FBI-1; docs/RESEARCH_spawns.md). MODELED: Front-passenger seat is an explicit project assignment because the local primary passages name him as an occupant but do not specify his seat."

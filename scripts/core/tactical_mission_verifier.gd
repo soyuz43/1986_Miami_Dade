@@ -320,8 +320,12 @@ func _test_mission_flow() -> void:
 	_check(platt.posture == Actor.Posture.SEATED, "Platt retains his historical seated posture")
 	_check(matix.global_position.is_equal_approx(subject_vehicle.to_global(TacticalShowcase.DRIVER_SEAT_LOCAL_POSITION)), "Matix remains in the driver seat")
 	_check(matix.posture == Actor.Posture.SEATED, "Matix retains his historical seated posture")
-	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.EXIT, "mission begins at the driver-side window exit")
-	_check(showcase.request_window_exit(), "driver-side window exit is available at mission start")
+	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.EXIT, "mission begins at the passenger-side window exit objective")
+	_check(TacticalShowcase.WINDOW_THROUGH_POSITION.is_equal_approx(CrashGeometry.SUBJECT_PASSENGER_WINDOW_POSITION), "tactical exit targets the concrete passenger-side window coordinates")
+	_check(TacticalShowcase.WINDOW_THROUGH_POSITION.x > CrashGeometry.SUBJECT_FINAL.x, "tactical exit waypoint is east of the subject vehicle center")
+	_check(TacticalShowcase.WINDOW_CLEAR_POSITION.is_equal_approx(CrashGeometry.SUBJECT_CUTLASS_ROOF_ENTRY_POSITION), "tactical exit climbs onto the adjacent Cutlass roof")
+	_check(TacticalShowcase.WINDOW_EXIT_POSITION.is_equal_approx(CrashGeometry.SUBJECT_CUTLASS_ROOF_EXIT_POSITION), "tactical exit ends at the concrete Cutlass roof waypoint")
+	_check(showcase.request_window_exit(), "corroborated passenger-side window exit is available at mission start")
 	await get_tree().create_timer(1.8).timeout
 	_check(platt.get_climb_progress() > 0.0, "Platt enters an articulated climb pose while leaving the vehicle")
 	_check(is_zero_approx(platt.global_rotation.z), "Platt stays upright during the window climb")
@@ -650,8 +654,8 @@ func _test_companion_platt_traversal() -> void:
 	_check(showcase._opponents.has(platt), "Platt becomes the opposing combatant after his companion traversal")
 	_check(not showcase._opponents.has(grogan), "selected FBI actor remains excluded from opponents after traversal")
 	_check(platt.global_position.distance_to(TacticalShowcase.COVER_POSITION) <= 0.2, "Platt companion reaches the modeled Cutlass fender cover position")
-	_check(showcase.get_log_text().contains("DRIVER DOOR BLOCKED"), "blocked driver door feedback appears in the tactical log")
-	_check(showcase._door_blocked_marker != null and showcase._door_blocked_marker.text.contains("DRIVER DOOR BLOCKED"), "blocked driver door marker exists in the scene")
+	_check(showcase.get_log_text().contains("DRIVER DOOR PINNED [CORROBORATED]"), "corroborated pinned driver door feedback appears in the tactical log")
+	_check(showcase._door_blocked_marker != null and showcase._door_blocked_marker.text.contains("DRIVER DOOR PINNED [CORROBORATED]"), "corroborated pinned driver door marker exists in the scene")
 	var suppression_index: int = _find_log_index(showcase.intervention_log, "SUPPRESSION:")
 	var blocked_door_index: int = _find_log_index(showcase.intervention_log, "BLOCKED DOOR:")
 	var window_exit_index: int = _find_log_index(showcase.intervention_log, "COMPANION WINDOW EXIT:")
@@ -1211,8 +1215,16 @@ func _test_real_controller_route() -> void:
 		CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION.y,
 		passenger_to_window
 	)
-	_check(clearance_at_manauzzi_edge > 1.59, "driver-window crossing clears the neighboring vehicle cabin before entering its occupied side")
-	_check(TacticalShowcase.WINDOW_CLEAR_POSITION.y > 1.59, "driver-window route remains elevated until it clears the neighboring vehicle")
+	_check(clearance_at_manauzzi_edge > 1.59, "MODELED driver-side alternative clears Manauzzi's vehicle cabin")
+	_check(CrashGeometry.VISUAL_CLEARANCE < 0.10, "blockout keeps the subject-passenger/Cutlass gap at its specified visual clearance")
+	_check(is_equal_approx(
+		CrashGeometry.PARKED_CUTLASS_FINAL.x - CrashGeometry.VEHICLE_WIDTH * 0.5
+			- (CrashGeometry.SUBJECT_FINAL.x + CrashGeometry.VEHICLE_WIDTH * 0.5),
+		CrashGeometry.VISUAL_CLEARANCE
+	), "passenger-side clearance is the concrete 0.05 m subject/Cutlass gap")
+	_check(TacticalShowcase.WINDOW_THROUGH_POSITION.y > CrashGeometry.CUTLASS_ROOF_TOP, "passenger-window route stays above the Cutlass roof while crossing the 0.05 m gap")
+	_check(is_equal_approx(TacticalShowcase.WINDOW_CLEAR_POSITION.y, CrashGeometry.CUTLASS_ROOF_TOP), "modeled passenger exit lands at the Cutlass roof height")
+	_check(is_equal_approx(TacticalShowcase.WINDOW_EXIT_POSITION.y, CrashGeometry.CUTLASS_ROOF_TOP), "modeled route stays on the Cutlass roof before the hood crossing")
 	var start_position: Vector3 = platt.global_position
 	var moved: bool = controller.move_actor(Vector3(0.0, 0.0, -0.25))
 	_check(moved, "real first-person controller can move the player along the blockout")

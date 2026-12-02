@@ -23,7 +23,8 @@ The FBI's June 5, 1986 *Shooting Incident, 4/11/86 Miami, FL* report states:
 - The subjects opened fire as the vehicles stopped.
 - Manauzzi was shot while exiting; McNeill fired across Manauzzi's hood;
   Mireles and Hanlon crossed toward the fight; Platt moved around the passenger
-  side and attacked Grogan and Dove's vehicle; both suspects entered that
+  side and attacked Grogan and Dove's vehicle. That reported movement does not
+  establish which Monte Carlo window Platt used to exit. Both suspects entered that
   vehicle; Mireles used his shotgun and then his revolver to kill them.
 
 The report also contains the FBI radio transcript. Its operational order is
@@ -119,14 +120,14 @@ The simulation timeline uses this conservative order:
 4. Matix receives a right-forearm wound during that exchange.
 5. McNeill fires across Manauzzi's hood and is credited with striking Matix in
    the head and neck.
-6. Platt exits the Monte Carlo and moves around the passenger side.
+6. Platt exits through the passenger-side window (**CORROBORATED** by one secondary account; Sources A and B do not specify a side), then follows the **MODELED** route onto the Cutlass roof and across its hood. The former driver-side route is retained only as a **MODELED** alternative.
 7. Platt fires toward Risner and Orrantia across the street.
 8. Hanlon and Mireles cross toward the fight.
 9. Platt attacks Grogan and Dove's vehicle from the passenger side, killing
    Grogan and Dove and wounding Hanlon.
 10. Mireles fires the Remington 870 toward the suspects; Anderson credits the
     first blast with Platt's foot wounds.
-11. Platt and Matix enter Grogan and Dove's Buick and attempt to escape.
+11. **MODELED authored order:** Matix enters Grogan and Dove's Buick, then Platt joins him, both at T:180. Entry order is **DISPUTED**: LMGFL describes Matix already in the FBI car before Platt joins him; Officer.com says Platt entered first and Matix joined him.
 12. Mireles rises, draws his revolver, advances roughly 15 feet, and fires six
     rounds.
 13. Both suspects are killed and the gunfight ends.

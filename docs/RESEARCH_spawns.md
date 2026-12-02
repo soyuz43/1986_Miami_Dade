@@ -1,8 +1,9 @@
 # Historical Opening Positions
 
 This note records the source basis for the first-person spawn slice added after the
-Milestone 1 crash cinematic. It intentionally distinguishes documented positions from
-estimated grayout coordinates.
+Milestone 1 crash cinematic. It uses the SOURCED, CORROBORATED, MODELED, and DISPUTED
+tiers defined in `docs/RESEARCH_provenance_addendum.md`; world coordinates remain MODELED
+unless a source gives a measured location.
 
 ## Two opening phases
 
@@ -13,16 +14,16 @@ assignments are already represented by `CrashRoster` and `CrashLayout`:
 
 | Participant | Vehicle | Seat | Confidence / basis |
 |---|---|---|---|
-| Michael Platt | Subject Monte Carlo | Front passenger | Modeled reconstruction; FBI-1/FBI-2 ballistics |
-| William Matix | Subject Monte Carlo | Driver | Modeled reconstruction; FBI-1/FBI-2 ballistics |
-| Benjamin Grogan | Grogan/Dove Buick | Driver | Documented; FBI-1/FBI-2 |
-| Jerry Dove | Grogan/Dove Buick | Front passenger | Passenger seat is an explicit project assumption |
-| John Hanlon | Hanlon/Mireles Chrysler | Driver | Driver pairing documented; FBI-1/FBI-2 |
-| Edmundo Mireles | Hanlon/Mireles Chrysler | Front passenger | Passenger seat is an explicit project assumption |
-| Richard Manauzzi | Manauzzi Buick | Driver | Documented; FBI-1/FBI-2 |
-| Gordon McNeill | McNeill Buick | Driver | Documented; McNeill rode alone |
-| Gilbert Orrantia | Risner/Orrantia Buick | Driver | Documented; FBI-1 records Orrantia in the driver's seat |
-| Ronald Risner | Risner/Orrantia Buick | Front passenger | Passenger seat is an explicit project assumption |
+| Michael Platt | Subject Monte Carlo | Front passenger | CORROBORATED by external Sources A-C; see `docs/RESEARCH_provenance_addendum.md` |
+| William Matix | Subject Monte Carlo | Driver | CORROBORATED by external Sources A-B; see `docs/RESEARCH_provenance_addendum.md` |
+| Benjamin Grogan | Grogan/Dove Buick | Driver | SOURCED; FBI-1/FBI-2 |
+| Jerry Dove | Grogan/Dove Buick | Front passenger | MODELED seat anchor; the local primary passages do not specify his seat |
+| John Hanlon | Hanlon/Mireles Chrysler | Driver | SOURCED; FBI-1/FBI-2 |
+| Edmundo Mireles | Hanlon/Mireles Chrysler | Front passenger | MODELED seat anchor; the local primary passages do not specify his seat |
+| Richard Manauzzi | Manauzzi Buick | Driver | SOURCED; FBI-1/FBI-2 |
+| Gordon McNeill | McNeill Buick | Driver | SOURCED; FBI-1 records McNeill arriving alone |
+| Gilbert Orrantia | Risner/Orrantia Buick | Driver | SOURCED; FBI-1 records Orrantia in the driver's seat |
+| Ronald Risner | Risner/Orrantia Buick | Front passenger | MODELED seat anchor; the local primary passages do not specify his seat |
 
 ### Gunfight opening
 
@@ -32,16 +33,16 @@ on-foot movements:
 
 | Participant | Opening position | Confidence / basis |
 |---|---|---|
-| Michael Platt | Front passenger of the subject vehicle | Modeled reconstruction; FBI-1/FBI-2 ballistics |
-| William Matix | Driver of the subject vehicle | Modeled reconstruction; FBI-1/FBI-2 ballistics |
-| Benjamin Grogan | Driver's side of the Grogan/Dove vehicle | Documented; FBI-1/FBI-2 |
-| Jerry Dove | Passenger side of the Grogan/Dove vehicle | Vehicle pairing documented; exact seat geometry remains an assumption |
-| Richard Manauzzi | Exiting beside his vehicle, then moving toward the west-side wall after being struck | Documented movement; world coordinate estimated |
-| John Hanlon | Crossing from the west-side wall toward the scene with his backup revolver | Documented movement; world coordinate estimated |
-| Edmundo Mireles | Crossing from the west-side wall toward the scene with the Remington 870 | Documented movement; world coordinate estimated |
-| Gordon McNeill | On foot, firing across the hood of Manauzzi's vehicle | Documented; world coordinate estimated |
-| Gilbert Orrantia | Driver's seat of the Risner/Orrantia vehicle, firing across the street | Documented; FBI-1/FBI-2 |
-| Ronald Risner | In the Risner/Orrantia vehicle, using it as cover | Vehicle documented; exact seat remains an assumption |
+| Michael Platt | Front passenger of the subject vehicle | CORROBORATED by external Sources A-C; exact role still distinct from locally transcribed FBI passages |
+| William Matix | Driver of the subject vehicle | CORROBORATED by external Sources A-B; exact role still distinct from locally transcribed FBI passages |
+| Benjamin Grogan | Driver's side of the Grogan/Dove vehicle | SOURCED; FBI-1/FBI-2. Spawn coordinate MODELED. |
+| Jerry Dove | Passenger side of the Grogan/Dove vehicle | MODELED seat anchor; vehicle pairing is sourced, exact seat geometry is not |
+| Richard Manauzzi | Exiting beside his vehicle, then moving toward the west-side wall after being struck | SOURCED movement; world coordinate MODELED |
+| John Hanlon | Crossing from the west-side wall toward the scene with his backup revolver | SOURCED movement; world coordinate MODELED |
+| Edmundo Mireles | Crossing from the west-side wall toward the scene with the Remington 870 | SOURCED movement; world coordinate MODELED |
+| Gordon McNeill | On foot, firing across the hood of Manauzzi's vehicle | SOURCED action; world coordinate MODELED |
+| Gilbert Orrantia | Driver's seat of the Risner/Orrantia vehicle, firing across the street | SOURCED; FBI-1/FBI-2. Spawn coordinate MODELED. |
+| Ronald Risner | In the Risner/Orrantia vehicle, using it as cover | Vehicle is SOURCED; exact passenger seat anchor is MODELED |
 
 ## Estimated coordinates
 

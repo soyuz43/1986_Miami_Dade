@@ -10,7 +10,7 @@ The current build is a forensic visualization prototype with three post-crash mo
 - Mouse look aims; left click fires; `R` reloads; `F` performs the current traversal action.
 - `C` toggles the overview camera, `B` returns to baseline replay, `H` starts/restarts the historical scenario, `T` starts/restarts the tactical sandbox, and `Esc` releases the mouse.
 
-The replay and tactical mission use a **modeled reconstruction** of the subject seats: **Matix drives and Platt occupies the front passenger seat**. Platt leans across Matix and fires the Mini-14 through the driver-side window, then uses an animated climb-out and hood-crossing traversal. The historical replay then shows Matix, wounded and incapacitated, regaining consciousness and following Platt before both enter Grogan and Dove's Buick. The seat assignment, interior detailing, climb animation, exact second-level timing, and movement waypoints are modeled estimates, not directly documented FBI facts. The animation communicates the gameplay route but does not claim that the precise climb-over motion was witnessed.
+The subject seats—**Matix driving and Platt in the front passenger seat**—are **CORROBORATED** by external accounts, not locally transcribed FBI seat passages (see `docs/RESEARCH_provenance_addendum.md`). Platt's passenger-side window exit is **CORROBORATED** by one secondary account; the eyewitness and Officer.com accounts do not specify the exit side. The current route climbs directly from that window onto the adjacent Cutlass roof, then crosses its hood; that body path is **MODELED**. The blockout leaves only 0.05 m between the vehicles, so it cannot physically represent a person walking through the reported gap. The former driver-side route remains a **MODELED** alternative, not a sourced account. At T:180, the timeline authors Matix entering the Buick before Platt; that order is **MODELED** and **DISPUTED** by conflicting external accounts.
 
 ---
 
@@ -36,7 +36,7 @@ The crash sequence is a **keyframed animation**, not a physics simulation. The b
 ### What Runs Now
 - A graybox reconstruction of the pursuit and crash on Southwest 82nd Avenue
 - A grouped role-selection menu for all eight FBI agents and both subjects; the selected roster identity appears in the crash HUD
-- Ten participant profiles with source-supported weapon records and vehicle-seat assignments
+- Ten participant profiles with source-supported weapon records and CORROBORATED subject-seat assignments
 - Deterministic, repeatable keyframe animation across six phases: Approach -> Car Stop -> First Ram -> U-Turn -> Second Ram -> Impact/Settle
 - A post-crash choice between the source-labeled baseline replay, evidence-guided Historical Scenario, and free tactical sandbox
 - An overview-only historical baseline replay that leaves the canonical event log intact
@@ -45,7 +45,7 @@ The crash sequence is a **keyframed animation**, not a physics simulation. The b
 - A restrained live divergence HUD that temporarily identifies historical beats altered during Historical Scenario play
 - One controllable participant, live opposing targets with raycast fire, reload, and collision-backed modeled cover that blocks AI hits without silencing AI fire
 - A suppressive-fire model in the tactical branch: both the player and the AI fire dispersed rounds in bursts, the AI keeps firing at a target's last known position while it is behind cover, and the HUD reports rounds fired and hits landed for each side
-- A deterministic Platt companion route for non-Platt roles: 13-round vehicle suppression burst, jammed driver-door cue, driver-side window exit from the front passenger seat, Cutlass-hood vault, and fender cover advance
+- A deterministic Platt companion route for non-Platt roles: 13-round vehicle suppression burst, CORROBORATED pinned driver door with MODELED Manauzzi-side adjacency, CORROBORATED passenger-side window exit, MODELED climb onto the Cutlass roof and hood, and fender cover advance
 - A separate intervention log for movement checkpoints, shots, reloads, and any modeled loadout override
 - Fixed-damage tactical hits and explicit miss/cover-block outcomes; this is not yet the ballistic or multi-barrier model
 - Tactical volume is modeled, not validated: the roughly 131-145 round count in FBI-1 is a sourced figure, but the tactical branch reaches that volume through an approximate burst cadence and dispersion cone rather than a source-governed account of who fired what

@@ -12,4 +12,4 @@ faction = 1
 objective = 0
 starting_weapon = ExtResource("2_starting_weapon")
 backup_weapon = ExtResource("3_backup_weapon")
-source_note = "Front passenger of the Monte Carlo in the modeled reconstruction. He leans across Matix to fire through the driver-side window. FBI ballistics attribute the Mini-14 to Platt; the Miami Herald reported a conflicting identification."
+source_note = "CORROBORATED: Front passenger of the Monte Carlo (LMGFL, Officer.com, and Wideners; docs/RESEARCH_provenance_addendum.md). CORROBORATED: Fired across Matix through the driver-side window (LMGFL and Wideners). DISPUTED: FBI ballistics identify Platt as the Mini-14 carrier while MH-1 reports agents identified Matix (docs/RESEARCH_crash.md). MODELED: Cutlass roof/hood traversal."

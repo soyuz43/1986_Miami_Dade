@@ -10,4 +10,4 @@ display_name = "Gilbert Orrantia"
 faction = 0
 objective = 1
 starting_weapon = ExtResource("2_starting_weapon")
-source_note = "Fired from the driver's seat of the Risner/Orrantia vehicle; the exact revolver model is uncertain."
+source_note = "SOURCED: Fired from the driver's seat of the Risner/Orrantia vehicle (FBI-1; docs/RESEARCH_spawns.md). MODELED: Exact revolver model is not identified in the local source transcription."

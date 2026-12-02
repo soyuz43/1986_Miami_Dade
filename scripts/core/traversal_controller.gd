@@ -3,7 +3,8 @@ extends RefCounted
 
 ## Small state machine for the modeled Platt vehicle traversal. It does not
 ## rewrite historical seat data; it represents the reconstruction route from
-## the front passenger seat to the driver-side window exit and hood crossing.
+## the front passenger seat through a CORROBORATED passenger-side window exit
+## and a MODELED climb onto and across the Cutlass roof and hood.
 
 enum Phase {
 	EXIT,
@@ -22,7 +23,7 @@ var message: String = ""
 func start_from(position: Vector3) -> void:
 	route_position = position
 	phase = Phase.EXIT
-	message = "Exit the Monte Carlo through the driver-side window."
+	message = "Passenger-side window exit [CORROBORATED]; Cutlass roof/hood route [MODELED]."
 
 
 func update(position: Vector3) -> void:

@@ -12,4 +12,4 @@ faction = 0
 objective = 1
 starting_weapon = ExtResource("2_starting_weapon")
 backup_weapon = ExtResource("3_backup_weapon")
-source_note = "Fired from the Risner/Orrantia vehicle and used a backup .38 Special revolver."
+source_note = "SOURCED: Fired from the Risner/Orrantia vehicle with a backup .38 Special revolver (FBI-1; docs/RESEARCH_spawns.md). SOURCED: The FBI-1 incident report explicitly states he was unharmed (verbatim passage in docs/RESEARCH_provenance_addendum.md)."

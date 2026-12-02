@@ -5,13 +5,15 @@ extends RefCounted
 ##
 ## Seat positions are in vehicle-local space, with the vehicle's forward axis
 ## along -Z. A vehicle's driver sits on the left, which is -X in that frame,
-## so the driver's door is on the -X side. That matters for the crash: this
-## reconstruction has the subject vehicle's driver door jammed against the
-## parked Cutlass, and Manauzzi's rams land on that same side.
+## so the driver's door is on the -X side. CORROBORATED: Mireles described
+## Platt behind a pinned driver-side door. MODELED geometry places this side
+## beside Manauzzi's car. The passenger side adjoins the Cutlass, matching the
+## separate MH-1 report that Matix could not open "his door" without implying
+## which door MH-1 meant.
 ##
 ## Occupant-to-seat assignment comes from CrashRoster, so the two stay in
-## step. Seat geometry itself is an ASSUMPTION: the sources name occupants
-## and vehicles but do not describe the interior layout of any car.
+## step. Seat geometry itself is MODELED: the sources name occupants and
+## vehicles but do not document the interior layout of every car.
 
 const SEAT_HEIGHT: float = 0.62
 const SEAT_FRONT_OFFSET: float = -0.35
@@ -27,10 +29,7 @@ static func build_vehicle_specs() -> Dictionary:
 		"Subject vehicle - 1982 Chevrolet Monte Carlo",
 		4.90, 1.90,
 		Color(0.07, 0.07, 0.08), Color(0.05, 0.05, 0.06),
-		{
-			SeatAnchor.SeatId.DRIVER: ["william_matix"],
-			SeatAnchor.SeatId.FRONT_PASSENGER: ["michael_platt"],
-		}
+		CrashRoster.build_seat_assignments(CrashRoster.VEHICLE_SUBJECT)
 	)
 
 	specs[CrashRoster.VEHICLE_GROGAN_DOVE] = _make_spec(
@@ -38,10 +37,7 @@ static func build_vehicle_specs() -> Dictionary:
 		"FBI car - Buick Century (Grogan / Dove)",
 		4.90, 1.90,
 		Color(0.72, 0.66, 0.20), Color(0.30, 0.26, 0.12),
-		{
-			SeatAnchor.SeatId.DRIVER: ["benjamin_grogan"],
-			SeatAnchor.SeatId.FRONT_PASSENGER: ["jerry_dove"],
-		}
+		CrashRoster.build_seat_assignments(CrashRoster.VEHICLE_GROGAN_DOVE)
 	)
 
 	specs[CrashRoster.VEHICLE_HANLON_MIRELES] = _make_spec(
@@ -49,10 +45,7 @@ static func build_vehicle_specs() -> Dictionary:
 		"FBI car - 1983 Chrysler (Hanlon / Mireles)",
 		4.90, 1.90,
 		Color(0.60, 0.48, 0.16), Color(0.32, 0.26, 0.10),
-		{
-			SeatAnchor.SeatId.DRIVER: ["john_hanlon"],
-			SeatAnchor.SeatId.FRONT_PASSENGER: ["edmundo_mireles"],
-		}
+		CrashRoster.build_seat_assignments(CrashRoster.VEHICLE_HANLON_MIRELES)
 	)
 
 	specs[CrashRoster.VEHICLE_MANAUZZI] = _make_spec(
@@ -60,9 +53,7 @@ static func build_vehicle_specs() -> Dictionary:
 		"FBI car - Buick (Manauzzi)",
 		4.90, 1.90,
 		Color(0.36, 0.37, 0.39), Color(0.30, 0.31, 0.33),
-		{
-			SeatAnchor.SeatId.DRIVER: ["richard_manauzzi"],
-		}
+		CrashRoster.build_seat_assignments(CrashRoster.VEHICLE_MANAUZZI)
 	)
 
 	specs[CrashRoster.VEHICLE_MCNEILL] = _make_spec(
@@ -70,9 +61,7 @@ static func build_vehicle_specs() -> Dictionary:
 		"FBI car - McNeill",
 		4.90, 1.90,
 		Color(0.30, 0.32, 0.36), Color(0.26, 0.28, 0.32),
-		{
-			SeatAnchor.SeatId.DRIVER: ["gordon_mcneill"],
-		}
+		CrashRoster.build_seat_assignments(CrashRoster.VEHICLE_MCNEILL)
 	)
 
 	specs[CrashRoster.VEHICLE_RISNER_ORRANTIA] = _make_spec(
@@ -80,17 +69,15 @@ static func build_vehicle_specs() -> Dictionary:
 		"FBI car - Risner / Orrantia",
 		4.90, 1.90,
 		Color(0.78, 0.78, 0.75), Color(0.66, 0.66, 0.64),
-		{
-			SeatAnchor.SeatId.DRIVER: ["gilbert_orrantia"],
-			SeatAnchor.SeatId.FRONT_PASSENGER: ["ronald_risner"],
-		}
+		CrashRoster.build_seat_assignments(CrashRoster.VEHICLE_RISNER_ORRANTIA)
 	)
 
 	# --- Civilian vehicles in the scene -------------------------------
-	# MH-1: "Matix could not open his door because it was wedged against a
-	# shiny black Cutlass parked in the driveway, belonging to resident
-	# Cory Sukert." The Cutlass is the parked car the driver door jams against
-	# in this reconstruction.
+	# MH-1's report says: "Matix could not open his door because it was wedged against a
+	# shiny black Cutlass parked in the driveway, belonging to resident Cory
+	# Sukert." The quote does not identify which door. Mireles's separate
+	# account identifies the pinned door as the driver's side; the current
+	# coordinates place that side beside Manauzzi, not the Cutlass.
 	specs[CrashRoster.VEHICLE_PARKED_CUTLASS] = _make_spec(
 		CrashRoster.VEHICLE_PARKED_CUTLASS,
 		"Parked civilian car - Cutlass",
