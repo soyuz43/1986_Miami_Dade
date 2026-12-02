@@ -1,3 +1,12 @@
+"""Generate deterministic mono PCM audio assets for the project.
+
+write_wav() limits peaks to 0.92 but does not amplify quieter samples. The
+current rifle and shotgun presets reach that limit; the pistol preset remains
+quieter, so crack_level and body_level affect timbre, envelope, and potentially
+final level. Runtime cue gains also shape the relative mix. Do not re-level
+samples before the listening pass.
+"""
+
 import math
 import random
 import wave
@@ -5,7 +14,8 @@ from pathlib import Path
 
 
 RATE = 24000
-OUTPUT = Path("data/audio")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = PROJECT_ROOT / "data" / "audio"
 
 
 def write_wav(filename, samples, loop=False):
@@ -16,6 +26,7 @@ def write_wav(filename, samples, loop=False):
             blend = offset / max(fade_size - 1, 1)
             tail_index = fade_start + offset
             samples[tail_index] = samples[tail_index] * (1.0 - blend) + samples[offset] * blend
+        samples = samples[fade_size:]
     peak = max((abs(sample) for sample in samples), default=1.0)
     scale = min(0.92 / peak, 1.0) if peak > 0.0 else 1.0
     pcm = bytearray()
@@ -30,6 +41,7 @@ def write_wav(filename, samples, loop=False):
 
 
 def gunshot(seed, duration, low_frequency, crack_level, body_level):
+    # Component levels shape the waveform before write_wav applies its peak limit.
     random_source = random.Random(seed)
     sample_count = int(RATE * duration)
     noise = [random_source.uniform(-1.0, 1.0) for _ in range(sample_count)]
@@ -114,6 +126,8 @@ def crash_impact(seed):
 
 def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
+    # Component levels can affect final asset loudness when the peak limiter does
+    # not engage; runtime cue gains also set relative loudness.
     write_wav("rifle_crack.wav", gunshot(14, 0.42, 76.0, 0.62, 0.30))
     write_wav("pistol_crack.wav", gunshot(38, 0.30, 92.0, 0.56, 0.23))
     write_wav("shotgun_boom.wav", gunshot(870, 0.58, 54.0, 0.64, 0.52))

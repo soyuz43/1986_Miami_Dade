@@ -54,6 +54,7 @@ func _initialize() -> void:
 	_check_initial_collision(_failures)
 	_check_second_ram(_failures)
 	_check_phase_timing(_failures)
+	_check_contact_audio_events(_failures)
 	_check_restart(run_a, _failures)
 	_check_overlap(_failures)
 	_check_obstacles(_failures)
@@ -238,7 +239,7 @@ func _check_initial_collision(failures: Array[String]) -> void:
 	if contact_time < 0.0:
 		failures.append("subject and Hanlon's car never make body contact during the initial-collision phase.")
 	else:
-		print("VERIFY: initial subject/Hanlon contact at t=%.2fs" % contact_time)
+		print("VERIFY: initial subject/Hanlon contact at t=%.6fs" % contact_time)
 
 	root.remove_child(sequence)
 	sequence.free()
@@ -262,7 +263,7 @@ func _check_second_ram(failures: Array[String]) -> void:
 	if absf(clearance) > CONTACT_TOLERANCE:
 		failures.append("subject and Manauzzi are not in body contact at the second ram (%.2f m clearance)." % clearance)
 	else:
-		print("VERIFY: second Manauzzi contact at t=%.2fs" % sequence.get_sequence_time())
+		print("VERIFY: second Manauzzi contact at t=%.6fs" % sequence.get_sequence_time())
 
 	root.remove_child(sequence)
 	sequence.free()
@@ -274,6 +275,7 @@ func _check_phase_timing(failures: Array[String]) -> void:
 	sequence.auto_start = false
 	sequence.set_process(false)
 	sequence.setup()
+	sequence.phase_changed.connect(_print_phase_fire_time.bind(sequence))
 	sequence.start()
 
 	var phase_samples: Array[Dictionary] = [
@@ -298,6 +300,188 @@ func _check_phase_timing(failures: Array[String]) -> void:
 
 	root.remove_child(sequence)
 	sequence.free()
+
+
+func _print_phase_fire_time(phase_name: String, phase_index: int, sequence: CrashSequence) -> void:
+	print(
+		"MEASURE: phase_fire name='%s' index=%d sequence_time=%.6f" % [
+			phase_name,
+			phase_index,
+			sequence.get_sequence_time(),
+		]
+	)
+
+
+func _check_contact_audio_events(failures: Array[String]) -> void:
+	var sequence: CrashSequence = load(SEQUENCE_SCRIPT).new() as CrashSequence
+	root.add_child(sequence)
+	sequence.auto_start = false
+	sequence.set_process(false)
+	sequence.setup()
+	var contact_events: Dictionary = {}
+	var phase_times: Dictionary = {}
+	var measured_contact_times: Dictionary = {}
+	var exact_contact_times: Dictionary = {}
+	var minimum_clearances: Dictionary = {"subject_hanlon": INF, "subject_manauzzi": INF}
+	var minimum_clearance_times: Dictionary = {}
+	var second_overlap_active: bool = false
+	sequence.vehicle_contact.connect(_record_contact_event.bind(contact_events))
+	sequence.phase_changed.connect(_record_phase_time.bind(phase_times, sequence))
+	sequence.start()
+
+	while sequence.get_sequence_time() < CrashSequence.SEQUENCE_DURATION:
+		sequence._process(STEP)
+		if sequence.get_sequence_time() > CrashSequence.INITIAL_COLLISION_START + STEP + 0.000001:
+			var hanlon_clearance: float = _rect_clearance(
+				sequence.subject_vehicle.position, sequence.subject_vehicle.rotation.y,
+				sequence.hanlon_mireles_car.position, sequence.hanlon_mireles_car.rotation.y
+			)
+			if hanlon_clearance < float(minimum_clearances["subject_hanlon"]):
+				minimum_clearances["subject_hanlon"] = hanlon_clearance
+				minimum_clearance_times["subject_hanlon"] = sequence.get_sequence_time()
+			if hanlon_clearance <= 0.0 and not exact_contact_times.has("subject_hanlon"):
+				exact_contact_times["subject_hanlon"] = sequence.get_sequence_time()
+			if hanlon_clearance <= CrashSequence.AUDIO_CONTACT_CLEARANCE \
+					and not measured_contact_times.has("subject_hanlon"):
+				measured_contact_times["subject_hanlon"] = sequence.get_sequence_time()
+
+		if sequence.get_sequence_time() >= CrashSequence.SECOND_RAM_PHASE_START:
+			var manauzzi_clearance: float = _rect_clearance(
+				sequence.subject_vehicle.position, sequence.subject_vehicle.rotation.y,
+				sequence.manauzzi_car.position, sequence.manauzzi_car.rotation.y
+			)
+			if manauzzi_clearance < float(minimum_clearances["subject_manauzzi"]):
+				minimum_clearances["subject_manauzzi"] = manauzzi_clearance
+				minimum_clearance_times["subject_manauzzi"] = sequence.get_sequence_time()
+			if manauzzi_clearance <= 0.0 and not exact_contact_times.has("subject_manauzzi"):
+				exact_contact_times["subject_manauzzi"] = sequence.get_sequence_time()
+			if manauzzi_clearance <= 0.0 and not second_overlap_active:
+				print("MEASURE: second_ram_overlap_entry time=%.6f clearance=%.6f" % [
+					sequence.get_sequence_time(), manauzzi_clearance,
+				])
+				second_overlap_active = true
+			elif manauzzi_clearance > 0.0 and second_overlap_active:
+				print("MEASURE: second_ram_overlap_exit time=%.6f clearance=%.6f" % [
+					sequence.get_sequence_time(), manauzzi_clearance,
+				])
+				second_overlap_active = false
+			if sequence.get_sequence_time() >= CrashGeometry.SECOND_RAM_TIME \
+					and manauzzi_clearance <= CrashSequence.AUDIO_CONTACT_CLEARANCE \
+					and not measured_contact_times.has("subject_manauzzi"):
+				measured_contact_times["subject_manauzzi"] = sequence.get_sequence_time()
+
+	sequence.subject_driver.apply_at_time(CrashGeometry.SECOND_RAM_TIME)
+	sequence.manauzzi_driver.apply_at_time(CrashGeometry.SECOND_RAM_TIME)
+	var authored_ram_clearance: float = _rect_clearance(
+		sequence.subject_vehicle.position, sequence.subject_vehicle.rotation.y,
+		sequence.manauzzi_car.position, sequence.manauzzi_car.rotation.y
+	)
+	print(
+		"MEASURE: authored_second_ram time=%.6f clearance=%.6f subject=%s subject_yaw=%.6f manauzzi=%s manauzzi_yaw=%.6f"
+		% [
+			CrashGeometry.SECOND_RAM_TIME,
+			authored_ram_clearance,
+			sequence.subject_vehicle.position,
+			sequence.subject_vehicle.rotation.y,
+			sequence.manauzzi_car.position,
+			sequence.manauzzi_car.rotation.y,
+		]
+	)
+	if authored_ram_clearance <= 0.0:
+		exact_contact_times["subject_manauzzi"] = CrashGeometry.SECOND_RAM_TIME
+
+	for contact_id: String in ["subject_hanlon", "subject_manauzzi"]:
+		if not measured_contact_times.has(contact_id):
+			failures.append("no verifier contact threshold was reached for %s." % contact_id)
+			continue
+		var events: Array = contact_events.get(contact_id, [])
+		if events.size() != 1:
+			failures.append("%s emitted %d contact events; expected exactly one." % [contact_id, events.size()])
+			continue
+		var event: Dictionary = events[0]
+		var expected_time: float = float(measured_contact_times[contact_id])
+		var event_time: float = float(event["time"])
+		var geometric_audio_time: float = (
+			float(minimum_clearance_times[contact_id])
+			if contact_id == "subject_hanlon"
+			else float(exact_contact_times.get(contact_id, INF))
+		)
+		if not is_finite(geometric_audio_time):
+			failures.append("no geometric contact time was measured for %s." % contact_id)
+		elif not is_equal_approx(event_time, geometric_audio_time):
+			failures.append(
+				"%s contact audio event at %.6fs differs from geometric event time %.6fs."
+				% [contact_id, event_time, geometric_audio_time]
+			)
+		var phase_index: int = (
+			CrashSequence.PHASE_INITIAL_COLLISION
+			if contact_id == "subject_hanlon"
+			else CrashSequence.PHASE_SECOND_RAM
+		)
+		var phase_time: float = float(phase_times.get(phase_index, INF))
+		var impact_measurement: String = (
+			"MEASURE: impact_contact id='%s' phase_time=%.6f verifier_contact_time=%.6f "
+			+ "phase_minus_contact=%.6f audio_event_time=%.6f event_minus_contact=%.6f "
+			+ "geometric_audio_time=%.6f"
+		) % [
+				contact_id,
+				phase_time,
+				expected_time,
+				phase_time - expected_time,
+				event_time,
+				event_time - expected_time,
+				geometric_audio_time,
+		]
+		print(impact_measurement)
+		print(
+			"MEASURE: contact_geometry id='%s' exact_time=%s min_clearance=%.6f min_time=%.6f"
+			% [
+				contact_id,
+				str(exact_contact_times.get(contact_id, "none")),
+				float(minimum_clearances[contact_id]),
+				float(minimum_clearance_times.get(contact_id, -1.0)),
+			]
+		)
+		if event_time + 0.000001 < geometric_audio_time:
+			failures.append("%s impact event precedes its geometric audio time." % contact_id)
+
+	var second_contact_time: float = float(measured_contact_times.get("subject_manauzzi", INF))
+	var impact_phase_time: float = float(phase_times.get(CrashSequence.PHASE_IMPACT, INF))
+	var impact_phase_measurement: String = (
+		"MEASURE: impact_phase index=%d phase_time=%.6f second_contact_time=%.6f "
+		+ "phase_minus_contact=%.6f"
+	) % [
+			CrashSequence.PHASE_IMPACT,
+			impact_phase_time,
+			second_contact_time,
+			impact_phase_time - second_contact_time,
+	]
+	print(impact_phase_measurement)
+	if impact_phase_time < second_contact_time:
+		failures.append("impact phase audio precedes the second geometric contact.")
+
+	root.remove_child(sequence)
+	sequence.free()
+
+
+func _record_contact_event(
+		contact_id: String,
+		sequence_time: float,
+		world_position: Vector3,
+		contact_events: Dictionary
+) -> void:
+	var events: Array = contact_events.get(contact_id, [])
+	events.append({"time": sequence_time, "position": world_position})
+	contact_events[contact_id] = events
+
+
+func _record_phase_time(
+		_phase_name: String,
+		phase_index: int,
+		phase_times: Dictionary,
+		sequence: CrashSequence
+) -> void:
+	phase_times[phase_index] = sequence.get_sequence_time()
 
 
 ## Restarting the sequence must return the scene to its opening state and

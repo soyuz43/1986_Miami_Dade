@@ -18,6 +18,7 @@ func _ready() -> void:
 
 func _run() -> void:
 	_test_audio_cue_loading()
+	await _test_audio_playback_lifecycle()
 	_test_role_objectives_and_aar()
 	_test_weapon_runtime()
 	_test_traversal_controller()
@@ -58,6 +59,24 @@ func _run() -> void:
 
 
 func _test_audio_cue_loading() -> void:
+	for cue: String in ["engine_idle", "street_ambience"]:
+		var stream: AudioStreamWAV = SoundEffects._streams.get(cue) as AudioStreamWAV
+		if stream == null:
+			continue
+		var implied_frames: float = stream.get_length() * stream.mix_rate
+		var bytes_per_frame: float = float(stream.data.size()) / implied_frames
+		var measurement: String = (
+			"MEASURE: cue=%s data_bytes=%d length_seconds=%.6f mix_rate=%d "
+			+ "implied_frames=%.3f bytes_per_frame=%.6f"
+		) % [
+				cue,
+				stream.data.size(),
+				stream.get_length(),
+				stream.mix_rate,
+				implied_frames,
+				bytes_per_frame,
+			]
+		print(measurement)
 	for cue: String in [
 		"rifle", "pistol", "shotgun", "footstep", "footstep_soft",
 		"street_ambience", "engine_idle", "crash_impact",
@@ -66,6 +85,19 @@ func _test_audio_cue_loading() -> void:
 	_check(SoundEffects.is_looping_cue("street_ambience"), "street ambience loops")
 	_check(SoundEffects.is_looping_cue("engine_idle"), "engine idle loops")
 	_check(not SoundEffects.is_looping_cue("rifle"), "rifle shot remains one-shot audio")
+	for cue: String in ["street_ambience", "engine_idle"]:
+		var stream: AudioStreamWAV = SoundEffects._streams.get(cue) as AudioStreamWAV
+		if stream == null:
+			continue
+		_check(
+			stream.loop_end == int(stream.get_length() * stream.mix_rate),
+			"%s loop end uses duration-derived frame count" % cue
+		)
+		_check(stream.loop_begin == 0, "%s loop starts at frame zero" % cue)
+	var sfx_bus_index: int = AudioServer.get_bus_index(&"SFX")
+	var ambience_bus_index: int = AudioServer.get_bus_index(&"Ambience")
+	_check(sfx_bus_index >= 0, "SFX bus exists")
+	_check(ambience_bus_index >= 0, "Ambience bus exists")
 	var mini14: WeaponData = WeaponRegistry.get_weapon("ruger_mini14")
 	var revolver: WeaponData = WeaponRegistry.get_weapon("service_revolver_38")
 	_check(
@@ -76,6 +108,71 @@ func _test_audio_cue_loading() -> void:
 		SoundEffects.gunshot_volume_db_for_weapon(mini14) > SoundEffects.gunshot_volume_db_for_weapon(revolver),
 		"Mini-14 report volume exceeds revolver volume"
 	)
+
+
+func _test_audio_playback_lifecycle() -> void:
+	var failure_count_before_audio: int = _failures.size()
+	print("MEASURE: starting headless audio playback lifecycle checks")
+	var original_master_volume: float = AudioServer.get_bus_volume_linear(0)
+	var original_master_muted: bool = AudioServer.is_bus_mute(0)
+	SoundEffects.set_master_volume_linear(0.37)
+	_check(
+		is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.37),
+		"master volume API applies linear volume"
+	)
+	SoundEffects.set_master_volume_linear(2.0)
+	_check(
+		is_equal_approx(AudioServer.get_bus_volume_linear(0), 1.0),
+		"master volume API clamps to the supported range"
+	)
+	SoundEffects.set_master_muted(true)
+	_check(AudioServer.is_bus_mute(0), "master mute API mutes the master bus")
+	SoundEffects.set_master_muted(original_master_muted)
+	SoundEffects.set_master_volume_linear(original_master_volume)
+
+	var one_shot: AudioStreamPlayer3D = SoundEffects.play_sound("footstep", Vector3.ZERO)
+	_check(one_shot != null, "one-shot playback constructs a player")
+	if one_shot != null:
+		_check(is_instance_valid(one_shot), "one-shot player is a valid instance")
+		_check(one_shot.get_parent() == SoundEffects, "one-shot player is parented to SoundEffects")
+		_check(one_shot.bus == &"SFX", "one-shot player routes to SFX")
+		var one_shot_duration: float = one_shot.stream.get_length()
+		print(
+			"MEASURE: one_shot duration=%.6f playing_after_play=%s"
+			% [one_shot_duration, str(one_shot.playing)]
+		)
+		await get_tree().create_timer(one_shot_duration + 1.0).timeout
+		var one_shot_still_valid: bool = is_instance_valid(one_shot)
+		var one_shot_still_playing: bool = one_shot.playing if one_shot_still_valid else false
+		print(
+			"MEASURE: one_shot valid_after_wait=%s playing_after_wait=%s"
+			% [str(one_shot_still_valid), str(one_shot_still_playing)]
+		)
+		_check(not is_instance_valid(one_shot), "one-shot player frees after finished")
+
+	var loop_player: AudioStreamPlayer3D = SoundEffects.play_loop("engine_idle", Vector3.ZERO)
+	_check(loop_player != null, "loop playback constructs a player")
+	if loop_player != null:
+		_check(is_instance_valid(loop_player), "loop player is a valid instance")
+		_check(loop_player.get_parent() == SoundEffects, "loop player is parented to SoundEffects")
+		_check(loop_player.bus == &"Ambience", "loop player routes to Ambience")
+		await get_tree().create_timer(loop_player.stream.get_length() + 0.2).timeout
+		_check(is_instance_valid(loop_player), "loop player does not self-free at stream end")
+		_check(loop_player.playing, "loop player continues playing after stream end")
+		var stopped_loop: bool = SoundEffects.stop_loop(loop_player)
+		_check(stopped_loop, "stop_loop reports stopping a live loop player")
+		await get_tree().process_frame
+		_check(not is_instance_valid(loop_player), "stop_loop frees a loop player")
+		var stopped_freed_loop: bool = SoundEffects.stop_loop(loop_player)
+		var stopped_null: bool = SoundEffects.stop_loop(null)
+		_check(
+			not stopped_freed_loop and not stopped_null,
+			"stop_loop safely ignores already-freed and null players"
+		)
+	if _failures.size() == failure_count_before_audio:
+		print("VERIFY: PASS - audio playback lifecycle and bus controls are exercised.")
+	else:
+		print("VERIFY: FAIL - audio playback lifecycle or bus controls failed.")
 
 
 func _test_weapon_runtime() -> void:
@@ -130,7 +227,6 @@ func _test_first_person_crouch() -> void:
 	var controller: FirstPersonController = FirstPersonController.new()
 	add_child(controller)
 	controller.configure(actor, camera, Actor.STANDING_EYE_HEIGHT)
-	controller.set_active(true)
 	var standing_height: float = actor.get_body_height()
 	var standing_eye_height: float = actor.get_eye_height()
 	controller.set_crouched(true)
@@ -561,6 +657,7 @@ func _test_authored_reaction_supersession() -> void:
 	mission_root.add_child(director)
 	var actors: Array[Actor] = [actor]
 	_check(director.start(actors, actor), "reaction supersession test starts its director")
+	director.historical_time = 95.0
 	_reaction_cancel_count = 0
 	var first_started: bool = director.start_authored_reaction(
 		"first_route",
@@ -588,6 +685,10 @@ func _test_authored_reaction_supersession() -> void:
 	if not director.beat_log.is_empty():
 		var supersession: Dictionary = director.beat_log[0]
 		_check(supersession.get("result", "") == "SUPERSEDED", "supersession has its own result type")
+		_check(
+			is_equal_approx(float(supersession.get("timestamp", -1.0)), 95.0),
+			"supersession records historical timeline time"
+		)
 		_check(
 			supersession.get("superseded_by_event_id", "") == "replacement_route",
 			"supersession identifies the replacement event"
@@ -666,6 +767,7 @@ func _test_player_interruption_reaches_report() -> void:
 	_check(showcase.start(mission_root, actors, grogan), "player interruption test starts the tactical mission")
 	await get_tree().create_timer(0.15).timeout
 	var interruption_timestamp: float = showcase.tactical_run.elapsed_seconds
+	var interruption_historical_time: float = showcase._historical_director.historical_time
 	showcase._apply_player_damage(platt, 1000.0, "torso")
 	_check(platt.current_state == Actor.ActorState.DEAD, "player-caused interruption makes Platt terminal")
 	_check(not notifications.is_empty(), "player-caused interruption emits the live divergence notification")
@@ -677,6 +779,7 @@ func _test_player_interruption_reaches_report() -> void:
 			and bool(beat.get("interruption", false)) \
 			and str(beat.get("actor_id", "")) == "michael_platt" \
 			and str(beat.get("cause", "")).contains("player gunfire") \
+			and is_equal_approx(float(beat.get("timestamp", -1.0)), interruption_historical_time) \
 			and is_equal_approx(float(beat.get("simulation_timestamp_seconds", -1.0)), interruption_timestamp)
 		break
 	_check(interruption_found, "director log records route, actor, cause, result, and simulation timestamp")
@@ -701,6 +804,10 @@ func _test_player_interruption_reaches_report() -> void:
 	_check(key_divergences.size() == 1, "AAR reports the interruption once instead of double-counting its later skipped beat")
 	if not key_divergences.is_empty():
 		_check(key_divergences[0].get("event_id", "") == TacticalShowcase.COMPANION_ROUTE_ID, "AAR surfaces the interrupted companion route")
+		_check(
+			is_equal_approx(float(key_divergences[0].get("historical_timestamp_seconds", -1.0)), interruption_historical_time),
+			"AAR preserves the interruption's historical timeline timestamp"
+		)
 		_check(str(key_divergences[0].get("detail", "")).contains("phase_later_platt_action"), "AAR links the later skipped beat to the interruption")
 		_check(
 			is_equal_approx(float(key_divergences[0].get("simulation_timestamp_seconds", -1.0)), interruption_timestamp),

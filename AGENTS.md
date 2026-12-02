@@ -20,7 +20,12 @@ $godot = 'E:\Video_Games\Godot_4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . res://scenes/simulation_clock_verifier.tscn
 & $godot --headless --path . res://scenes/historical_timeline_verifier.tscn
 & $godot --headless --path . res://scenes/tactical_mission_verifier.tscn
+& $godot --headless --path . res://scenes/debrief_screen_verifier.tscn
 ```
+
+For PR verification, capture verifier output under the tracked `verification/` directory,
+for example `... | Tee-Object -FilePath verification/<name>.log`. Keep ad hoc local
+scratch runs in the gitignored `logs/` directory.
 
 ## Applying Patches
 
@@ -46,7 +51,8 @@ $patch = @'
 
 ## Verifier output handling
 - Never hand-transcribe, reconstruct, or paraphrase terminal output in a report.
-- Tee every verifier run to a file, e.g. `... | Tee-Object -FilePath logs/<name>.log`
+- Tee every verifier run to a file. PR verification logs belong in tracked `verification/`;
+  local scratch logs belong in gitignored `logs/`.
 - Report by citing the log path, or paste verbatim from the captured file.
 - If excerpting, label it as an excerpt and cite the full log path.
 - If a log line cannot be reproduced from a captured file, do not include it.

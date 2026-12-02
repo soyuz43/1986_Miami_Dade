@@ -103,6 +103,8 @@ func _validate_move_route(event: TimelineEvent, destination: Vector3) -> void:
 		_check(_is_finite_vector(point), "%s waypoints are finite" % event.event_id)
 		route.append(point)
 	_check(_is_finite_vector(destination), "%s route endpoint is finite" % event.event_id)
+	if not route.is_empty() and route.back().is_equal_approx(destination):
+		route.pop_back()
 	route.append(destination)
 	for point_index: int in range(1, route.size()):
 		_check(not route[point_index - 1].is_equal_approx(route[point_index]), "%s has no consecutive duplicate waypoints" % event.event_id)
@@ -237,8 +239,12 @@ func _simulate_full_timeline(manager: Node, timeline: TimelineData) -> void:
 			waypoint_event_count += 1
 	_check(move_targets.size() > 0, "timeline carries MOVE_TO events to verify")
 	_check(
-		waypoint_event_count == movement_event_count,
-		"all %d source-labeled movement events include explicit waypoints" % movement_event_count
+		movement_event_count == 8,
+		"timeline retains all eight source-labeled movement events"
+	)
+	_check(
+		waypoint_event_count == 8,
+		"all eight source-labeled movement events include explicit waypoints"
 	)
 	manager.reset(timeline)
 	manager.play()

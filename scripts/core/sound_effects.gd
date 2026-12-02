@@ -12,12 +12,16 @@ const CUE_PATHS: Dictionary = {
 }
 
 const LOOPING_CUES: Array[String] = ["street_ambience", "engine_idle"]
+const SFX_BUS: StringName = &"SFX"
+const AMBIENCE_BUS: StringName = &"Ambience"
+const MASTER_BUS: StringName = &"Master"
 
 var _streams: Dictionary = {}
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	# This RNG is presentation-only; simulation code must never read it.
 	_random.randomize()
 	for cue_value: Variant in CUE_PATHS:
 		var cue: String = str(cue_value)
@@ -26,9 +30,12 @@ func _ready() -> void:
 			push_error("SoundEffects could not load cue '%s'." % cue)
 			continue
 		if cue in LOOPING_CUES:
+			# load() returns the shared cached resource. Deliberately override the
+			# import's loop_mode=0 in memory for these loop cues. Use duration and
+			# sample rate for frame indices because imported WAV data may be compressed.
 			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			stream.loop_begin = 0
-			stream.loop_end = int(stream.data.size() / 2)
+			stream.loop_end = int(stream.get_length() * stream.mix_rate)
 		_streams[cue] = stream
 
 
@@ -39,6 +46,22 @@ func has_cue(cue: String) -> bool:
 func is_looping_cue(cue: String) -> bool:
 	var stream: AudioStreamWAV = _streams.get(cue) as AudioStreamWAV
 	return stream != null and stream.loop_mode == AudioStreamWAV.LOOP_FORWARD
+
+
+func set_master_volume_linear(volume: float) -> void:
+	var master_bus_index: int = AudioServer.get_bus_index(MASTER_BUS)
+	if master_bus_index < 0:
+		push_error("SoundEffects could not find the Master audio bus.")
+		return
+	AudioServer.set_bus_volume_linear(master_bus_index, clampf(volume, 0.0, 1.0))
+
+
+func set_master_muted(muted: bool) -> void:
+	var master_bus_index: int = AudioServer.get_bus_index(MASTER_BUS)
+	if master_bus_index < 0:
+		push_error("SoundEffects could not find the Master audio bus.")
+		return
+	AudioServer.set_bus_mute(master_bus_index, muted)
 
 
 func gunshot_cue_for_weapon(weapon: WeaponData) -> String:
@@ -90,10 +113,11 @@ func play_sound(
 		pitch_scale: float = 1.0
 ) -> AudioStreamPlayer3D:
 	var stream: AudioStreamWAV = _streams.get(cue) as AudioStreamWAV
-	if stream == null or DisplayServer.get_name() == "headless":
+	if stream == null:
 		return null
 	var player: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
 	player.stream = stream
+	player.bus = AMBIENCE_BUS if cue in LOOPING_CUES else SFX_BUS
 	player.volume_db = volume_db
 	player.pitch_scale = pitch_scale
 	player.max_distance = 90.0
@@ -112,10 +136,11 @@ func play_loop(
 		volume_db: float = 0.0
 ) -> AudioStreamPlayer3D:
 	var stream: AudioStreamWAV = _streams.get(cue) as AudioStreamWAV
-	if stream == null or not is_looping_cue(cue) or DisplayServer.get_name() == "headless":
+	if stream == null or not is_looping_cue(cue):
 		return null
 	var player: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
 	player.stream = stream
+	player.bus = AMBIENCE_BUS
 	player.volume_db = volume_db
 	player.max_distance = 110.0
 	player.unit_size = 1.0
@@ -126,8 +151,10 @@ func play_loop(
 	return player
 
 
-func stop_loop(player: AudioStreamPlayer3D) -> void:
-	if player == null or not is_instance_valid(player):
-		return
-	player.stop()
-	player.queue_free()
+func stop_loop(player: Variant) -> bool:
+	if player == null or not is_instance_valid(player) or not (player is AudioStreamPlayer3D):
+		return false
+	var audio_player: AudioStreamPlayer3D = player as AudioStreamPlayer3D
+	audio_player.stop()
+	audio_player.queue_free()
+	return true

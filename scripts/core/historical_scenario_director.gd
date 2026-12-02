@@ -276,7 +276,7 @@ func _record_reaction_interruption(
 	var event: TimelineEvent = TimelineEvent.new()
 	event.event_id = reaction_id
 	event.actor_id = str(reaction.get("actor_id", _actor_id(actor)))
-	event.timestamp_seconds = simulation_timestamp_seconds
+	event.timestamp_seconds = historical_time
 	event.description = str(reaction.get("event_description", ""))
 	_interrupted_reaction_by_actor[event.actor_id] = reaction_id
 	divergence_count += 1
@@ -306,7 +306,7 @@ func _record_reaction_supersession(
 	var event: TimelineEvent = TimelineEvent.new()
 	event.event_id = event_id
 	event.actor_id = str(reaction.get("actor_id", _actor_id(actor)))
-	event.timestamp_seconds = scenario_elapsed
+	event.timestamp_seconds = historical_time
 	event.description = str(reaction.get("event_description", ""))
 	_emit_beats(
 		event,

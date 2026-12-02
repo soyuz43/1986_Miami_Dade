@@ -1,0 +1,6 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+SCRIPT ERROR: Parse Error: Expected indented block after "for" block.
+   at: GDScript::reload (res://scripts/crash/crash_verifier.gd:345)
+ERROR: Failed to load script "res://scripts/crash/crash_verifier.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)

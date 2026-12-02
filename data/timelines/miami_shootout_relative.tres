@@ -200,7 +200,7 @@ source_account = "Anderson chronology synthesis; FBI incident report"
 source_reference = "W. French Anderson chronology, Phase IV; FBI Shooting Incident (June 5, 1986), escape narrative"
 timestamp_confidence = 2
 disputed = true
-parameters = {"position": Vector3(8.3, 0, -25.3), "waypoints": [Vector3(9.18, 0, -22.45), Vector3(9.18, 2, -22.45), Vector3(8.3, 2, -22.65), Vector3(8.3, 2, -25.3), Vector3(8.3, 0, -25.1)], "face_travel_direction": true, "movement_style": "crawl"}
+parameters = {"position": Vector3(8.3, 0, -25.3), "waypoints": [Vector3(9.18, 0, -22.45), Vector3(9.18, 2, -22.45), Vector3(8.3, 2, -22.65), Vector3(8.3, 2, -25.3), Vector3(8.3, 0, -25.3)], "face_travel_direction": true, "movement_style": "crawl"}
 
 [sub_resource type="Resource" id="TimelineEvent_SuspectsEnterBuick"]
 script = ExtResource("2_timeline_event")
