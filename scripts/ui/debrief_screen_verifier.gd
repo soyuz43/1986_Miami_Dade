@@ -53,6 +53,8 @@ func _run() -> void:
 
 	for failure: String in _failures:
 		printerr("VERIFY: FAIL - %s" % failure)
+	if _failures.is_empty():
+		print("VERIFY: PASS - debrief and divergence HUD render sourced outcomes and comparisons.")
 	get_tree().quit(1 if not _failures.is_empty() else 0)
 
 

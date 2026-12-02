@@ -1,0 +1,72 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[T:0.00] Michael Lee Platt state -> IDLE.
+[T:1.00] Michael Lee Platt follows a 1.00 m route to (1.0, 0.0, 0.0) over 0.40 s.
+[T:1.00] Michael Lee Platt MOVE_TO -> (1.0, 0.0, 0.0) via 0 waypoint(s).
+[T:2.00] Michael Lee Platt attempts to fire Ruger Mini-14 at Jerry Dove.
+  -> SHOT FIRED. HIT! Location: HEAD, Damage: 89.9. Ammunition remaining: 19.
+[T:2.00] Jerry Dove takes HEAD hit (lethal, severity 89.9) - residual health 10.1.
+WARNING: Timeline seek reconstructs timeline state by replaying from zero; frame-level physics and AI are not reconstructed.
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] seek_to (res://scripts/core/simulation_manager.gd:91)
+       [1] _test_timeline_endpoints (res://scripts/core/simulation_clock_verifier.gd:87)
+       [2] _ready (res://scripts/core/simulation_clock_verifier.gd:34)
+[T:0.00] Michael Lee Platt state -> IDLE.
+[T:1.00] Michael Lee Platt follows a 1.00 m route to (1.0, 0.0, 0.0) over 0.40 s.
+[T:1.00] Michael Lee Platt MOVE_TO -> (1.0, 0.0, 0.0) via 0 waypoint(s).
+[T:0.00] Michael Lee Platt state -> IDLE.
+[T:1.00] Michael Lee Platt follows a 1.00 m route to (1.0, 0.0, 0.0) over 0.40 s.
+[T:1.00] Michael Lee Platt MOVE_TO -> (1.0, 0.0, 0.0) via 0 waypoint(s).
+[T:2.00] Michael Lee Platt attempts to fire Ruger Mini-14 at Jerry Dove.
+  -> SHOT FIRED. HIT! Location: HEAD, Damage: 89.9. Ammunition remaining: 19.
+[T:2.00] Jerry Dove takes HEAD hit (lethal, severity 89.9) - residual health 10.1.
+[T:0.00] Michael Lee Platt state -> IDLE.
+[T:0.00] Michael Lee Platt state -> IDLE.
+[T:1.00] Michael Lee Platt follows a 1.00 m route to (1.0, 0.0, 0.0) over 0.40 s.
+[T:1.00] Michael Lee Platt MOVE_TO -> (1.0, 0.0, 0.0) via 0 waypoint(s).
+[T:2.00] Michael Lee Platt attempts to fire Ruger Mini-14 at Jerry Dove.
+  -> SHOT FIRED. HIT! Location: HEAD, Damage: 89.9. Ammunition remaining: 19.
+[T:2.00] Jerry Dove takes HEAD hit (lethal, severity 89.9) - residual health 10.1.
+[T:0.00] Michael Lee Platt state -> IDLE.
+[T:1.00] Michael Lee Platt follows a 1.00 m route to (1.0, 0.0, 0.0) over 0.40 s.
+[T:1.00] Michael Lee Platt MOVE_TO -> (1.0, 0.0, 0.0) via 0 waypoint(s).
+[T:2.00] Michael Lee Platt attempts to fire Ruger Mini-14 at Jerry Dove.
+  -> SHOT FIRED. HIT! Location: HEAD, Damage: 89.9. Ammunition remaining: 19.
+[T:2.00] Jerry Dove takes HEAD hit (lethal, severity 89.9) - residual health 10.1.
+[T:0.00] Michael Lee Platt state -> IDLE.
+[T:1.00] Michael Lee Platt follows a 1.00 m route to (1.0, 0.0, 0.0) over 0.40 s.
+[T:1.00] Michael Lee Platt MOVE_TO -> (1.0, 0.0, 0.0) via 0 waypoint(s).
+[T:2.00] Michael Lee Platt attempts to fire Ruger Mini-14 at Jerry Dove.
+  -> SHOT FIRED. HIT! Location: HEAD, Damage: 89.9. Ammunition remaining: 19.
+[T:2.00] Jerry Dove takes HEAD hit (lethal, severity 89.9) - residual health 10.1.
+[T:0.00] Michael Lee Platt state -> IDLE.
+WARNING: Timeline seek reconstructs timeline state by replaying from zero; frame-level physics and AI are not reconstructed.
+   at: push_warning (core/variant/variant_utility.cpp:1033)
+   GDScript backtrace (most recent call first):
+       [0] seek_to (res://scripts/core/simulation_manager.gd:91)
+       [1] _test_seek_replays_from_zero (res://scripts/core/simulation_clock_verifier.gd:216)
+       [2] _ready (res://scripts/core/simulation_clock_verifier.gd:41)
+[T:0.00] Michael Lee Platt state -> IDLE.
+[T:1.00] Michael Lee Platt follows a 1.00 m route to (1.0, 0.0, 0.0) over 0.40 s.
+[T:1.00] Michael Lee Platt MOVE_TO -> (1.0, 0.0, 0.0) via 0 waypoint(s).
+[T:2.00] Michael Lee Platt attempts to fire Ruger Mini-14 at Jerry Dove.
+  -> SHOT FIRED. HIT! Location: HEAD, Damage: 89.9. Ammunition remaining: 19.
+[T:2.00] Jerry Dove takes HEAD hit (lethal, severity 89.9) - residual health 10.1.
+[T:0.00] Michael Lee Platt state -> IDLE.
+[T:1.00] Michael Lee Platt follows a 1.00 m route to (1.0, 0.0, 0.0) over 0.40 s.
+[T:1.00] Michael Lee Platt MOVE_TO -> (1.0, 0.0, 0.0) via 0 waypoint(s).
+[T:2.00] Michael Lee Platt attempts to fire Ruger Mini-14 at Jerry Dove.
+  -> SHOT FIRED. HIT! Location: HEAD, Damage: 89.9. Ammunition remaining: 19.
+[T:2.00] Jerry Dove takes HEAD hit (lethal, severity 89.9) - residual health 10.1.
+[T:0.00] Michael Lee Platt state -> IDLE.
+[T:1.00] Michael Lee Platt follows a 1.00 m route to (1.0, 0.0, 0.0) over 0.40 s.
+[T:1.00] Michael Lee Platt MOVE_TO -> (1.0, 0.0, 0.0) via 0 waypoint(s).
+[T:2.00] Michael Lee Platt attempts to fire Ruger Mini-14 at Jerry Dove.
+  -> SHOT FIRED. HIT! Location: HEAD, Damage: 89.9. Ammunition remaining: 19.
+[T:2.00] Jerry Dove takes HEAD hit (lethal, severity 89.9) - residual health 10.1.
+VERIFY: PASS - simulation clock is deterministic and replay-safe.
+WARNING: 19 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 2 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
