@@ -1,6 +1,8 @@
 class_name FirstPersonController
 extends Node
 
+const ScreenEffectsScript = preload("res://scripts/effects/screen_effects.gd")
+
 signal fire_requested
 signal actor_moved(position: Vector3)
 
@@ -22,6 +24,7 @@ var camera: Camera3D = null
 var active: bool = false
 var eye_height: float = 1.62
 var movement_locked: bool = false
+var _screen_effects: ScreenEffectsScript = null
 
 var _yaw: float = 0.0
 var _pitch: float = 0.0
@@ -47,6 +50,12 @@ func configure(player_actor: Node3D, player_camera: Camera3D, camera_height: flo
 	if actor != null:
 		_yaw = actor.rotation.y
 	_update_camera()
+
+
+func set_screen_effects(effects: ScreenEffectsScript) -> void:
+	_screen_effects = effects
+	if camera != null:
+		_screen_effects.set_camera(camera)
 
 
 func set_active(value: bool) -> void:
@@ -213,6 +222,8 @@ func _update_camera() -> void:
 	var right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
 	camera.global_position = actor.global_position + Vector3(0.0, camera_height, 0.0) + right * (_lean * 0.38)
 	camera.rotation = Vector3(_pitch, _yaw, _lean * -0.10)
+	if _screen_effects != null:
+		_screen_effects.set_camera_base_transform(camera.global_transform)
 
 
 func _update_crouch_state() -> void:

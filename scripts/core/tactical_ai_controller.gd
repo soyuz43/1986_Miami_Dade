@@ -1,6 +1,8 @@
 class_name TacticalAIController
 extends RefCounted
 
+signal cover_impact(world_position: Vector3)
+
 ## Live opponent controller for the graybox tactical slice.
 ##
 ## The controller fires suppressive bursts rather than aimed single shots.
@@ -90,7 +92,7 @@ func tick(delta: float) -> bool:
 			target_position, clampf(accuracy, 0.0, 1.0)
 		)
 		_last_known_target_position = target_position
-	actor.set_aiming(true, aim_position)
+	actor.set_aiming(_has_sighting, aim_position)
 	if not weapon.try_fire():
 		return false
 	fire_cooldown = _next_fire_delay()
@@ -110,6 +112,7 @@ func tick(delta: float) -> bool:
 		result.target_actor.take_damage(result.damage, result.hit_location)
 	elif result.blocked:
 		rounds_blocked += 1
+		cover_impact.emit(result.impact_position)
 	return true
 
 

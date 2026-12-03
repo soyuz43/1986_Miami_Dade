@@ -3,6 +3,7 @@ extends Node3D
 
 const DIVERGENCE_HUD_SCRIPT = preload("res://scripts/ui/divergence_hud.gd")
 const DEBRIEF_SCREEN_SCENE = preload("res://scenes/debrief_screen.tscn")
+const ScreenEffectsScript = preload("res://scripts/effects/screen_effects.gd")
 const TITLE_MENU_SCENE_PATH: String = "res://scenes/title_menu.tscn"
 
 enum RunMode {
@@ -43,6 +44,9 @@ var _selected_actor: Actor = null
 var _selected_spawn: HistoricalSpawn = null
 var _first_person: FirstPersonController = null
 var _tactical_showcase: TacticalShowcase = null
+var _screen_effects: ScreenEffectsScript = null
+var _camera_base_transform: Transform3D = Transform3D.IDENTITY
+var _crash_impact_count: int = 0
 var _run_mode_panel: PanelContainer = null
 var _tactical_status_label: Label = null
 var _tactical_log_label: Label = null
@@ -63,6 +67,12 @@ func _ready() -> void:
 	_first_person = FirstPersonController.new()
 	_first_person.name = "FirstPersonController"
 	add_child(_first_person)
+	_screen_effects = ScreenEffectsScript.new()
+	_screen_effects.name = "ScreenEffects"
+	add_child(_screen_effects)
+	_screen_effects.set_camera(camera)
+	_first_person.set_screen_effects(_screen_effects)
+	AudioIntensityController.set_listener(camera)
 	_first_person.fire_requested.connect(_on_fire_requested)
 	_first_person.actor_moved.connect(_on_actor_moved)
 	_tactical_showcase = TacticalShowcase.new()
@@ -70,6 +80,8 @@ func _ready() -> void:
 	add_child(_tactical_showcase)
 	_tactical_showcase.historical_divergence_detected.connect(_on_historical_divergence_detected)
 	_tactical_showcase.tactical_run_finished.connect(_on_tactical_run_finished)
+	_tactical_showcase.player_wounded.connect(_on_player_wounded)
+	_tactical_showcase.configure_screen_effects(_screen_effects)
 	_build_run_mode_panel()
 	_build_tactical_hud()
 	_build_divergence_hud()
@@ -138,6 +150,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _restart() -> void:
+	_crash_impact_count = 0
+	if _screen_effects != null:
+		_screen_effects.reset_effects()
 	_tactical_showcase.clear_scene_objects()
 	_hide_debrief()
 	if _divergence_hud != null:
@@ -188,10 +203,11 @@ func _follow_subject_vehicle() -> void:
 	var subject: Node3D = crash_sequence.subject_vehicle
 	if subject == null:
 		return
-	var target: Vector3 = subject.position
+	var target: Vector3 = subject.global_position
 	var desired_position: Vector3 = target + Vector3(13.0, 9.5, 15.0)
-	camera.position = camera.position.lerp(desired_position, 0.08)
+	camera.global_position = _camera_base_transform.origin.lerp(desired_position, 0.08)
 	camera.look_at(target + Vector3(0.0, 0.6, 0.0), Vector3.UP)
+	_store_camera_base_transform()
 
 
 ## Place the camera in a fixed overview of the final vehicle arrangement.
@@ -199,14 +215,22 @@ func _place_inspection_camera() -> void:
 	var subject: Node3D = crash_sequence.subject_vehicle
 	if subject == null:
 		return
-	var focus: Vector3 = subject.position + Vector3(0.0, 0.6, 0.0)
-	camera.position = focus + Vector3(13.0, 9.5, 15.0)
+	var focus: Vector3 = subject.global_position + Vector3(0.0, 0.6, 0.0)
+	camera.global_position = focus + Vector3(13.0, 9.5, 15.0)
 	camera.look_at(focus, Vector3.UP)
+	_store_camera_base_transform()
 
 
 func _configure_camera() -> void:
 	camera.position = Vector3(21.0, 13.5, -25.0)
 	camera.look_at(Vector3(2.0, 0.6, -18.0), Vector3.UP)
+	_store_camera_base_transform()
+
+
+func _store_camera_base_transform() -> void:
+	_camera_base_transform = camera.global_transform
+	if _screen_effects != null:
+		_screen_effects.set_camera_base_transform(_camera_base_transform)
 
 
 func _on_phase_changed(_phase_name: String, phase_index: int) -> void:
@@ -216,9 +240,16 @@ func _on_phase_changed(_phase_name: String, phase_index: int) -> void:
 	match phase_index:
 		CrashSequence.PHASE_IMPACT:
 			SoundEffects.play_sound("crash_impact", subject_position, 0.0, 0.84)
+			if _screen_effects != null:
+				_screen_effects.trigger_wobble(0.72, 0.95)
 
 
 func _on_vehicle_contact(contact_id: String, _sequence_time: float, _world_position: Vector3) -> void:
+	_crash_impact_count += 1
+	if _screen_effects != null:
+		var impact_intensity: float = minf(0.42 + float(_crash_impact_count) * 0.15, 1.1)
+		_screen_effects.trigger_shake(impact_intensity, 0.52)
+		_screen_effects.trigger_wobble(minf(0.4 + float(_crash_impact_count) * 0.14, 0.95), 0.8)
 	match contact_id:
 		"subject_hanlon":
 			SoundEffects.play_sound(
@@ -340,6 +371,8 @@ func _start_tactical_run() -> void:
 	_first_person.look_at_world_position(_tactical_showcase.target_actor.global_position + Vector3.UP * 0.85)
 	_first_person.set_mouse_captured(true)
 	_player_active = true
+	_screen_effects.trigger_shake(0.76, 0.32)
+	_screen_effects.trigger_wobble(0.72, 0.85)
 	_tactical_status_label.visible = true
 	_tactical_log_label.visible = true
 	_crosshair_label.visible = true
@@ -374,6 +407,8 @@ func _start_historical_scenario() -> void:
 	_first_person.look_at_world_position(_tactical_showcase.target_actor.global_position + Vector3.UP * 0.85)
 	_first_person.set_mouse_captured(true)
 	_player_active = true
+	_screen_effects.trigger_shake(0.76, 0.32)
+	_screen_effects.trigger_wobble(0.72, 0.85)
 	_tactical_status_label.visible = true
 	_tactical_log_label.visible = true
 	_crosshair_label.visible = true
@@ -390,6 +425,11 @@ func _on_fire_requested() -> void:
 func _on_actor_moved(position: Vector3) -> void:
 	if _run_mode == RunMode.TACTICAL or _run_mode == RunMode.HISTORICAL_SCENARIO:
 		_tactical_showcase.record_movement(position)
+
+
+func _on_player_wounded(damage: float, _hit_location: String) -> void:
+	if _screen_effects != null:
+		_screen_effects.trigger_wound(damage)
 
 
 func _get_scene_actors() -> Array[Actor]:

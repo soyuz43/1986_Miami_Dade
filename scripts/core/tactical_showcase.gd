@@ -2,9 +2,11 @@ class_name TacticalShowcase
 extends Node
 
 const HistoricalScenarioDirectorScript = preload("res://scripts/core/historical_scenario_director.gd")
+const ScreenEffectsScript = preload("res://scripts/effects/screen_effects.gd")
 
 signal historical_divergence_detected(timestamp_seconds: float, title: String, detail: String)
 signal tactical_run_finished(report: Dictionary)
+signal player_wounded(damage: float, hit_location: String)
 
 ## Live tactical branch for the Miami shootout graybox.
 ##
@@ -80,6 +82,7 @@ var _opponents: Array[Actor] = []
 var _objective_targets: Array[Actor] = []
 var _objective_subjects: Array[Actor] = []
 var _player_controller: FirstPersonController = null
+var _screen_effects: ScreenEffectsScript = null
 var _vaulting: bool = false
 var _exiting_window: bool = false
 var _active_tween: Tween = null
@@ -163,6 +166,10 @@ func configure_player(controller: FirstPersonController) -> void:
 		_player_controller.set_movement_locked(false)
 
 
+func configure_screen_effects(effects: ScreenEffectsScript) -> void:
+	_screen_effects = effects
+
+
 func clear_scene_objects() -> void:
 	_cancel_player_traversal()
 	_cancel_companion_traversal()
@@ -211,6 +218,7 @@ func clear_scene_objects() -> void:
 func _process(delta: float) -> void:
 	if selected_actor == null:
 		return
+	var health_before_process: float = selected_actor.current_health
 	_weapon.tick(delta)
 	_companion_suppression_runtime.tick(delta)
 	if _historical_director != null:
@@ -223,6 +231,11 @@ func _process(delta: float) -> void:
 	_check_objective_progress()
 	_report_opponent_volume()
 	_report_player_volume()
+	if selected_actor.current_health < health_before_process:
+		player_wounded.emit(
+			health_before_process - selected_actor.current_health,
+			"combat"
+		)
 	if selected_actor.current_state == Actor.ActorState.INCAPACITATED \
 			or selected_actor.current_state == Actor.ActorState.DEAD:
 		_fail(
@@ -276,6 +289,7 @@ func fire(camera: Camera3D) -> void:
 		return
 	if result.blocked:
 		player_rounds_on_cover += 1
+		_present_cover_impact(result.impact_position)
 		_record("SHOT: %s Ammo %d." % [result.reason, _weapon.ammo])
 	else:
 		_record("SHOT: MISS; ammo %d." % _weapon.ammo)
@@ -458,6 +472,7 @@ func _prepare_opponents(actors: Array[Actor]) -> void:
 			continue
 		var ai: TacticalAIController = TacticalAIController.new()
 		ai.configure(opponent, selected_actor, 1986 + _opponents.size())
+		ai.cover_impact.connect(_present_cover_impact)
 		_ai_controllers.append(ai)
 
 
@@ -727,6 +742,7 @@ func _finish_companion_traversal(platt: Actor) -> void:
 		_opponents.append(platt)
 		var ai: TacticalAIController = TacticalAIController.new()
 		ai.configure(platt, selected_actor, 1986 + _opponents.size())
+		ai.cover_impact.connect(_present_cover_impact)
 		_ai_controllers.append(ai)
 		_check_objective_progress()
 
@@ -853,6 +869,12 @@ func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime, player_side: 
 		if _suppression_target != null else (actor.global_position + actor.global_transform.basis.z * -8.0)
 	actor.trigger_fire_pose(suppression_aim)
 	_play_suppression_flash(actor)
+
+
+func _present_cover_impact(world_position: Vector3) -> void:
+	SoundEffects.play_sound("cover_impact", world_position, -9.0)
+	if _screen_effects != null:
+		_screen_effects.trigger_cover_impact(world_position)
 
 
 func _play_suppression_flash(actor: Actor) -> void:

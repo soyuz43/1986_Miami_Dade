@@ -1,5 +1,7 @@
 extends Node
 
+signal sound_played(cue: String, world_position: Vector3, volume_db: float)
+
 const CUE_PATHS: Dictionary = {
 	"rifle": "res://data/audio/rifle_crack.wav",
 	"pistol": "res://data/audio/pistol_crack.wav",
@@ -37,6 +39,7 @@ func _ready() -> void:
 			stream.loop_begin = 0
 			stream.loop_end = int(stream.get_length() * stream.mix_rate)
 		_streams[cue] = stream
+	_streams["cover_impact"] = _build_cover_impact_stream()
 
 
 func has_cue(cue: String) -> bool:
@@ -80,7 +83,7 @@ func gunshot_volume_db_for_weapon(weapon: WeaponData) -> float:
 		return -3.0
 	match weapon.weapon_class:
 		WeaponData.WeaponClass.RIFLE:
-			return 0.0
+			return 2.5
 		WeaponData.WeaponClass.SHOTGUN:
 			return -1.0
 		WeaponData.WeaponClass.PISTOL, WeaponData.WeaponClass.REVOLVER:
@@ -127,6 +130,7 @@ func play_sound(
 	player.global_position = world_position
 	player.finished.connect(player.queue_free)
 	player.play()
+	sound_played.emit(cue, world_position, volume_db)
 	return player
 
 
@@ -158,3 +162,26 @@ func stop_loop(player: Variant) -> bool:
 	audio_player.stop()
 	audio_player.queue_free()
 	return true
+
+
+func _build_cover_impact_stream() -> AudioStreamWAV:
+	const SAMPLE_RATE: int = 22050
+	const DURATION_SECONDS: float = 0.20
+	var sample_count: int = int(SAMPLE_RATE * DURATION_SECONDS)
+	var sample_data: PackedByteArray = PackedByteArray()
+	sample_data.resize(sample_count * 2)
+	for sample_index: int in range(sample_count):
+		var time_seconds: float = float(sample_index) / float(SAMPLE_RATE)
+		var noise: float = _random.randf_range(-1.0, 1.0) * exp(-time_seconds * 28.0) * 0.58
+		var ring: float = sin(TAU * 1650.0 * time_seconds) * exp(-time_seconds * 13.0) * 0.28
+		var sample_value: int = int(clampf(noise + ring, -1.0, 1.0) * 32767.0)
+		if sample_value < 0:
+			sample_value += 65536
+		sample_data[sample_index * 2] = sample_value & 0xFF
+		sample_data[sample_index * 2 + 1] = (sample_value >> 8) & 0xFF
+	var stream: AudioStreamWAV = AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = SAMPLE_RATE
+	stream.stereo = false
+	stream.data = sample_data
+	return stream

@@ -24,6 +24,7 @@ buses/default_bus_layout="res://data/audio/audio_bus_layout.tres"
 GameSession="*res://scripts/core/game_session.gd"
 SimulationManager="*res://scripts/core/simulation_manager.gd"
 SoundEffects="*res://scripts/core/sound_effects.gd"
+AudioIntensityController="*res://scripts/audio/audio_intensity_controller.gd"
 
 [display]
 
