@@ -29,6 +29,7 @@ static func resolve(
 	if hit.is_empty():
 		result.reason = "No target on ray."
 		return result
+	result.impact_position = hit.get("position", origin)
 	var collider: Object = hit.get("collider") as Object
 	var target: Actor = _actor_from_collider(collider)
 	if target == null:
