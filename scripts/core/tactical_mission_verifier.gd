@@ -334,10 +334,10 @@ func _test_mission_flow() -> void:
 	_check(TacticalShowcase.WINDOW_EXIT_POSITION.is_equal_approx(CrashGeometry.SUBJECT_CUTLASS_ROOF_EXIT_POSITION), "tactical exit ends at the concrete Cutlass roof waypoint")
 	_check(showcase.request_window_exit(), "corroborated passenger-side window exit is available at mission start")
 	_check(controller.movement_locked, "window exit locks player movement")
-	await get_tree().create_timer(1.8).timeout
+	await get_tree().create_timer(TacticalShowcase.SUPPRESSION_SEQUENCE_DURATION_SECONDS + 0.1).timeout
 	_check(platt.get_climb_progress() > 0.0, "Platt enters an articulated climb pose while leaving the vehicle")
 	_check(is_zero_approx(platt.global_rotation.z), "Platt stays upright during the window climb")
-	await get_tree().create_timer(3.1).timeout
+	await get_tree().create_timer(TacticalShowcase.WINDOW_EXIT_DURATION_SECONDS + 0.1).timeout
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.HOOD, "window exit advances to hood crossing")
 	_check(controller.movement_locked, "player remains locked on the Cutlass roof until the vault starts")
 	platt.global_position = TacticalShowcase.VAULT_START_POSITION
@@ -660,7 +660,7 @@ func _test_companion_platt_traversal() -> void:
 	_check(showcase.objective_phase == TacticalShowcase.ObjectivePhase.ENGAGE, "non-Platt player retains the combat objective")
 	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.SUPPRESSION, "Platt companion begins with the vehicle suppression phase")
 	_check(not showcase._opponents.has(matix), "Matix remains a non-combat participant in the driver seat")
-	await get_tree().create_timer(5.0).timeout
+	await get_tree().create_timer(TacticalShowcase.COMPANION_TRAVERSAL_DURATION_SECONDS + 0.15).timeout
 	_check(showcase.companion_phase == TacticalShowcase.CompanionPhase.COMPLETE, "Platt companion completes the blocked-door escape route autonomously")
 	_check(showcase._opponents.has(platt), "Platt becomes the opposing combatant after his companion traversal")
 	_check(not showcase._opponents.has(grogan), "selected FBI actor remains excluded from opponents after traversal")
@@ -674,7 +674,7 @@ func _test_companion_platt_traversal() -> void:
 
 	var first_log: String = showcase.get_log_text(20)
 	showcase.start(mission_root, actors, grogan)
-	await get_tree().create_timer(5.0).timeout
+	await get_tree().create_timer(TacticalShowcase.COMPANION_TRAVERSAL_DURATION_SECONDS + 0.15).timeout
 	var second_log: String = showcase.get_log_text(20)
 	_check(first_log == second_log, "deterministic restart reproduces the companion route and log")
 	mission_root.queue_free()
@@ -792,7 +792,7 @@ func _test_companion_terminal_interruption(terminal_state: Actor.ActorState, lab
 	await get_tree().process_frame
 	var actors: Array[Actor] = [platt, matix, grogan, dove, manauzzi]
 	_check(showcase.start(mission_root, actors, grogan), "%s interruption test starts the tactical mission" % label)
-	var deadline_msec: int = Time.get_ticks_msec() + 7000
+	var deadline_msec: int = Time.get_ticks_msec() + 9000
 	while showcase.companion_phase != TacticalShowcase.CompanionPhase.HOOD_VAULT \
 			and showcase.companion_phase != TacticalShowcase.CompanionPhase.COVER \
 			and showcase.companion_phase not in [TacticalShowcase.CompanionPhase.COMPLETE, TacticalShowcase.CompanionPhase.INTERRUPTED] \
@@ -1049,6 +1049,10 @@ func _test_suppressive_fire_volume() -> void:
 
 
 func _test_opening_burst_counters() -> void:
+	_check(TacticalShowcase.FIRST_SUPPRESSION_BURST_COUNT == 8, "opening suppression uses an eight-round first burst")
+	_check(TacticalShowcase.SECOND_SUPPRESSION_BURST_COUNT == 6, "opening suppression follows with six rounds")
+	_check(is_equal_approx(TacticalShowcase.INTER_BURST_PAUSE_SECONDS, 2.5), "opening suppression pauses between bursts")
+	_check(is_equal_approx(TacticalShowcase.WINDOW_EXIT_DURATION_SECONDS, 2.8), "Platt's window exit animation lasts 2.8 seconds")
 	var mission_root: Node3D = Node3D.new()
 	add_child(mission_root)
 	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
@@ -1060,7 +1064,17 @@ func _test_opening_burst_counters() -> void:
 	await get_tree().process_frame
 	showcase.start(mission_root, [platt, matix, grogan, dove], platt)
 	_check(showcase.request_window_exit(), "opening burst starts for counter verification")
-	await get_tree().create_timer(1.7).timeout
+	await get_tree().create_timer(TacticalShowcase.FIRST_SUPPRESSION_BURST_DURATION_SECONDS + 0.15).timeout
+	_check(
+		showcase.player_shots_fired == TacticalShowcase.FIRST_SUPPRESSION_BURST_COUNT,
+		"player fires the first burst before the pause"
+	)
+	await get_tree().create_timer(TacticalShowcase.INTER_BURST_PAUSE_SECONDS - 0.5).timeout
+	_check(
+		showcase.player_shots_fired == TacticalShowcase.FIRST_SUPPRESSION_BURST_COUNT,
+		"player holds fire during the modeled inter-burst pause"
+	)
+	await get_tree().create_timer(1.0).timeout
 	_check(showcase.player_shots_fired == TacticalShowcase.SUPPRESSION_ROUND_COUNT, "opening suppression counts player rounds")
 	mission_root.queue_free()
 	await get_tree().process_frame
@@ -1077,7 +1091,17 @@ func _test_companion_burst_counters() -> void:
 	mission_root.add_child(showcase)
 	await get_tree().process_frame
 	showcase.start(mission_root, [platt, matix, grogan, dove], grogan)
-	await get_tree().create_timer(1.7).timeout
+	await get_tree().create_timer(TacticalShowcase.FIRST_SUPPRESSION_BURST_DURATION_SECONDS + 0.15).timeout
+	_check(
+		showcase._opponent_shots_total() == TacticalShowcase.FIRST_SUPPRESSION_BURST_COUNT,
+		"companion fires the first burst before the pause"
+	)
+	await get_tree().create_timer(TacticalShowcase.INTER_BURST_PAUSE_SECONDS - 0.5).timeout
+	_check(
+		showcase._opponent_shots_total() == TacticalShowcase.FIRST_SUPPRESSION_BURST_COUNT,
+		"companion holds fire during the modeled inter-burst pause"
+	)
+	await get_tree().create_timer(1.0).timeout
 	_check(showcase._opponent_shots_total() == TacticalShowcase.SUPPRESSION_ROUND_COUNT, "companion suppression counts opponent rounds")
 	mission_root.queue_free()
 	await get_tree().process_frame
@@ -1131,7 +1155,7 @@ func _test_traversal_cancellation_and_failure() -> void:
 	showcase.configure_player(controller)
 	_check(showcase.request_window_exit(), "window exit starts")
 	_check(controller.movement_locked, "traversal locks player movement")
-	await get_tree().create_timer(1.7).timeout
+	await get_tree().create_timer(TacticalShowcase.SUPPRESSION_SEQUENCE_DURATION_SECONDS + 0.1).timeout
 	_check(showcase._weapon.ammo == showcase._weapon.weapon.magazine_size - TacticalShowcase.SUPPRESSION_ROUND_COUNT, "opening suppression shares the player magazine")
 	_check(platt.current_ammo == showcase._weapon.ammo, "opening suppression updates the player actor ammo")
 	showcase.clear_scene_objects()
@@ -1162,6 +1186,10 @@ func _test_reload_during_opening_burst() -> void:
 	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
 	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
 	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var reload_test_weapon: WeaponData = platt.current_weapon.duplicate() as WeaponData
+	reload_test_weapon.reload_time_seconds = 1.8
+	platt.current_weapon = reload_test_weapon
+	platt.current_ammo = reload_test_weapon.magazine_size
 	var showcase: TacticalShowcase = TacticalShowcase.new()
 	mission_root.add_child(showcase)
 	await get_tree().process_frame
@@ -1175,10 +1203,15 @@ func _test_reload_during_opening_burst() -> void:
 	_check(showcase._weapon.ammo == showcase._weapon.weapon.magazine_size - 1, "player shot uses the shared opening-burst magazine")
 	showcase.reload()
 	_check(showcase._weapon.is_reloading(), "player reload uses the shared opening-burst magazine")
-	await get_tree().create_timer(2.0).timeout
+	await get_tree().create_timer(1.0).timeout
 	_check(showcase._weapon.ammo == showcase._weapon.weapon.magazine_size - 1, "suppression callbacks do not spend rounds during reload")
-	await get_tree().create_timer(showcase._weapon.weapon.reload_time_seconds).timeout
+	await get_tree().create_timer(1.0).timeout
 	_check(showcase._weapon.ammo == showcase._weapon.weapon.magazine_size, "reload refills the shared player magazine")
+	await get_tree().create_timer(2.1).timeout
+	_check(
+		showcase._weapon.ammo == showcase._weapon.weapon.magazine_size - TacticalShowcase.SECOND_SUPPRESSION_BURST_COUNT,
+		"second suppression burst resumes after reload completes"
+	)
 	_check(platt.current_ammo == showcase._weapon.ammo, "actor ammo tracks the shared reloaded magazine")
 	mission_root.queue_free()
 	await get_tree().process_frame
@@ -1300,18 +1333,37 @@ func _test_historical_scenario_director() -> void:
 	var actors: Array[Actor] = [
 		platt, matix, manauzzi, mcneill, mireles, grogan, dove, hanlon, orrantia, risner,
 	]
+	var platt_starting_ammo: int = platt.current_ammo
 	var director: Node = HistoricalScenarioDirectorScript.new()
 	mission_root.add_child(director)
-	_check(director.start(actors, hanlon, null, 60.0), "historical scenario director starts from the source timeline")
+	_check(director.start(actors, hanlon, null, 6.0), "historical scenario director starts from the source timeline")
 	director.advance(0.0)
-	_check(director.modeled_shots_fired == 13, "opening fire beat emits the documented 13-round modeled burst")
-	_check(director.beat_log[0].get("event_id", "") == "phase_1_opening_fire", "opening fire is the first historical beat")
-	_check(director.beat_log[0].get("result", "") == "MODELED FIRE", "opening fire is labeled as modeled rather than factual")
+	_check(platt_starting_ammo - platt.current_ammo == 1, "opening fire starts with one shot at the relative anchor")
+	_check(director.beat_log[0].get("result", "") == "FIRE SCHEDULED", "opening cadence is logged as modeled, not as historical shot timing")
+	director.advance(0.5)
+	_check(platt_starting_ammo - platt.current_ammo == 2, "opening shots use spaced beats rather than a same-tick burst")
+	director.advance(3.62)
+	_check(platt_starting_ammo - platt.current_ammo == 7, "first in-car string ends before the pause")
+	director.advance(2.82)
+	_check(platt_starting_ammo - platt.current_ammo == 7, "modeled pause holds fire between strings")
+	director.advance(0.011)
+	_check(platt_starting_ammo - platt.current_ammo == 8, "second string starts after a modeled pause")
+	director.advance(3.73)
+	_check(platt_starting_ammo - platt.current_ammo == 13, "all 13 reconstructed opening rounds resolve on the modeled cadence")
+	var opening_fire_beat: Dictionary = {}
+	for beat: Dictionary in director.beat_log:
+		if beat.get("event_id", "") == "phase_1_opening_fire" and beat.get("result", "") == "MODELED FIRE":
+			opening_fire_beat = beat
+			break
+	_check(not opening_fire_beat.is_empty(), "opening fire completion is labeled as modeled rather than factual")
+	_check(
+		is_equal_approx(float(opening_fire_beat.get("cadence_duration_seconds", -1.0)), 64.08),
+		"opening fire log records the modeled cadence duration"
+	)
 	_check(
 		manauzzi.current_health < manauzzi.profile.starting_health,
 		"modeled historical fire applies damage to non-player targets"
 	)
-	director.advance(0.26)
 	_check(manauzzi.bleed_timer > 0.0, "sourced historical wound state reaches a non-player actor")
 	var wound_beat: Dictionary = {}
 	for beat: Dictionary in director.beat_log:
@@ -1326,7 +1378,17 @@ func _test_historical_scenario_director() -> void:
 		not hanlon.simulation_clock_controlled,
 		"selected historical actor keeps its live player clock"
 	)
-	director.advance(5.0)
+	director.advance((75.0 - director.historical_time) / director.timeline_speed)
+	_check(matix.current_state == Actor.ActorState.MOVING, "Matix begins his delayed crawl-out after recovering")
+	_check(matix.move_footstep_style == "crawl", "historical scenario plays Matix's crawl-out style")
+	_check(
+		is_equal_approx(
+			matix.move_duration,
+			matix.move_path_distance / (matix.movement_speed() * 0.55)
+		),
+		"historical scenario applies Matix's slower modeled crawl pace"
+	)
+	director.advance(40.0)
 	_check(not director.is_running, "historical scenario reaches the documented timeline endpoint")
 	_check(director.modeled_shots_fired >= 13, "modeled fire count remains visible across the encounter")
 	mission_root.queue_free()

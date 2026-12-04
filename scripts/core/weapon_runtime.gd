@@ -20,11 +20,16 @@ var reload_remaining: float = 0.0
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
-func configure(actor: Actor, seed_value: int = 1986, reset_magazine: bool = false) -> void:
+func configure(
+		actor: Actor,
+		seed_value: int = 1986,
+		reset_magazine: bool = false,
+		allow_profile_fallback: bool = true
+) -> void:
 	if actor == null:
 		return
 	weapon = actor.current_weapon
-	if weapon == null and actor.profile != null:
+	if weapon == null and actor.profile != null and allow_profile_fallback:
 		weapon = actor.profile.starting_weapon
 	ammo = actor.current_ammo
 	if weapon != null and (reset_magazine or ammo <= 0):

@@ -107,6 +107,22 @@ record. It estimates:
 His reconstructed order is used for the timeline, but his shot-level attributions
 remain analytical conclusions rather than direct observations.
 
+For Phase I, Anderson reconstructs Platt firing 13 Mini-14 rounds from the
+Monte Carlo, in sequence across Manauzzi, McNeill's approaching car, McNeill,
+and Mireles. The FBI ballistics account attributes 40 Mini-14 rounds to Platt
+over the full encounter; it does not supply a shot-by-shot timing breakdown.
+The playable historical scenario therefore models the 13-round sequence as
+seven shots, a pause, and six more shots with uneven intervals across 64.08
+timeline seconds. At the director's default 6x playback, this appears as
+0.48-0.96 seconds between shots, a 2.83-second pause, and a total volley lasting
+10.68 seconds. Those offsets are deterministic animation choices, not
+historical timestamps. The broader Phase I remains approximately one minute,
+with Platt's exit beginning at T:65 to represent the estimated several-second
+transition after it. The playable reconstruction has Matix recover at T:70 and
+begin a slower crawl-out at T:75, ten timeline seconds after Platt's exit starts.
+That delay and 0.55 movement-speed multiplier are modeled, not sourced; at the
+director's default 6x playback, the crawl-out begins about 1.67 seconds later.
+
 Source:
 `https://holtz.org/Library/Social%20Science/History/Atomic%20Age/FBI%20Miami%201986%20shootout.htm`
 
@@ -121,16 +137,17 @@ The simulation timeline uses this conservative order:
 5. McNeill fires across Manauzzi's hood and is credited with striking Matix in
    the head and neck.
 6. Platt exits through the passenger-side window (**CORROBORATED** by one secondary account; Sources A and B do not specify a side), then follows the **MODELED** route onto the Cutlass roof and across its hood. The former driver-side route is retained only as a **MODELED** alternative.
-7. Platt fires toward Risner and Orrantia across the street.
-8. Hanlon and Mireles cross toward the fight.
-9. Platt attacks Grogan and Dove's vehicle from the passenger side, killing
+7. Matix regains consciousness at T:70 and begins a slow, **MODELED** crawl-out at T:75, ten timeline seconds after Platt's exit begins. The driver-side exit route is **DISPUTED**; the exact timing and speed are not established by the sources. He takes no further modeled combat actions before the later Buick approach.
+8. Platt fires toward Risner and Orrantia across the street.
+9. Hanlon and Mireles cross toward the fight.
+10. Platt attacks Grogan and Dove's vehicle from the passenger side, killing
    Grogan and Dove and wounding Hanlon.
-10. Mireles fires the Remington 870 toward the suspects; Anderson credits the
+11. Mireles fires the Remington 870 toward the suspects; Anderson credits the
     first blast with Platt's foot wounds.
-11. **MODELED authored order:** Matix enters Grogan and Dove's Buick, then Platt joins him, both at T:180. Entry order is **DISPUTED**: LMGFL describes Matix already in the FBI car before Platt joins him; Officer.com says Platt entered first and Matix joined him.
-12. Mireles rises, draws his revolver, advances roughly 15 feet, and fires six
+12. **MODELED authored order:** Matix makes his only later movement, approaching Grogan and Dove's Buick at T:180 before Platt joins him. Entry order is **DISPUTED**: LMGFL describes Matix already in the FBI car before Platt joins him; Officer.com says Platt entered first and Matix joined him.
+13. Mireles rises, draws his revolver, advances roughly 15 feet, and fires six
     rounds.
-13. Both suspects are killed and the gunfight ends.
+14. Both suspects are killed and the gunfight ends.
 
 ## How the offsets were chosen
 
@@ -141,12 +158,17 @@ clock readings.
 
 - The first-gunfire anchor has **high confidence** as a relative anchor.
 - Intermediate second-level offsets have **low confidence**.
+- The 13-round count is Anderson's reconstruction; the playable shot cadence is
+  explicitly **MODELED** because neither Anderson nor the FBI provides
+  individual shot timestamps.
 - Disputed claims carry `disputed = true`.
 - The Mini-14 opening burst is marked disputed because the FBI report and
   Anderson chronology attribute it to Platt, while the Herald reconstruction
   attributed the Mini-14 to Matix.
 - Matix's forearm wound and Mireles's shotgun injury timing carry dispute
   flags because they depend on analytical shooter or injury attribution.
+- Matix's T:70 recovery, T:75 crawl-out, and 0.55 movement-speed multiplier are
+  explicit animation choices; no source timestamps his recovery or exit.
 
 The timeline encodes seventeen executable events and keeps three annotations.
 Executables carry only sourced actions: MOVE_TO placements, WEAPON_TRANSITION

@@ -34,6 +34,7 @@ const HEAD_BODY_TOP: float = 1.62
 const DEATH_FALL_DURATION: float = 0.28
 const DEATH_FALL_ANGLE: float = PI * 0.5
 const FACE_TRAVEL_ALIGNMENT_DISTANCE: float = 0.75
+const RUN_MOVEMENT_SPEED_MULTIPLIER: float = 1.6
 
 static var _random_generator: RandomNumberGenerator = null
 
@@ -504,7 +505,8 @@ func move_along(
 		stand_after_waypoint_index: int = -1,
 		arrive_seated: bool = false,
 		face_travel_direction: bool = false,
-		footstep_style: String = "walk"
+		footstep_style: String = "walk",
+		movement_speed_multiplier: float = 1.0
 ) -> bool:
 	if current_state == ActorState.INCAPACITATED or current_state == ActorState.DEAD:
 		return false
@@ -523,7 +525,9 @@ func move_along(
 		if current_state != ActorState.WOUNDED:
 			current_state = ActorState.IDLE
 		return true
-	var speed: float = movement_speed()
+	var speed: float = movement_speed() * clampf(movement_speed_multiplier, 0.1, 2.0)
+	if footstep_style == "run":
+		speed *= RUN_MOVEMENT_SPEED_MULTIPLIER
 	move_start_position = global_position
 	move_target_position = destination
 	move_path = route
