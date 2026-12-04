@@ -38,7 +38,8 @@ enum CompanionPhase {
 const WINDOW_THROUGH_POSITION: Vector3 = CrashGeometry.SUBJECT_PASSENGER_WINDOW_POSITION
 const WINDOW_CLEAR_POSITION: Vector3 = CrashGeometry.SUBJECT_CUTLASS_ROOF_ENTRY_POSITION
 const WINDOW_EXIT_POSITION: Vector3 = CrashGeometry.SUBJECT_CUTLASS_ROOF_EXIT_POSITION
-const WINDOW_EXIT_DELAY: float = 0.85
+const WINDOW_EXIT_SEGMENT_DURATION: float = 0.70
+const WINDOW_EXIT_DURATION_SECONDS: float = WINDOW_EXIT_SEGMENT_DURATION * 4.0
 const VAULT_START_POSITION: Vector3 = CrashGeometry.SUBJECT_VAULT_START_POSITION
 const VAULT_END_POSITION: Vector3 = CrashGeometry.SUBJECT_VAULT_END_POSITION
 const COVER_POSITION: Vector3 = Vector3(19.5, 0.0, -18.0)
@@ -48,8 +49,23 @@ const MOVEMENT_LOG_INTERVAL: float = 0.75
 const OPPONENT_IDS: Array[String] = ["benjamin_grogan", "jerry_dove"]
 const SUBJECT_IDS: Array[String] = ["michael_platt", "william_matix"]
 const PLATT_ACTOR_ID: String = "michael_platt"
-const SUPPRESSION_ROUND_COUNT: int = 13
+const FIRST_SUPPRESSION_BURST_COUNT: int = 8
+const SECOND_SUPPRESSION_BURST_COUNT: int = 6
+const SUPPRESSION_ROUND_COUNT: int = FIRST_SUPPRESSION_BURST_COUNT + SECOND_SUPPRESSION_BURST_COUNT
 const SUPPRESSION_ROUND_INTERVAL: float = 0.12
+const INTER_BURST_PAUSE_SECONDS: float = 2.5
+const FIRST_SUPPRESSION_BURST_DURATION_SECONDS: float = \
+	(FIRST_SUPPRESSION_BURST_COUNT - 1) * SUPPRESSION_ROUND_INTERVAL
+const SECOND_SUPPRESSION_BURST_DURATION_SECONDS: float = \
+	(SECOND_SUPPRESSION_BURST_COUNT - 1) * SUPPRESSION_ROUND_INTERVAL
+const SUPPRESSION_SEQUENCE_DURATION_SECONDS: float = \
+	FIRST_SUPPRESSION_BURST_DURATION_SECONDS \
+	+ INTER_BURST_PAUSE_SECONDS \
+	+ SECOND_SUPPRESSION_BURST_DURATION_SECONDS
+const COMPANION_TRAVERSAL_DURATION_SECONDS: float = \
+	SUPPRESSION_SEQUENCE_DURATION_SECONDS \
+	+ WINDOW_EXIT_DURATION_SECONDS \
+	+ 0.20 + 0.34 + 0.38 + 0.50
 const SUPPRESSION_TARGET_IDS: Array[String] = ["richard_manauzzi", "gordon_mcneill"]
 const OPPONENT_REPORT_INTERVAL: int = 25
 const PLAYER_REPORT_INTERVAL: int = 10
@@ -138,11 +154,31 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_sce
 		return false
 	_last_logged_position = selected_actor.global_position
 	_record("START: %s enters a separate live tactical run." % _actor_name(selected_actor))
-	if selected_actor.current_weapon == null and selected_actor.profile != null:
+	var selected_occupant: SceneOccupant = CrashRoster.find_occupant(
+		CrashRoster.build_occupants(),
+		selected_actor.profile.actor_id if selected_actor.profile != null else ""
+	)
+	var selected_actor_disarmed_by_crash: bool = selected_occupant != null \
+		and selected_occupant.disarmed_by_crash
+	if selected_actor_disarmed_by_crash and selected_actor.profile != null:
+		selected_actor.current_weapon = selected_actor.profile.backup_weapon
+		selected_actor.current_ammo = selected_actor.current_weapon.magazine_size \
+			if selected_actor.current_weapon != null else 0
+		selected_actor.sync_visual_state()
+		if selected_actor.current_weapon == null:
+			_record("HISTORICAL LOADOUT: %s remains unarmed after the crash." % _actor_name(selected_actor))
+		else:
+			_record("MODELED LOADOUT: assigned %s for tactical play." % _weapon_name())
+	elif selected_actor.current_weapon == null and selected_actor.profile != null:
 		selected_actor.current_weapon = selected_actor.profile.starting_weapon
 		selected_actor.current_ammo = selected_actor.current_weapon.magazine_size if selected_actor.current_weapon != null else 0
 		_record("MODELED LOADOUT: assigned %s for tactical play." % _weapon_name())
-	_weapon.configure(selected_actor, 1986, true)
+	_weapon.configure(
+		selected_actor,
+		1986,
+		true,
+		not selected_actor_disarmed_by_crash or selected_actor.current_weapon != null
+	)
 	selected_actor.current_ammo = _weapon.ammo
 	_suppression_target = _find_suppression_target(actors)
 	_prepare_objective_subjects(actors)
@@ -356,19 +392,22 @@ func request_window_exit() -> bool:
 	var tween: Tween = create_tween()
 	_active_tween = tween
 	_record("SUPPRESSION: Platt fires from the stopped Monte Carlo at nearby agents before exiting.")
-	for _round: int in range(SUPPRESSION_ROUND_COUNT):
-		tween.tween_callback(_fire_suppression_round.bind(selected_actor, _weapon, true))
-		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
+	_record("SUPPRESSION BURSTS: %d rounds, %.1f-second pause, then %d rounds." % [
+		FIRST_SUPPRESSION_BURST_COUNT,
+		INTER_BURST_PAUSE_SECONDS,
+		SECOND_SUPPRESSION_BURST_COUNT,
+	])
+	_queue_suppression_bursts(tween, selected_actor, _weapon, true)
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_callback(Callable(selected_actor, "set_climb_style").bind("window_exit"))
-	tween.tween_property(selected_actor, "global_position", passenger_seat_position, 0.35)
-	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.0, 0.35, 0.35)
-	tween.tween_property(selected_actor, "global_position", WINDOW_THROUGH_POSITION, 0.35)
-	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.35, 1.0, 0.35)
-	tween.tween_property(selected_actor, "global_position", WINDOW_CLEAR_POSITION, 0.35)
-	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 1.0, 0.25, 0.35)
-	tween.tween_property(selected_actor, "global_position", WINDOW_EXIT_POSITION, 0.35)
-	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.25, 0.0, 0.35)
+	tween.tween_property(selected_actor, "global_position", passenger_seat_position, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.0, 0.35, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.tween_property(selected_actor, "global_position", WINDOW_THROUGH_POSITION, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.35, 1.0, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.tween_property(selected_actor, "global_position", WINDOW_CLEAR_POSITION, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 1.0, 0.25, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.tween_property(selected_actor, "global_position", WINDOW_EXIT_POSITION, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.parallel().tween_method(Callable(selected_actor, "set_climb_progress"), 0.25, 0.0, WINDOW_EXIT_SEGMENT_DURATION)
 	tween.tween_callback(_finish_window_exit)
 	return true
 
@@ -531,6 +570,11 @@ func _prepare_companion_platt(actors: Array[Actor]) -> void:
 	_suppression_target = _find_suppression_target(actors)
 	_companion_suppression_runtime.configure(platt, 1986, true)
 	_record("COMPANION SUPPRESSION: Platt fires from the Monte Carlo before attempting his exit.")
+	_record("COMPANION BURSTS: %d rounds, %.1f-second pause, then %d rounds." % [
+		FIRST_SUPPRESSION_BURST_COUNT,
+		INTER_BURST_PAUSE_SECONDS,
+		SECOND_SUPPRESSION_BURST_COUNT,
+	])
 	_record("COMPANION: Platt automatically suppresses from the Monte Carlo before his escape route begins.")
 	_start_companion_traversal(platt)
 
@@ -671,20 +715,18 @@ func _queue_companion_traversal(
 ) -> bool:
 	if tween == null or not tween.is_valid() or platt == null:
 		return false
-	for _round: int in range(SUPPRESSION_ROUND_COUNT):
-		tween.tween_callback(_fire_suppression_round.bind(platt, _companion_suppression_runtime, false))
-		tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
+	_queue_suppression_bursts(tween, platt, _companion_suppression_runtime, false)
 	tween.tween_callback(_show_blocked_door_feedback)
 	tween.tween_callback(_start_companion_window_exit.bind(platt))
 	tween.tween_callback(Callable(platt, "set_climb_style").bind("window_exit"))
-	tween.tween_property(platt, "global_position", passenger_seat_position, 0.35)
-	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.0, 0.35, 0.35)
-	tween.tween_property(platt, "global_position", WINDOW_THROUGH_POSITION, 0.35)
-	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.35, 1.0, 0.35)
-	tween.tween_property(platt, "global_position", WINDOW_CLEAR_POSITION, 0.35)
-	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 1.0, 0.25, 0.35)
-	tween.tween_property(platt, "global_position", WINDOW_EXIT_POSITION, 0.35)
-	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.25, 0.0, 0.35)
+	tween.tween_property(platt, "global_position", passenger_seat_position, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.0, 0.35, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.tween_property(platt, "global_position", WINDOW_THROUGH_POSITION, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.35, 1.0, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.tween_property(platt, "global_position", WINDOW_CLEAR_POSITION, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 1.0, 0.25, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.tween_property(platt, "global_position", WINDOW_EXIT_POSITION, WINDOW_EXIT_SEGMENT_DURATION)
+	tween.parallel().tween_method(Callable(platt, "set_climb_progress"), 0.25, 0.0, WINDOW_EXIT_SEGMENT_DURATION)
 	tween.tween_callback(_finish_companion_window_exit.bind(platt))
 	tween.tween_property(platt, "global_position", VAULT_START_POSITION, 0.20)
 	tween.tween_callback(Callable(platt, "set_climb_style").bind("hood_vault"))
@@ -696,6 +738,30 @@ func _queue_companion_traversal(
 	tween.tween_property(platt, "global_position", COVER_POSITION, 0.50)
 	tween.tween_callback(_finish_companion_traversal.bind(platt))
 	return true
+
+
+func _queue_suppression_bursts(
+		tween: Tween,
+		actor: Actor,
+		runtime: WeaponRuntime,
+		player_side: bool
+) -> void:
+	_queue_suppression_burst(tween, actor, runtime, player_side, FIRST_SUPPRESSION_BURST_COUNT)
+	tween.tween_interval(INTER_BURST_PAUSE_SECONDS)
+	_queue_suppression_burst(tween, actor, runtime, player_side, SECOND_SUPPRESSION_BURST_COUNT)
+
+
+func _queue_suppression_burst(
+		tween: Tween,
+		actor: Actor,
+		runtime: WeaponRuntime,
+		player_side: bool,
+		round_count: int
+) -> void:
+	for round_index: int in range(round_count):
+		tween.tween_callback(_fire_suppression_round.bind(actor, runtime, player_side))
+		if round_index < round_count - 1:
+			tween.tween_interval(SUPPRESSION_ROUND_INTERVAL)
 
 
 func _start_companion_window_exit(platt: Actor) -> void:

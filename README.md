@@ -42,13 +42,14 @@ The crash sequence is a **keyframed animation**, not a physics simulation. The b
 - An overview-only historical baseline replay that leaves the canonical event log intact
 - A deterministic tactical reset to the cached gunfight opening state, with the canonical timeline paused
 - A Historical Scenario director that reuses the source timeline, applies supported non-player beats, models representative firing volleys, and logs player-controlled or skipped beats as divergences
+- Historical Scenario models Anderson's reconstructed 13-round in-car sequence as an uneven 7+6 volley across 64.08 timeline seconds; at the director's default 6x playback this yields 0.48-0.96-second shot gaps, a 2.83-second pause, and a 10.68-second volley, all explicitly modeled rather than sourced
 - A restrained live divergence HUD that temporarily identifies historical beats altered during Historical Scenario play
 - One controllable participant, live opposing targets with raycast fire, reload, and collision-backed modeled cover that blocks AI hits without silencing AI fire
 - A suppressive-fire model in the tactical branch: both the player and the AI fire dispersed rounds in bursts, the AI keeps firing at a target's last known position while it is behind cover, and the HUD reports rounds fired and hits landed for each side
-- A deterministic Platt companion route for non-Platt roles: 13-round vehicle suppression burst, CORROBORATED pinned driver door with MODELED Manauzzi-side adjacency, CORROBORATED passenger-side window exit, MODELED climb onto the Cutlass roof and hood, and fender cover advance
+- A deterministic Platt companion route for non-Platt roles: modeled 8-round vehicle burst, 2.5-second pause, then 6 more rounds; CORROBORATED pinned driver door with MODELED Manauzzi-side adjacency; CORROBORATED passenger-side window exit animated over 2.8 seconds; MODELED climb onto the Cutlass roof and hood, and fender cover advance
 - Combat presentation feedback layered over existing combat outcomes: escalating crash shake, first-person camera wobble, wound tint/tilt, cover-hit flashes, and positional gunfire/impact audio
 - An audio-intensity controller that briefly ducks the master mix, low-passes SFX and ambience during nearby volleys, and plays a decaying tinnitus tone after close impacts or rifle fire; this changes presentation only
-- Existing AI burst cadence and shot resolution remain unchanged; visible aim posture tracks line of sight, while cover impacts, suppression flashes, and nearby incoming fire add feedback without changing hit or divergence outcomes
+- Opposing-agent AI burst cadence and shot resolution remain unchanged; visible aim posture tracks line of sight, while cover impacts, suppression flashes, and nearby incoming fire add feedback without changing hit or divergence outcomes
 - A separate intervention log for movement checkpoints, shots, reloads, and any modeled loadout override
 - Fixed-damage tactical hits and explicit miss/cover-block outcomes; this is not yet the ballistic or multi-barrier model
 - Tactical volume is modeled, not validated: the roughly 131-145 round count in FBI-1 is a sourced figure, but the tactical branch reaches that volume through an approximate burst cadence and dispersion cone rather than a source-governed account of who fired what

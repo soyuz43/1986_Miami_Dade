@@ -36,6 +36,7 @@ func _run() -> void:
 	_validate_event_data(timeline)
 	_validate_mireles_final_advance(timeline)
 	_validate_authored_routes(timeline)
+	_validate_run_movement_speed()
 	_validate_subject_escape_order(timeline)
 	_simulate_full_timeline(manager, timeline)
 	_finish()
@@ -175,14 +176,44 @@ func _validate_authored_routes(timeline: TimelineData) -> void:
 			"Hanlon and Mireles cross together at T:95"
 		)
 
-	var matix_crawl: TimelineEvent = routes_by_id.get("phase_4_matix_crawls_from_patient") as TimelineEvent
+	var matix_crawl: TimelineEvent = routes_by_id.get("phase_2_matix_crawls_from_vehicle") as TimelineEvent
 	_check(matix_crawl != null, "timeline includes Matix's crawl route")
 	if matix_crawl != null:
 		var crawl_waypoints: Variant = matix_crawl.parameters.get("waypoints", [])
 		_check(matix_crawl.actor_id == "william_matix", "crawl route belongs to Matix")
-		_check(is_equal_approx(matix_crawl.timestamp_seconds, 150.0), "Matix's crawl starts at T:150")
+		_check(is_equal_approx(matix_crawl.timestamp_seconds, 75.0), "Matix's crawl starts at T:75")
 		_check(crawl_waypoints is Array and (crawl_waypoints as Array).size() == 5, "Matix's crawl retains its five waypoints")
 		_check(matix_crawl.parameters.get("movement_style", "") == "crawl", "Matix's route uses crawl footstep audio")
+		_check(is_equal_approx(float(matix_crawl.parameters.get("movement_speed_multiplier", 1.0)), 0.55), "Matix's crawl uses the modeled slower pace")
+
+	var manauzzi_cover: TimelineEvent = routes_by_id.get("phase_1_manauzzi_cover") as TimelineEvent
+	_check(manauzzi_cover != null, "timeline includes Manauzzi's west-wall cover route")
+	if manauzzi_cover != null:
+		_check(manauzzi_cover.actor_id == "richard_manauzzi", "west-wall route belongs to Manauzzi")
+		_check(is_equal_approx(manauzzi_cover.timestamp_seconds, 15.0), "Manauzzi moves to cover during the opening exchange")
+		_check(manauzzi_cover.parameters.get("movement_style", "") == "run", "Manauzzi runs to the wall")
+		_check(manauzzi_cover.source_note.contains("unarmed"), "Manauzzi's cover route records his unarmed state")
+
+
+func _validate_run_movement_speed() -> void:
+	var runner: Actor = Actor.new()
+	var runner_profile: ActorProfile = ActorProfileRegistry.get_profile("richard_manauzzi").duplicate() as ActorProfile
+	runner_profile.actor_id = "verifier_run_speed_probe"
+	runner.profile = runner_profile
+	add_child(runner)
+	var destination: Vector3 = Vector3(4.0, 0.0, 0.0)
+	var expected_duration: float = destination.length() / (
+		runner.movement_speed() * Actor.RUN_MOVEMENT_SPEED_MULTIPLIER
+	)
+	_check(
+		runner.move_along(destination, [], -1, false, false, "run"),
+		"run movement starts through the shared actor movement path"
+	)
+	_check(
+		is_equal_approx(runner.move_duration, expected_duration),
+		"run movement uses the faster authored pace"
+	)
+	runner.free()
 
 
 func _validate_subject_escape_order(timeline: TimelineData) -> void:
@@ -191,12 +222,13 @@ func _validate_subject_escape_order(timeline: TimelineData) -> void:
 		events_by_id[event.event_id] = event
 	var platt_exit: TimelineEvent = events_by_id.get("phase_2_platt_window_hood_cover", null) as TimelineEvent
 	var matix_incapacitated: TimelineEvent = events_by_id.get("phase_1_matix_incapacitated", null) as TimelineEvent
-	var matix_recovers: TimelineEvent = events_by_id.get("phase_4_matix_regains_consciousness", null) as TimelineEvent
-	var matix_exit: TimelineEvent = events_by_id.get("phase_4_matix_crawls_from_patient", null) as TimelineEvent
+	var matix_recovers: TimelineEvent = events_by_id.get("phase_2_matix_regains_consciousness", null) as TimelineEvent
+	var matix_exit: TimelineEvent = events_by_id.get("phase_2_matix_crawls_from_vehicle", null) as TimelineEvent
 	var matix_enters_buick: TimelineEvent = events_by_id.get("phase_4_suspects_enter_buick", null) as TimelineEvent
 	_check(platt_exit != null, "replay includes Platt's explicit window, hood, and cover route")
 	_check(matix_incapacitated != null and matix_recovers != null and matix_exit != null, "replay includes Matix's incapacitation, recovery, and crawl-out")
 	if platt_exit != null:
+		_check(is_equal_approx(platt_exit.timestamp_seconds, 65.0), "Platt's exit route begins at T:65")
 		var waypoints: Array = platt_exit.parameters.get("waypoints", [])
 		_check(waypoints.size() >= 5 and (waypoints[0] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_PASSENGER_SEAT_POSITION), "Platt's route starts at the passenger-seat position")
 		_check(waypoints.size() >= 5 and (waypoints[1] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_PASSENGER_WINDOW_POSITION), "Platt's route reaches the corroborated passenger-side window")
@@ -210,9 +242,10 @@ func _validate_subject_escape_order(timeline: TimelineData) -> void:
 		var matix_waypoints: Array = matix_exit.parameters.get("waypoints", [])
 		_check(matix_waypoints.size() >= 4 and (matix_waypoints[1] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_DRIVER_WINDOW_LIFT_POSITION), "Matix rises vertically before crossing into the wedged vehicle's occupied side")
 		_check(matix_waypoints.size() >= 5 and (matix_waypoints[2] as Vector3).is_equal_approx(CrashGeometry.SUBJECT_DRIVER_WINDOW_POSITION), "Matix crosses the driver-side window while elevated above the neighboring vehicle")
-	if matix_incapacitated != null and matix_recovers != null and matix_exit != null and matix_enters_buick != null:
+	if platt_exit != null and matix_incapacitated != null and matix_recovers != null and matix_exit != null and matix_enters_buick != null:
 		_check(matix_incapacitated.timestamp_seconds < matix_recovers.timestamp_seconds, "Matix recovers after being incapacitated")
 		_check(matix_recovers.timestamp_seconds < matix_exit.timestamp_seconds, "Matix crawls out after regaining consciousness")
+		_check(matix_exit.timestamp_seconds > platt_exit.timestamp_seconds and matix_exit.timestamp_seconds - platt_exit.timestamp_seconds <= 15.0, "Matix starts his slower exit within 15 timeline seconds of Platt")
 		_check(matix_exit.timestamp_seconds < matix_enters_buick.timestamp_seconds, "Matix reaches the Buick after crawling from the Monte Carlo")
 
 
@@ -283,7 +316,7 @@ func _verify_authored_route_playback(
 	var route_ids: Array[String] = [
 		"phase_3_hanlon_mireles_cross",
 		"phase_3_mireles_cross",
-		"phase_4_matix_crawls_from_patient",
+		"phase_2_matix_crawls_from_vehicle",
 		"phase_4_mireles_final_advance",
 	]
 	for route_id: String in route_ids:
@@ -304,8 +337,11 @@ func _verify_authored_route_playback(
 			continue
 		_check(mover.move_duration > 0.0, "%s starts movement during timeline playback" % route_id)
 		_check(mover.move_face_travel_direction, "%s applies travel-facing at runtime" % route_id)
-		if route_id == "phase_4_matix_crawls_from_patient":
+		if route_id == "phase_2_matix_crawls_from_vehicle":
 			_check(mover.move_footstep_style == "crawl", "Matix's live route uses crawl footstep audio")
+			var speed_multiplier: float = float(route.parameters.get("movement_speed_multiplier", 1.0))
+			var expected_duration: float = mover.move_path_distance / (mover.movement_speed() * speed_multiplier)
+			_check(is_equal_approx(mover.move_duration, expected_duration), "Matix's crawl applies its modeled movement-speed multiplier")
 		if mover.move_duration <= 0.0:
 			continue
 		manager.advance(mover.move_duration + 0.05)

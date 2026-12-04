@@ -141,13 +141,15 @@ func execute_event(event: TimelineEvent) -> String:
 						return "INVALID_PATH"
 					face_travel_direction = facing_value
 				var movement_style: String = str(event.parameters.get("movement_style", "walk"))
+				var movement_speed_multiplier: float = float(event.parameters.get("movement_speed_multiplier", 1.0))
 				if not actor.move_along(
 					destination,
 					waypoints,
 					stand_after_waypoint,
 					arrive_seated,
 					face_travel_direction,
-					movement_style
+					movement_style,
+					movement_speed_multiplier
 				):
 					return "MOVE_SKIPPED"
 				print("[T:%.2f] %s MOVE_TO -> %s via %d waypoint(s)." % [

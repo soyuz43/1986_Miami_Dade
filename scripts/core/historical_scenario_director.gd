@@ -19,7 +19,7 @@ const FIRE_BEATS: Dictionary = {
 		"shooter": "michael_platt",
 		"targets": ["richard_manauzzi", "gordon_mcneill", "edmundo_mireles"],
 		"rounds": 13,
-		"detail": "Modeled representation of the reported opening Mini-14 burst; hit outcomes remain simulated.",
+		"detail": "Modeled representation of Anderson's reconstructed 13-round in-car sequence; exact timing and hit outcomes remain modeled.",
 	},
 	"phase_1_matix_shotgun": {
 		"shooter": "william_matix",
@@ -72,6 +72,7 @@ var modeled_hits_landed: int = 0
 
 var _events: Array[TimelineEvent] = []
 var _event_cursor: int = 0
+var _pending_fire_beats: Array[Dictionary] = []
 var _actors_by_id: Dictionary = {}
 var _authored_terminal_actor_ids: Dictionary = {}
 var _active_reactions_by_actor: Dictionary = {}
@@ -95,6 +96,7 @@ func start(
 	modeled_hits_landed = 0
 	beat_log.clear()
 	_event_cursor = 0
+	_pending_fire_beats.clear()
 	_actors_by_id.clear()
 	_authored_terminal_actor_ids.clear()
 	_active_reactions_by_actor.clear()
@@ -125,19 +127,28 @@ func advance(delta: float) -> void:
 		return
 	scenario_elapsed += maxf(delta, 0.0)
 	var target_historical_time: float = scenario_elapsed * timeline_speed
-	while _event_cursor < _events.size():
-		var event: TimelineEvent = _events[_event_cursor]
-		var event_time: float = maxf(event.timestamp_seconds, historical_time)
-		if event_time > target_historical_time:
+	while true:
+		var event: TimelineEvent = null
+		var event_time: float = INF
+		if _event_cursor < _events.size():
+			event = _events[_event_cursor]
+			event_time = maxf(event.timestamp_seconds, historical_time)
+		var shot_time: float = _next_pending_fire_time()
+		if event_time > target_historical_time and shot_time > target_historical_time:
 			break
-		_advance_non_player_actors(event_time - historical_time)
-		historical_time = event_time
-		_event_cursor += 1
-		_resolve_event(event)
+		if shot_time <= event_time:
+			_advance_non_player_actors(shot_time - historical_time)
+			historical_time = shot_time
+			_resolve_pending_fire_at_current_time()
+		else:
+			_advance_non_player_actors(event_time - historical_time)
+			historical_time = event_time
+			_event_cursor += 1
+			_resolve_event(event)
 	if target_historical_time > historical_time:
 		_advance_non_player_actors(target_historical_time - historical_time)
 		historical_time = target_historical_time
-	if _event_cursor >= _events.size():
+	if _event_cursor >= _events.size() and _pending_fire_beats.is_empty():
 		is_running = false
 		scenario_completed.emit()
 
@@ -421,45 +432,181 @@ func _resolve_fire_beat(event: TimelineEvent) -> void:
 	var round_count: int = maxi(int(config.get("rounds", 1)), 1)
 	var runtime: WeaponRuntime = WeaponRuntime.new()
 	runtime.configure(shooter, _seed_for_event(event, shooter_id), true)
+	if event.parameters.has("shot_offsets_seconds"):
+		_queue_timed_fire_beat(event, config, shooter, living_targets, runtime, round_count)
+		return
 	var shots_fired: int = 0
 	var hits_landed: int = 0
 	for round_index: int in range(round_count):
 		var target: Actor = living_targets[round_index % living_targets.size()]
 		runtime.tick(1.0)
-		if not runtime.try_fire():
+		var shot_result: Dictionary = _fire_modeled_round(shooter, target, runtime)
+		if not bool(shot_result.get("fired", false)):
 			continue
 		shots_fired += 1
-		modeled_shots_fired += 1
-		shooter.current_ammo = runtime.ammo
-		var origin: Vector3 = shooter.global_position + Vector3.UP * shooter.get_eye_height()
-		SoundEffects.play_gunshot(origin, runtime.weapon)
-		var target_position: Vector3 = target.global_position + Vector3.UP * (target.get_body_height() * 0.62)
-		shooter.trigger_fire_pose(target_position)
-		var direction: Vector3 = runtime.apply_spread((target_position - origin).normalized())
-		var result: LiveShotResult = ShotResolver.resolve(
-			shooter.get_world_3d(),
-			origin,
-			direction,
-			runtime.weapon,
-			_exclusions_for_actor(shooter),
-			ShotResolver.DEFAULT_RANGE,
-			target
-		)
-		if result.hit_success:
+		if bool(shot_result.get("hit", false)):
 			hits_landed += 1
-			modeled_hits_landed += 1
-			var damage_scale: float = MODELED_PLAYER_DAMAGE_SCALE \
-				if result.target_actor == selected_actor else 1.0
-			result.target_actor.take_damage(
-				result.damage * damage_scale,
-				result.hit_location
-			)
 	_emit_beats(event, "MODELED FIRE", "%s Fired %d modeled round(s); %d landed. %s" % [
 		_actor_display_name(shooter),
 		shots_fired,
 		hits_landed,
 		str(config.get("detail", "")),
 	])
+
+
+func _queue_timed_fire_beat(
+		event: TimelineEvent,
+		config: Dictionary,
+		shooter: Actor,
+		living_targets: Array[Actor],
+		runtime: WeaponRuntime,
+		round_count: int
+) -> void:
+	var offset_values: Variant = event.parameters.get("shot_offsets_seconds", [])
+	if not (offset_values is Array) or (offset_values as Array).size() != round_count:
+		divergence_count += 1
+		_emit_beats(event, "SKIPPED", "The modeled firing cadence does not match its round count.")
+		return
+	var shot_offsets: Array[float] = []
+	var previous_offset: float = -1.0
+	for offset_value: Variant in offset_values as Array:
+		var offset: float = float(offset_value)
+		if offset < 0.0 or offset < previous_offset:
+			divergence_count += 1
+			_emit_beats(event, "SKIPPED", "The modeled firing cadence has invalid shot offsets.")
+			return
+		shot_offsets.append(offset)
+		previous_offset = offset
+	_pending_fire_beats.append({
+		"event": event,
+		"config": config,
+		"shooter": shooter,
+		"targets": living_targets,
+		"runtime": runtime,
+		"start_time": historical_time,
+		"shot_offsets": shot_offsets,
+		"next_shot_index": 0,
+		"last_shot_offset": -1.0,
+		"shots_fired": 0,
+		"hits_landed": 0,
+		"round_count": round_count,
+	})
+	_emit_beats(
+		event,
+		"FIRE SCHEDULED",
+		"%d modeled rounds scheduled across %.1f timeline seconds; shot outcomes remain simulated." % [
+			round_count,
+			shot_offsets[-1],
+		],
+		{
+			"planned_shots": round_count,
+			"cadence_end_seconds": historical_time + shot_offsets[-1],
+			"source_note": event.source_note,
+		}
+	)
+
+
+func _next_pending_fire_time() -> float:
+	var next_shot_time: float = INF
+	for pending: Dictionary in _pending_fire_beats:
+		var offsets: Array = pending.get("shot_offsets", []) as Array
+		var shot_index: int = int(pending.get("next_shot_index", 0))
+		if shot_index >= offsets.size():
+			continue
+		var shot_time: float = float(pending.get("start_time", historical_time)) \
+			+ float(offsets[shot_index])
+		next_shot_time = minf(next_shot_time, shot_time)
+	return next_shot_time
+
+
+func _resolve_pending_fire_at_current_time() -> void:
+	for pending_index: int in range(_pending_fire_beats.size() - 1, -1, -1):
+		var pending: Dictionary = _pending_fire_beats[pending_index]
+		var offsets: Array = pending.get("shot_offsets", []) as Array
+		var shot_index: int = int(pending.get("next_shot_index", 0))
+		if shot_index >= offsets.size():
+			continue
+		var shot_time: float = float(pending.get("start_time", historical_time)) \
+			+ float(offsets[shot_index])
+		if shot_time > historical_time + 0.0001:
+			continue
+		var event: TimelineEvent = pending.get("event") as TimelineEvent
+		var shooter: Actor = pending.get("shooter") as Actor
+		var targets: Array = pending.get("targets", []) as Array
+		var runtime: WeaponRuntime = pending.get("runtime") as WeaponRuntime
+		if shooter == null or shooter.current_state in [Actor.ActorState.INCAPACITATED, Actor.ActorState.DEAD]:
+			divergence_count += 1
+			_emit_beats(event, "SKIPPED", "The shooter could not complete the modeled firing sequence.")
+			_pending_fire_beats.remove_at(pending_index)
+			continue
+		if targets.is_empty():
+			divergence_count += 1
+			_emit_beats(event, "SKIPPED", "No modeled target remains for the firing sequence.")
+			_pending_fire_beats.remove_at(pending_index)
+			continue
+		var interval: float = float(offsets[shot_index]) - float(pending.get("last_shot_offset", -1.0))
+		runtime.tick(maxf(interval, 0.0))
+		var target: Actor = targets[shot_index % targets.size()] as Actor
+		var shot_result: Dictionary = _fire_modeled_round(shooter, target, runtime)
+		if bool(shot_result.get("fired", false)):
+			pending["shots_fired"] = int(pending.get("shots_fired", 0)) + 1
+			if bool(shot_result.get("hit", false)):
+				pending["hits_landed"] = int(pending.get("hits_landed", 0)) + 1
+		pending["last_shot_offset"] = float(offsets[shot_index])
+		pending["next_shot_index"] = shot_index + 1
+		if shot_index + 1 >= offsets.size():
+			var config: Dictionary = pending.get("config", {}) as Dictionary
+			var duration: float = float(offsets[shot_index])
+			_emit_beats(
+				event,
+				"MODELED FIRE",
+				"%s fired %d modeled round(s) over %.1f seconds; %d landed. %s" % [
+					_actor_display_name(shooter),
+					int(pending.get("shots_fired", 0)),
+					duration,
+					int(pending.get("hits_landed", 0)),
+					str(config.get("detail", "")),
+				],
+				{
+					"modeled_shots_fired": int(pending.get("shots_fired", 0)),
+					"modeled_hits_landed": int(pending.get("hits_landed", 0)),
+					"cadence_duration_seconds": duration,
+					"source_note": event.source_note,
+				}
+			)
+			_pending_fire_beats.remove_at(pending_index)
+		else:
+			_pending_fire_beats[pending_index] = pending
+
+
+func _fire_modeled_round(shooter: Actor, target: Actor, runtime: WeaponRuntime) -> Dictionary:
+	if shooter == null or target == null or runtime == null or not runtime.try_fire():
+		return {"fired": false, "hit": false}
+	modeled_shots_fired += 1
+	shooter.current_ammo = runtime.ammo
+	var origin: Vector3 = shooter.global_position + Vector3.UP * shooter.get_eye_height()
+	SoundEffects.play_gunshot(origin, runtime.weapon)
+	var target_position: Vector3 = target.global_position + Vector3.UP * (target.get_body_height() * 0.62)
+	shooter.trigger_fire_pose(target_position)
+	var direction: Vector3 = runtime.apply_spread((target_position - origin).normalized())
+	var result: LiveShotResult = ShotResolver.resolve(
+		shooter.get_world_3d(),
+		origin,
+		direction,
+		runtime.weapon,
+		_exclusions_for_actor(shooter),
+		ShotResolver.DEFAULT_RANGE,
+		target
+	)
+	if result.hit_success:
+		modeled_hits_landed += 1
+		var damage_scale: float = MODELED_PLAYER_DAMAGE_SCALE \
+			if result.target_actor == selected_actor else 1.0
+		result.target_actor.take_damage(
+			result.damage * damage_scale,
+			result.hit_location
+		)
+	return {"fired": true, "hit": result.hit_success}
 
 
 func _exclusions_for_actor(actor: Actor) -> Array[RID]:
@@ -509,13 +656,15 @@ func _resolve_move(event: TimelineEvent, actor: Actor) -> void:
 	var arrive_seated: bool = str(event.parameters.get("arrival_posture", "standing")).to_lower() == "seated"
 	var face_travel_direction: bool = bool(event.parameters.get("face_travel_direction", false))
 	var footstep_style: String = str(event.parameters.get("movement_style", "walk"))
+	var movement_speed_multiplier: float = float(event.parameters.get("movement_speed_multiplier", 1.0))
 	var start_action: Callable = Callable(actor, "move_along").bind(
 		destination,
 		waypoints,
 		stand_after_waypoint,
 		arrive_seated,
 		face_travel_direction,
-		footstep_style
+		footstep_style,
+		movement_speed_multiplier
 	)
 	var source_metadata: Dictionary = {
 		"kind": "historical_timeline_route",

@@ -90,10 +90,21 @@ func _run() -> void:
 			_check_tactical_opening_spawns(crash_scene, spawns, "%s tactical start" % occupant.occupant_id)
 			await get_tree().physics_frame
 			_check(crash_scene._tactical_showcase.target_actor != null, "%s has an opposing tactical target" % occupant.occupant_id)
-			_check(crash_scene._selected_actor.current_weapon != null, "%s has a modeled tactical weapon" % occupant.occupant_id)
+			var should_remain_unarmed: bool = occupant.occupant_id == "richard_manauzzi"
+			_check(
+				(crash_scene._selected_actor.current_weapon == null) == should_remain_unarmed,
+				"%s tactical loadout respects its post-crash weapon state" % occupant.occupant_id
+			)
 			_check(SimulationManager.active_timeline == null, "%s tactical combat does not overwrite the historical timeline" % occupant.occupant_id)
 			if occupant.occupant_id == "richard_manauzzi":
-				_check(crash_scene._selected_actor.current_weapon == crash_scene._selected_actor.profile.starting_weapon, "Manauzzi receives the modeled tactical weapon")
+				_check(crash_scene._tactical_showcase._weapon.weapon == null, "Manauzzi's tactical fire runtime stays unarmed")
+				var manauzzi_weapon_visual: MeshInstance3D = crash_scene._selected_actor.get_node_or_null(
+					"VisualPivot/Weapon"
+				) as MeshInstance3D
+				_check(
+					manauzzi_weapon_visual != null and not manauzzi_weapon_visual.visible,
+					"Manauzzi's tactical weapon visual stays hidden"
+				)
 				var aimed_yaw: float = wrapf(opening_rotation.y + PI * 0.5, -PI, PI)
 				var aim_direction: Vector3 = Vector3(-sin(aimed_yaw), 0.0, -cos(aimed_yaw))
 				crash_scene._first_person.look_at_world_position(
@@ -284,10 +295,14 @@ func _exercise_tactical_run(scene: CrashScene) -> String:
 		return "unavailable"
 
 	var initial_ammo: int = selected_actor.current_ammo
-	_check(
-		initial_ammo == selected_actor.current_weapon.magazine_size,
-		"tactical reset restores a full magazine"
-	)
+	var is_unarmed: bool = selected_actor.current_weapon == null
+	if is_unarmed:
+		_check(initial_ammo == 0, "unarmed tactical actor has no ammunition")
+	else:
+		_check(
+			initial_ammo == selected_actor.current_weapon.magazine_size,
+			"tactical reset restores a full magazine"
+		)
 	var target_health: float = target.current_health
 	var movement_event_count: int = SimulationManager.event_log.size()
 	selected_actor.global_position = Vector3(100.0, 0.0, 0.0)
@@ -295,8 +310,13 @@ func _exercise_tactical_run(scene: CrashScene) -> String:
 	scene._first_person.look_at_world_position(target.global_position + Vector3.UP * 0.85)
 	await get_tree().physics_frame
 	scene._on_fire_requested()
-	_check(selected_actor.current_ammo == initial_ammo - 1, "clear tactical shot consumes one round")
-	_check(target.current_health < target_health, "clear raycast applies modeled damage to the target (%s)" % tactical.intervention_log.back())
+	if is_unarmed:
+		_check(selected_actor.current_ammo == initial_ammo, "unarmed tactical actor cannot expend ammunition")
+		_check(target.current_health == target_health, "unarmed tactical actor cannot damage the target")
+		_check(tactical.intervention_log.back().contains("no weapon"), "unarmed shot attempt is denied in the tactical log")
+	else:
+		_check(selected_actor.current_ammo == initial_ammo - 1, "clear tactical shot consumes one round")
+		_check(target.current_health < target_health, "clear raycast applies modeled damage to the target (%s)" % tactical.intervention_log.back())
 	_check(SimulationManager.event_log.size() == movement_event_count, "player shots remain outside the NPC movement log")
 	await get_tree().process_frame
 	await get_tree().process_frame
