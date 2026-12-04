@@ -29,6 +29,7 @@ func _run() -> void:
 	await _test_tactical_timeout()
 	await _test_fbi_neutralize_objective()
 	await _test_historical_fbi_neutralize_objective()
+	await _test_historical_zero_hit_fire_does_not_complete_objective()
 	await _test_selected_actor_incapacitation()
 	await _test_companion_platt_traversal()
 	await _test_authored_reaction_registration_contract()
@@ -49,6 +50,7 @@ func _run() -> void:
 	await _test_historical_scenario_director()
 	await _test_historical_event_boundaries_and_authored_states()
 	await _test_historical_scenario_integration()
+	await _test_historical_scenario_end_to_end()
 	if _failures.is_empty():
 		print("VERIFY: PASS - tactical weapons, barriers, traversal, and mission flow are valid.")
 		get_tree().quit(0)
@@ -607,6 +609,72 @@ func _test_historical_fbi_neutralize_objective() -> void:
 	_check(
 		not showcase._historical_director.is_running,
 		"successful historical runs stop the scenario director"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_historical_zero_hit_fire_does_not_complete_objective() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gilbert_orrantia", Vector3(1000.0, 0.0, 50.0), mission_root)
+	var mireles: Actor = _create_actor("edmundo_mireles", Vector3(1000.0, 0.0, 0.0), mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3.ZERO, mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(5.0, 0.0, 0.0), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [selected, mireles, platt, matix]
+	_check(showcase.start(mission_root, actors, selected, true), "zero-hit historical neutralize mission starts")
+	showcase.set_process(false)
+	mireles.current_weapon = mireles.profile.backup_weapon
+	mireles.current_ammo = mireles.current_weapon.magazine_size
+	var final_round_event: TimelineEvent = null
+	for event: TimelineEvent in showcase._historical_director.timeline.events:
+		if event.event_id == "phase_4_final_rounds":
+			final_round_event = event
+			break
+	_check(final_round_event != null, "historical final revolver event is available for the zero-hit check")
+	if final_round_event != null:
+		showcase._historical_director._resolve_fire_beat(final_round_event)
+	var final_fire_beat: Dictionary = {}
+	for beat: Dictionary in showcase._historical_director.beat_log:
+		if beat.get("event_id", "") == "phase_4_final_rounds":
+			final_fire_beat = beat
+			break
+	_check(
+		final_fire_beat.get("result", "") == "MODELED FIRE"
+			and str(final_fire_beat.get("detail", "")).contains("0 landed"),
+		"final modeled fire resolves six rounds with zero hits at out-of-range targets"
+	)
+	_check(
+		not showcase._is_neutralized(platt) and not showcase._is_neutralized(matix),
+		"zero-hit fire leaves both historical subjects standing"
+	)
+	var objective_met_after_zero_hits: bool = showcase._is_selected_objective_met()
+	print("VERIFY: ZERO-HIT OBSERVATION - result=%s; detail=%s; PlattDown=%s; MatixDown=%s; ObjectiveMet=%s" % [
+		str(final_fire_beat.get("result", "MISSING")),
+		str(final_fire_beat.get("detail", "MISSING")),
+		str(showcase._is_neutralized(platt)),
+		str(showcase._is_neutralized(matix)),
+		str(objective_met_after_zero_hits),
+	])
+	_check(
+		not objective_met_after_zero_hits,
+		"historical neutralize verdict remains false when zero-hit fire leaves subjects standing"
+	)
+	showcase._on_historical_scenario_completed()
+	_check(
+		showcase.tactical_run.objective_status == TacticalRunState.ObjectiveStatus.FAILED,
+		"zero-hit historical endpoint records a failed neutralize objective"
+	)
+	_check(
+		showcase.tactical_run.outcome == TacticalRunState.RunOutcome.TIMELINE_ENDED,
+		"zero-hit historical endpoint completes as a divergent timeline ending"
+	)
+	_check(
+		showcase.after_action_report.get("objective", {}).get("status", "") == "FAILED",
+		"zero-hit historical endpoint AAR records the failed objective"
 	)
 	mission_root.queue_free()
 	await get_tree().process_frame
@@ -1515,6 +1583,93 @@ func _test_historical_scenario_integration() -> void:
 	_check(showcase._historical_director.beat_log.is_empty(), "historical scenario restart resets beat history")
 	mission_root.queue_free()
 	await get_tree().process_frame
+
+
+func _test_historical_scenario_end_to_end() -> void:
+	var first_run: Dictionary = await _run_historical_scenario_to_endpoint()
+	var second_run: Dictionary = await _run_historical_scenario_to_endpoint()
+	_check(
+		str(first_run.get("aar_json", "")) == str(second_run.get("aar_json", "")),
+		"seeded full historical scenario runs produce byte-identical AAR JSON"
+	)
+	_check(
+		str(first_run.get("outcome_json", "")) == str(second_run.get("outcome_json", "")),
+		"seeded full historical scenario runs produce byte-identical outcomes and terminal actor states"
+	)
+
+
+func _run_historical_scenario_to_endpoint() -> Dictionary:
+	seed(1986)
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -22.0), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.0, -22.45), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var mcneill: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var mireles: Actor = _create_actor("edmundo_mireles", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var hanlon: Actor = _create_actor("john_hanlon", Vector3(-8.2, 0.0, -20.5), mission_root)
+	var orrantia: Actor = _create_actor("gilbert_orrantia", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var risner: Actor = _create_actor("ronald_risner", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var actors: Array[Actor] = [
+		platt, matix, manauzzi, mcneill, mireles, grogan, dove, hanlon, orrantia, risner,
+	]
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	_finished_report.clear()
+	showcase.tactical_run_finished.connect(func(report: Dictionary) -> void:
+		_finished_report = report.duplicate(true)
+	)
+	var started: bool = showcase.start(mission_root, actors, orrantia, true)
+	_check(started, "full historical scenario starts with a selected FBI role")
+	if not started:
+		mission_root.queue_free()
+		await get_tree().process_frame
+		return {}
+	showcase.set_process(false)
+	showcase._historical_director.advance(1000.0)
+	var both_subjects_down: bool = showcase._is_neutralized(platt) and showcase._is_neutralized(matix)
+	var selected_survived: bool = orrantia.current_state not in [Actor.ActorState.DEAD, Actor.ActorState.INCAPACITATED]
+	var expected_objective_status: String = "SUCCEEDED" if both_subjects_down and selected_survived else "FAILED"
+	var expected_completion: bool = both_subjects_down and selected_survived
+	var actual_completion: bool = showcase.tactical_run.get_objective_status_name() == "SUCCEEDED"
+	print("VERIFY: HISTORICAL ENDPOINT - role=%s; PlattDown=%s; MatixDown=%s; roleSurvived=%s; objective=%s; outcome=%s; AARValid=%s; debriefSignal=%s" % [
+		orrantia.profile.actor_id,
+		str(showcase._is_neutralized(platt)),
+		str(showcase._is_neutralized(matix)),
+		str(selected_survived),
+		showcase.tactical_run.get_objective_status_name(),
+		showcase.tactical_run.get_outcome_name(),
+		str(showcase.after_action_report.get("valid", false)),
+		str(not _finished_report.is_empty()),
+	])
+	_check(not showcase._historical_director.is_running, "full historical scenario director reaches its endpoint")
+	_check(showcase.tactical_run.is_ended, "full historical scenario endpoint finalizes the tactical run")
+	_check(showcase.after_action_report.get("valid", false), "full historical scenario endpoint generates a valid AAR")
+	_check(not _finished_report.is_empty(), "full historical scenario emits the completion signal for debrief presentation")
+	_check(
+		JSON.stringify(_finished_report) == JSON.stringify(showcase.after_action_report),
+		"full historical scenario completion signal carries the generated AAR"
+	)
+	_check(
+		showcase.tactical_run.get_objective_status_name() == expected_objective_status
+			and actual_completion == expected_completion,
+		"full historical endpoint verdict matches both subject states and selected-role survival"
+	)
+	var aar_json: String = JSON.stringify(showcase.after_action_report)
+	var outcome_json: String = JSON.stringify({
+		"outcome": showcase.tactical_run.get_outcome_name(),
+		"objective_status": showcase.tactical_run.get_objective_status_name(),
+		"actor_fate": showcase.tactical_run.actor_fate,
+		"selected_state": int(orrantia.current_state),
+		"platt_state": int(platt.current_state),
+		"matix_state": int(matix.current_state),
+	})
+	mission_root.queue_free()
+	await get_tree().process_frame
+	return {"aar_json": aar_json, "outcome_json": outcome_json}
 
 
 func _create_actor(actor_id: String, position: Vector3, parent: Node = null) -> Actor:

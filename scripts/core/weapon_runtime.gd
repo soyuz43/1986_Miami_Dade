@@ -17,6 +17,13 @@ var weapon: WeaponData = null
 var ammo: int = 0
 var cooldown_remaining: float = 0.0
 var reload_remaining: float = 0.0
+## Optional per-run cone override in degrees.
+##
+## This exists for beats that are calibrated to a sourced outcome rather
+## than derived from the weapon resource. A value of zero or less leaves the
+## weapon resource's own modeled cone in place, so the tactical sandbox and
+## every other beat keep their shared dispersion behavior.
+var spread_override_degrees: float = 0.0
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -86,6 +93,8 @@ func apply_spread(direction: Vector3, extra_degrees: float = 0.0) -> Vector3:
 	var spread_degrees: float = weapon.spread_degrees
 	if spread_degrees <= 0.0:
 		spread_degrees = MODELLED_FALLBACK_SPREAD_DEGREES
+	if spread_override_degrees > 0.0:
+		spread_degrees = spread_override_degrees
 	spread_degrees += extra_degrees
 	if spread_degrees <= 0.0:
 		return aim

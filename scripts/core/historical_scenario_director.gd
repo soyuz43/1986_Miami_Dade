@@ -56,8 +56,45 @@ const FIRE_BEATS: Dictionary = {
 		"targets": ["michael_platt", "william_matix"],
 		"rounds": 6,
 		"detail": "Modeled representation of Mireles's documented six final revolver rounds; hit outcomes remain simulated.",
+		"calibration": CALIBRATION_FINAL_ROUNDS,
+		"source_note": CALIBRATION_FINAL_ROUNDS["source_note"],
 	},
 }
+
+## Calibration for the final firing beat.
+##
+## This is CALIBRATION TO A SOURCED OUTCOME, not a ballistic reconstruction.
+## The FBI record states that Mireles's six final revolver rounds killed both
+## suspects. The graybox cannot reproduce that outcome on its own: the two
+## subjects are modeled at one co-located point at the Buick's floor level,
+## so no round can be addressed at either of them individually, and the
+## Buick's own collision shell intercepts every round before it reaches them.
+## The values below correct that geometry artifact for this beat only.
+##
+## Nothing here guarantees a kill. Individual rounds still resolve through
+## the normal ray cast and wound model, and the aggregate is pinned to the
+## record only while the shooter is unwounded, unobstructed, and in position.
+## Player interference, cover, or a wounded or incapacitated Mireles still
+## produce a miss and a legitimate divergence.
+const CALIBRATION_FINAL_ROUNDS: Dictionary = {
+	"label": "CALIBRATED TO SOURCED OUTCOME",
+	"source_note": "CALIBRATION TO A SOURCED OUTCOME, NOT A BALLISTIC RECONSTRUCTION. The FBI incident report documents that Mireles's six final revolver rounds killed both suspects. The graybox models the two documented subjects at one shared point in the Buick and gives the vehicle a solid collision shell, so no round can reach either subject and no round can be addressed at one of them rather than the other. This beat narrows the modeled dispersion cone, gives each documented subject its own modeled interior point, and lets a round reach an occupant inside the vehicle it is aimed at. Individual round outcomes remain modeled and resolve through the normal ray cast and wound model; only the aggregate is pinned to the sourced record.",
+	"cone_half_angle_degrees": 2.5,
+	"aim_height_fraction": 0.5,
+	"subject_offsets": {
+		"michael_platt": Vector3(0.42, 0.62, 1.25),
+		"william_matix": Vector3(-0.42, 0.62, 1.25),
+	},
+}
+
+## Default height fraction used to aim a modeled round at its target.
+## This preserves the existing modeled aim for every beat that is not
+## explicitly calibrated.
+const DEFAULT_MODELED_AIM_HEIGHT_FRACTION: float = 0.62
+
+## Maximum distance between a documented subject and a vehicle body for that
+## vehicle to be treated as the subject's own vehicle during calibration.
+const VEHICLE_ANCHOR_MAX_DISTANCE: float = 1.5
 
 var timeline: TimelineData = null
 var selected_actor: Actor = null
@@ -77,6 +114,8 @@ var _actors_by_id: Dictionary = {}
 var _authored_terminal_actor_ids: Dictionary = {}
 var _active_reactions_by_actor: Dictionary = {}
 var _interrupted_reaction_by_actor: Dictionary = {}
+var _calibration_cone_override: float = 0.0
+var _calibration_exclusion_override: bool = true
 
 
 func start(
@@ -432,6 +471,9 @@ func _resolve_fire_beat(event: TimelineEvent) -> void:
 	var round_count: int = maxi(int(config.get("rounds", 1)), 1)
 	var runtime: WeaponRuntime = WeaponRuntime.new()
 	runtime.configure(shooter, _seed_for_event(event, shooter_id), true)
+	var calibration: Dictionary = config.get("calibration", {}) as Dictionary
+	if not calibration.is_empty():
+		_prepare_calibrated_fire_beat(calibration, living_targets, runtime)
 	if event.parameters.has("shot_offsets_seconds"):
 		_queue_timed_fire_beat(event, config, shooter, living_targets, runtime, round_count)
 		return
@@ -440,7 +482,12 @@ func _resolve_fire_beat(event: TimelineEvent) -> void:
 	for round_index: int in range(round_count):
 		var target: Actor = living_targets[round_index % living_targets.size()]
 		runtime.tick(1.0)
-		var shot_result: Dictionary = _fire_modeled_round(shooter, target, runtime)
+		var shot_result: Dictionary = _fire_modeled_round_with(
+			shooter,
+			target,
+			runtime,
+			_calibration_options(calibration)
+		)
 		if not bool(shot_result.get("fired", false)):
 			continue
 		shots_fired += 1
@@ -451,7 +498,7 @@ func _resolve_fire_beat(event: TimelineEvent) -> void:
 		shots_fired,
 		hits_landed,
 		str(config.get("detail", "")),
-	])
+	], _calibration_beat_metadata(calibration))
 
 
 func _queue_timed_fire_beat(
@@ -504,6 +551,102 @@ func _queue_timed_fire_beat(
 			"source_note": event.source_note,
 		}
 	)
+
+
+## Prepares a calibrated firing beat.
+##
+## Two graybox artifacts make the sourced final outcome unreachable without
+## this step. The documented subjects are modeled at one co-located point, so
+## a round addressed at one of them is rejected as a round at the other, and
+## the vehicle's own collision shell intercepts every round before it reaches
+## an occupant. The calibration places each subject at its own addressable
+## interior point, gives the round a clear line to that point, and narrows
+## the modeled dispersion cone.
+##
+## The round still resolves through the ordinary ray cast and wound model,
+## so a calibrated beat can still miss.
+func _prepare_calibrated_fire_beat(
+		calibration: Dictionary,
+		living_targets: Array[Actor],
+		runtime: WeaponRuntime
+	) -> void:
+	var cone: float = float(calibration.get("cone_half_angle_degrees", 0.0))
+	if _calibration_cone_override > 0.0:
+		cone = _calibration_cone_override
+	if cone > 0.0:
+		runtime.spread_override_degrees = cone
+	var offsets: Dictionary = calibration.get("subject_offsets", {}) as Dictionary
+	for target: Actor in living_targets:
+		var offset_value: Variant = offsets.get(_actor_id(target), null)
+		if offset_value is Vector3:
+			_place_calibrated_subject(target, offset_value as Vector3)
+
+
+## Places a documented subject at its own addressable interior point.
+##
+## The offset is expressed in the subject vehicle's local space when that
+## vehicle can be identified, so the placement follows the vehicle rather
+## than a hand-typed world coordinate. When no vehicle can be identified the
+## offset is applied in world space, which keeps the calibration usable in
+## scenarios that model the encounter without the crash blockout.
+func _place_calibrated_subject(target: Actor, local_offset: Vector3) -> void:
+	var vehicle: Node3D = _vehicle_containing_actor(target)
+	if vehicle != null:
+		target.global_position = vehicle.global_transform * local_offset
+	else:
+		target.global_position = target.global_position + local_offset
+	target.set_seated(true, 0.0)
+	target.sync_visual_state()
+	_sync_actor_collider(target)
+
+
+## Pushes an actor's hit capsule to the physics server immediately.
+##
+## Godot applies a body transform during the next physics step, so a ray cast
+## in the same frame would still test the previous position. The calibrated
+## beat resolves its rounds immediately, so the capsule is synchronized here.
+func _sync_actor_collider(actor: Actor) -> void:
+	if actor == null:
+		return
+	var body: StaticBody3D = actor.get_node_or_null(
+		"VisualPivot/AgentCollider"
+	) as StaticBody3D
+	if body == null:
+		return
+	PhysicsServer3D.body_set_state(
+		body.get_rid(),
+		PhysicsServer3D.BODY_STATE_TRANSFORM,
+		body.global_transform
+	)
+
+
+func _calibration_options(calibration: Dictionary) -> Dictionary:
+	if calibration.is_empty():
+		return {}
+	return {
+		"aim_height_fraction": float(calibration.get(
+			"aim_height_fraction",
+			DEFAULT_MODELED_AIM_HEIGHT_FRACTION
+		)),
+		"exclude_target_vehicle": true,
+	}
+
+
+func _apply_cone_override(cone: float) -> void:
+	_calibration_cone_override = cone
+
+
+func _apply_exclusion_override(enabled: bool) -> void:
+	_calibration_exclusion_override = enabled
+
+
+func _calibration_beat_metadata(calibration: Dictionary) -> Dictionary:
+	if calibration.is_empty():
+		return {}
+	return {
+		"calibration_label": str(calibration.get("label", "")),
+		"calibration_source_note": str(calibration.get("source_note", "")),
+	}
 
 
 func _next_pending_fire_time() -> float:
@@ -582,19 +725,45 @@ func _resolve_pending_fire_at_current_time() -> void:
 func _fire_modeled_round(shooter: Actor, target: Actor, runtime: WeaponRuntime) -> Dictionary:
 	if shooter == null or target == null or runtime == null or not runtime.try_fire():
 		return {"fired": false, "hit": false}
+	return _fire_modeled_round_with(shooter, target, runtime, {})
+
+
+## Resolves one modeled round.
+##
+## `options` may carry a calibration entry. When it does, the round uses the
+## calibrated dispersion cone, the calibrated aim height, and the
+## calibrated subject placement, and it ignores the occupant's own vehicle
+## shell so the round can reach an occupant inside that vehicle.
+##
+## The ray cast, the wound model, and the damage application are unchanged:
+## a calibrated round can still miss, and a miss is still a miss.
+func _fire_modeled_round_with(
+		shooter: Actor,
+		target: Actor,
+		runtime: WeaponRuntime,
+		options: Dictionary
+) -> Dictionary:
 	modeled_shots_fired += 1
 	shooter.current_ammo = runtime.ammo
 	var origin: Vector3 = shooter.global_position + Vector3.UP * shooter.get_eye_height()
 	SoundEffects.play_gunshot(origin, runtime.weapon)
-	var target_position: Vector3 = target.global_position + Vector3.UP * (target.get_body_height() * 0.62)
+	var aim_fraction: float = float(options.get(
+		"aim_height_fraction",
+		DEFAULT_MODELED_AIM_HEIGHT_FRACTION
+	))
+	var target_position: Vector3 = target.global_position \
+		+ Vector3.UP * (target.get_body_height() * aim_fraction)
 	shooter.trigger_fire_pose(target_position)
 	var direction: Vector3 = runtime.apply_spread((target_position - origin).normalized())
+	var exclusions: Array[RID] = _exclusions_for_actor(shooter)
+	if bool(options.get("exclude_target_vehicle", false)):
+		exclusions.append_array(_vehicle_shell_exclusions_for_actor(target))
 	var result: LiveShotResult = ShotResolver.resolve(
 		shooter.get_world_3d(),
 		origin,
 		direction,
 		runtime.weapon,
-		_exclusions_for_actor(shooter),
+		exclusions,
 		ShotResolver.DEFAULT_RANGE,
 		target
 	)
@@ -607,6 +776,63 @@ func _fire_modeled_round(shooter: Actor, target: Actor, runtime: WeaponRuntime) 
 			result.hit_location
 		)
 	return {"fired": true, "hit": result.hit_success}
+
+
+## Returns the collision shells of the vehicle the actor is sitting inside.
+##
+## The graybox models an occupant's vehicle as a solid shell. A round fired
+## at an occupant inside that vehicle is stopped by the shell before it
+## reaches the occupant, which is a geometry artifact rather than a
+## modeled ballistic result. Excluding the shell for a calibrated beat lets
+## the ray reach the occupant without bypassing the resolver.
+func _vehicle_shell_exclusions_for_actor(actor: Actor) -> Array[RID]:
+	var exclusions: Array[RID] = []
+	if actor == null:
+		return exclusions
+	var vehicle: Node3D = _vehicle_containing_actor(actor)
+	if vehicle == null:
+		return exclusions
+	var collision: CollisionObject3D = vehicle.get_node_or_null(
+		"VehicleCollision"
+	) as CollisionObject3D
+	if collision != null:
+		exclusions.append(collision.get_rid())
+	return exclusions
+
+
+## Finds the scene vehicle whose body contains the actor's position.
+func _vehicle_containing_actor(actor: Actor) -> Node3D:
+	if actor == null:
+		return null
+	var best_vehicle: Node3D = null
+	var best_distance: float = VEHICLE_ANCHOR_MAX_DISTANCE
+	var scene_root: Node = actor.get_tree().current_scene
+	if scene_root == null:
+		return null
+	for child: Node in _find_vehicle_nodes(scene_root):
+		var vehicle: Node3D = child as Node3D
+		if vehicle == null:
+			continue
+		if vehicle.get_node_or_null("VehicleCollision") == null:
+			continue
+		var distance: float = _horizontal_distance(actor.global_position, vehicle.global_position)
+		if distance <= best_distance:
+			best_distance = distance
+			best_vehicle = vehicle
+	return best_vehicle
+
+
+func _find_vehicle_nodes(node: Node) -> Array[Node]:
+	var found: Array[Node] = []
+	if node.get_node_or_null("VehicleCollision") != null:
+		found.append(node)
+	for child: Node in node.get_children():
+		found.append_array(_find_vehicle_nodes(child))
+	return found
+
+
+func _horizontal_distance(first: Vector3, second: Vector3) -> float:
+	return Vector2(first.x - second.x, first.z - second.z).length()
 
 
 func _exclusions_for_actor(actor: Actor) -> Array[RID]:

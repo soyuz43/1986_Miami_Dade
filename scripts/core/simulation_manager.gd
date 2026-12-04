@@ -1,5 +1,7 @@
 extends Node
 
+signal baseline_replay_completed
+
 @export var active_timeline: TimelineData
 @export var simulation_seed: int = 1986
 
@@ -7,6 +9,7 @@ var current_time: float = 0.0
 var is_playing: bool = false
 var playback_speed: float = 1.0
 var event_log: Array[TimelineEventLogEntry] = []
+var baseline_replay_complete: bool = false
 
 var _event_cursor: int = 0
 var _ordered_events: Array[TimelineEvent] = []
@@ -14,6 +17,7 @@ var _actor_snapshots: Dictionary = {}
 var _last_timeline: TimelineData = null
 var _movement_only_replay: bool = false
 var _movement_excluded_actor_id: String = ""
+var _baseline_replay_enabled: bool = false
 
 
 func reset(
@@ -21,9 +25,24 @@ func reset(
 		movement_only: bool = false,
 		excluded_actor_id: String = ""
 ) -> void:
+	_reset(timeline, movement_only, excluded_actor_id, false)
+
+
+func start_baseline_replay(timeline: TimelineData) -> void:
+	_reset(timeline, false, "", true)
+
+
+func _reset(
+		timeline: TimelineData,
+		movement_only: bool,
+		excluded_actor_id: String,
+		baseline_replay: bool
+) -> void:
 	is_playing = false
 	current_time = 0.0
 	playback_speed = 1.0
+	_baseline_replay_enabled = baseline_replay
+	baseline_replay_complete = false
 	_movement_only_replay = movement_only
 	_movement_excluded_actor_id = excluded_actor_id if movement_only else ""
 	if timeline != null:
@@ -89,7 +108,7 @@ func seek_to(time: float) -> bool:
 		push_warning("Timeline seek target cannot be negative.")
 		return false
 	push_warning("Timeline seek reconstructs timeline state by replaying from zero; frame-level physics and AI are not reconstructed.")
-	reset(active_timeline)
+	_reset(active_timeline, false, "", _baseline_replay_enabled)
 	_advance_simulation_time(time)
 	is_playing = false
 	return true
@@ -198,6 +217,41 @@ func _advance_simulation_time(simulation_delta: float) -> void:
 		current_time = target_time
 	if current_time >= _get_timeline_end_time():
 		is_playing = false
+		if _baseline_replay_enabled:
+			_complete_baseline_replay()
+
+
+func _complete_baseline_replay() -> void:
+	if baseline_replay_complete:
+		return
+	_apply_baseline_historical_end_state()
+	baseline_replay_complete = true
+	baseline_replay_completed.emit()
+
+
+func _apply_baseline_historical_end_state() -> void:
+	# This is a sourced end-state imposition, not a ballistic simulation.
+	var applied_count: int = 0
+	for actor_id: String in AfterActionReport.HISTORICAL_INCIDENT_OUTCOMES:
+		var outcome_value: Variant = AfterActionReport.HISTORICAL_INCIDENT_OUTCOMES[actor_id]
+		if not (outcome_value is Dictionary):
+			continue
+		var outcome: Dictionary = outcome_value
+		var status: String = str(outcome.get("status", ""))
+		if not AfterActionReport.has_actor_state_for_historical_outcome(status):
+			push_warning("Historical outcome '%s' for '%s' has no actor-state mapping." % [status, actor_id])
+			continue
+		var actor: Actor = _find_actor_by_id(actor_id)
+		if actor == null:
+			push_warning("Historical outcome references missing actor '%s'." % actor_id)
+			continue
+		actor.set_actor_state(AfterActionReport.actor_state_for_historical_outcome(status))
+		applied_count += 1
+	print("[T:%.2f] SOURCED BASELINE END-STATE IMPOSITION (not simulated fire): applied %d documented incident outcomes. Source: %s." % [
+		current_time,
+		applied_count,
+		AfterActionReport.HISTORICAL_OUTCOME_SOURCE_ACCOUNT,
+	])
 
 
 func _get_timeline_end_time() -> float:
