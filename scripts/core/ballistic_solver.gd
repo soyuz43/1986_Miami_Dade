@@ -37,6 +37,29 @@ static func resolve_shot(
 		result.hit_location = "LIMB"
 	return result
 
+
+static func resolve_barrier(
+		weapon: WeaponData,
+		barrier_density: float,
+		remaining_penetration: float = -1.0
+) -> ShotResult:
+	var result: ShotResult = ShotResult.new()
+	if weapon == null:
+		result.reason = "INVALID_WEAPON"
+		return result
+	var available_penetration: float = weapon.penetration_power \
+		if remaining_penetration < 0.0 else remaining_penetration
+	result.penetration_remaining = available_penetration
+	if available_penetration < barrier_density:
+		result.reason = "BLOCKED"
+		return result
+	result.hit_success = true
+	result.penetration_remaining = maxf(0.0, available_penetration - barrier_density)
+	var damage_ratio: float = result.penetration_remaining / maxf(weapon.penetration_power, 0.0001)
+	result.final_damage = weapon.damage_base * damage_ratio
+	return result
+
+
 static func set_random_seed(seed_value: int) -> void:
 	_get_random_generator().seed = seed_value
 

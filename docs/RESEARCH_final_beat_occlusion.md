@@ -5,9 +5,29 @@
 The uncalibrated historical run records six final rounds and zero landed. The
 direct geometry probe records Platt and Matix at the same position inside the
 modeled Buick, then reports both targets blocked by `grogan_dove_car` at all
-three tested aim heights. This is direct evidence of vehicle-geometry
-occlusion in the graybox setup; it is not evidence that dispersion caused the
-zero-hit result.
+three tested aim heights. This is direct evidence that the pre-penetration
+resolver treated vehicle geometry as an occluder in the graybox setup; it is
+not evidence that dispersion caused the zero-hit result. The live resolver now
+supports explicitly tagged barriers, and vehicle shells use a modeled
+composite density; see `RESEARCH_modeled_vehicle_barrier.md` for that current
+approximation.
+
+## Measurement correction
+
+The recorded occlusion conclusion holds for the resolver version that produced
+the probe, not for the current opt-in vehicle-barrier implementation. The
+authored seated aim points lie inside the vehicle collision volume. However,
+the probe's recorded target position
+`(-4.8, 0, -15.0)` is the vehicle origin, not either authored seat anchor. Its
+recorded aim point (`y=0.5332` at aim fraction `0.62`) is consequently in the
+lower-body collision box. The authored seat anchors produce an aim point at
+`y=1.1532`, inside the cabin collision box instead. The probe's positions,
+impact points, and three aim-height outcomes are therefore unreliable as
+measurements of shots aimed at the occupants in their authored seats; they
+describe only the incorrectly origin-placed probe targets. The saved probe
+source is absent, so those measurements cannot be corrected or rerun from the
+original probe. The verbatim transcript below is retained as historical
+evidence, but must not be treated as representative occupant-shot geometry.
 
 The saved `scratch_measure` probe source is absent, so its internal
 implementation cannot be independently reconstructed. Its transcript records

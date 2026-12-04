@@ -260,24 +260,110 @@ func _test_shot_barrier() -> void:
 	add_child(world_root)
 	var target: Actor = _create_actor("jerry_dove", Vector3(0.0, 0.0, 5.0), world_root)
 	target.ensure_agent_collider()
+	var wall: StaticBody3D = _create_test_barrier(world_root, "Wall", 2.5)
+	await get_tree().physics_frame
+	var wall_result: LiveShotResult = ShotResolver.resolve(
+		get_viewport().world_3d,
+		Vector3(0.0, 1.0, 0.0),
+		Vector3.BACK,
+		WeaponRegistry.get_weapon("sw_model_459"),
+		[],
+		ShotResolver.DEFAULT_RANGE,
+		target
+	)
+	_check(wall_result.blocked, "wall without barrier metadata remains opaque")
+	_check(not wall_result.hit_success, "wall blocks a shot from reaching the actor behind it")
+	wall.queue_free()
+	await get_tree().physics_frame
+	var tree: StaticBody3D = _create_test_barrier(world_root, "Tree", 2.5)
+	await get_tree().physics_frame
+	var tree_result: LiveShotResult = ShotResolver.resolve(
+		get_viewport().world_3d,
+		Vector3(0.0, 1.0, 0.0),
+		Vector3.BACK,
+		WeaponRegistry.get_weapon("sw_model_459"),
+		[],
+		ShotResolver.DEFAULT_RANGE,
+		target
+	)
+	_check(tree_result.blocked, "tree without barrier metadata remains opaque")
+	_check(not tree_result.hit_success, "tree blocks a shot from reaching the actor behind it")
+	tree.queue_free()
+	await get_tree().physics_frame
+
+	var vehicle: Node3D = CrashVehicleFactory.create_vehicle()
+	vehicle.name = "TestVehicle"
+	vehicle.position = Vector3(5.0, 0.0, 0.0)
+	world_root.add_child(vehicle)
+	var penetration_target: Actor = _create_actor(
+		"jerry_dove", Vector3(5.0, 0.0, -5.0), world_root
+	)
+	penetration_target.ensure_agent_collider()
+	await get_tree().physics_frame
+	var shot_origin: Vector3 = Vector3(5.0, 1.0, 5.0)
+	var revolver: WeaponData = WeaponRegistry.get_weapon("sw_model_686_357")
+	var revolver_result: LiveShotResult = ShotResolver.resolve(
+		get_viewport().world_3d,
+		shot_origin,
+		Vector3.FORWARD,
+		revolver,
+		[],
+		ShotResolver.DEFAULT_RANGE,
+		penetration_target
+	)
+	var rifle_result: LiveShotResult = ShotResolver.resolve(
+		get_viewport().world_3d,
+		shot_origin,
+		Vector3.FORWARD,
+		WeaponRegistry.get_weapon("ruger_mini14"),
+		[],
+		ShotResolver.DEFAULT_RANGE,
+		penetration_target
+	)
+	var weak_weapon: WeaponData = WeaponData.new()
+	weak_weapon.penetration_power = 10.0
+	weak_weapon.damage_base = 50.0
+	var weak_result: LiveShotResult = ShotResolver.resolve(
+		get_viewport().world_3d,
+		shot_origin,
+		Vector3.FORWARD,
+		weak_weapon,
+		[],
+		ShotResolver.DEFAULT_RANGE,
+		penetration_target
+	)
+	var damage_reduced: bool = revolver_result.hit_success \
+		and revolver_result.damage > 0.0 and revolver_result.damage < revolver.damage_base
+	_check(revolver_result.hit_success, ".357 defeats the modeled vehicle-shell barrier")
+	_check(rifle_result.hit_success, ".223 defeats the modeled vehicle-shell barrier")
+	_check(weak_result.blocked and not weak_result.hit_success, "insufficient penetration remains blocked by a vehicle")
+	_check(weak_result.reason.contains("sheet-metal/glass"), "vehicle block reason identifies its modeled material")
+	_check(damage_reduced, "vehicle penetration reduces actor damage according to the ballistic solver")
+	print("VERIFY: PENETRATION GUARDS - wall_blocked=%s; tree_blocked=%s; weak_vehicle_blocked=%s; .357_hit=%s; .223_hit=%s; reduced_damage=%.3f/%.3f; weak_reason=%s" % [
+		str(wall_result.blocked),
+		str(tree_result.blocked),
+		str(weak_result.blocked),
+		str(revolver_result.hit_success),
+		str(rifle_result.hit_success),
+		revolver_result.damage,
+		revolver.damage_base,
+		weak_result.reason,
+	])
+	world_root.queue_free()
+	await get_tree().process_frame
+
+
+func _create_test_barrier(parent: Node3D, barrier_name: String, position_z: float) -> StaticBody3D:
 	var barrier: StaticBody3D = StaticBody3D.new()
-	barrier.name = "Barrier"
+	barrier.name = barrier_name
 	var collision: CollisionShape3D = CollisionShape3D.new()
 	var shape: BoxShape3D = BoxShape3D.new()
 	shape.size = Vector3(2.0, 2.0, 0.25)
 	collision.shape = shape
-	collision.position.z = 2.5
+	collision.position.z = position_z
 	barrier.add_child(collision)
-	world_root.add_child(barrier)
-	await get_tree().physics_frame
-	var weapon: WeaponData = WeaponRegistry.get_weapon("sw_model_459")
-	var result: LiveShotResult = ShotResolver.resolve(
-		get_viewport().world_3d, Vector3(0.0, 1.0, 0.0), Vector3.BACK, weapon
-	)
-	_check(result.blocked, "vehicle/barrier geometry blocks a live shot")
-	_check(not result.hit_success, "blocked shot does not damage the target behind it")
-	world_root.queue_free()
-	await get_tree().process_frame
+	parent.add_child(barrier)
+	return barrier
 
 
 func _test_vehicle_collision() -> void:
@@ -1588,12 +1674,18 @@ func _test_historical_scenario_integration() -> void:
 func _test_historical_scenario_end_to_end() -> void:
 	var first_run: Dictionary = await _run_historical_scenario_to_endpoint()
 	var second_run: Dictionary = await _run_historical_scenario_to_endpoint()
+	var aar_identical: bool = str(first_run.get("aar_json", "")) == str(second_run.get("aar_json", ""))
+	var outcomes_identical: bool = str(first_run.get("outcome_json", "")) == str(second_run.get("outcome_json", ""))
+	print("VERIFY: HISTORICAL DETERMINISM - AARByteIdentical=%s; OutcomesAndStatesByteIdentical=%s" % [
+		str(aar_identical),
+		str(outcomes_identical),
+	])
 	_check(
-		str(first_run.get("aar_json", "")) == str(second_run.get("aar_json", "")),
+		aar_identical,
 		"seeded full historical scenario runs produce byte-identical AAR JSON"
 	)
 	_check(
-		str(first_run.get("outcome_json", "")) == str(second_run.get("outcome_json", "")),
+		outcomes_identical,
 		"seeded full historical scenario runs produce byte-identical outcomes and terminal actor states"
 	)
 
@@ -1631,9 +1723,13 @@ func _run_historical_scenario_to_endpoint() -> Dictionary:
 	showcase.set_process(false)
 	showcase._historical_director.advance(1000.0)
 	var both_subjects_down: bool = showcase._is_neutralized(platt) and showcase._is_neutralized(matix)
+	var final_fire_beat: Dictionary = {}
+	for beat: Dictionary in showcase._historical_director.beat_log:
+		if str(beat.get("event_id", "")) == "phase_4_final_rounds":
+			final_fire_beat = beat
 	var selected_survived: bool = orrantia.current_state not in [Actor.ActorState.DEAD, Actor.ActorState.INCAPACITATED]
-	var expected_objective_status: String = "SUCCEEDED" if both_subjects_down and selected_survived else "FAILED"
-	var expected_completion: bool = both_subjects_down and selected_survived
+	var expected_objective_status: String = "SUCCEEDED"
+	var expected_completion: bool = true
 	var actual_completion: bool = showcase.tactical_run.get_objective_status_name() == "SUCCEEDED"
 	print("VERIFY: HISTORICAL ENDPOINT - role=%s; PlattDown=%s; MatixDown=%s; roleSurvived=%s; objective=%s; outcome=%s; AARValid=%s; debriefSignal=%s" % [
 		orrantia.profile.actor_id,
@@ -1644,6 +1740,12 @@ func _run_historical_scenario_to_endpoint() -> Dictionary:
 		showcase.tactical_run.get_outcome_name(),
 		str(showcase.after_action_report.get("valid", false)),
 		str(not _finished_report.is_empty()),
+	])
+	print("VERIFY: FINAL FIRE BEAT - result=%s; detail=%s; MirelesState=%d; MirelesHealth=%.1f" % [
+		str(final_fire_beat.get("result", "NOT_RECORDED")),
+		str(final_fire_beat.get("detail", "")),
+		int(mireles.current_state),
+		mireles.current_health,
 	])
 	_check(not showcase._historical_director.is_running, "full historical scenario director reaches its endpoint")
 	_check(showcase.tactical_run.is_ended, "full historical scenario endpoint finalizes the tactical run")
@@ -1658,11 +1760,12 @@ func _run_historical_scenario_to_endpoint() -> Dictionary:
 			and actual_completion == expected_completion,
 		"full historical endpoint verdict matches both subject states and selected-role survival"
 	)
+	# Previously this was a known-limitation tripwire for the opaque vehicle shell.
 	_check(
-		not both_subjects_down
+		both_subjects_down
 			and selected_survived
-			and showcase.tactical_run.get_objective_status_name() == "FAILED",
-		"idle historical endpoint preserves the modeled neutralize failure with both subjects standing"
+			and showcase.tactical_run.get_objective_status_name() == "SUCCEEDED",
+		"idle historical endpoint reaches the sourced neutralize outcome"
 	)
 	var aar_json: String = JSON.stringify(showcase.after_action_report)
 	var outcome_json: String = JSON.stringify({
