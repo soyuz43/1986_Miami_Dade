@@ -1658,6 +1658,12 @@ func _run_historical_scenario_to_endpoint() -> Dictionary:
 			and actual_completion == expected_completion,
 		"full historical endpoint verdict matches both subject states and selected-role survival"
 	)
+	_check(
+		not both_subjects_down
+			and selected_survived
+			and showcase.tactical_run.get_objective_status_name() == "FAILED",
+		"idle historical endpoint preserves the modeled neutralize failure with both subjects standing"
+	)
 	var aar_json: String = JSON.stringify(showcase.after_action_report)
 	var outcome_json: String = JSON.stringify({
 		"outcome": showcase.tactical_run.get_outcome_name(),
