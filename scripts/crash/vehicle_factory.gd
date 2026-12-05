@@ -10,6 +10,10 @@ const DEFAULT_LENGTH: float = 4.9
 const DEFAULT_WIDTH: float = 1.9
 const DEFAULT_WHEEL_RADIUS: float = 0.35
 
+# Modeled barrier units are gameplay approximations, not sourced material data.
+const MODELED_VEHICLE_SHELL_DENSITY: float = 18.0
+const MODELED_VEHICLE_SHELL_MATERIAL: String = "modeled sheet-metal/glass vehicle shell composite"
+
 const CABIN_COLOR: Color = Color(0.10, 0.11, 0.12)
 const SEAT_COLOR: Color = Color(0.16, 0.17, 0.18)
 const SEAT_BOLSTER_COLOR: Color = Color(0.22, 0.23, 0.25)
@@ -120,6 +124,8 @@ static func _add_collision_body(parent: Node3D, width: float, length: float) -> 
 	body.name = "VehicleCollision"
 	body.collision_layer = 1
 	body.collision_mask = 0
+	body.set_meta("barrier_density", MODELED_VEHICLE_SHELL_DENSITY)
+	body.set_meta("barrier_material", MODELED_VEHICLE_SHELL_MATERIAL)
 	parent.add_child(body)
 
 	var lower_shape: CollisionShape3D = CollisionShape3D.new()

@@ -17,6 +17,20 @@ const HISTORICAL_INCIDENT_OUTCOMES: Dictionary = {
 	"gilbert_orrantia": {"status": "MINOR_WOUND_TREATED_RELEASED", "detail": "received minor wounds and was treated and released"},
 	"ronald_risner": {"status": "UNHARMED", "detail": "was not injured"},
 }
+const HISTORICAL_OUTCOME_ACTOR_STATES: Dictionary = {
+	"KILLED": Actor.ActorState.DEAD,
+	"SERIOUSLY_WOUNDED": Actor.ActorState.WOUNDED,
+	"MINOR_WOUND_TREATED_RELEASED": Actor.ActorState.WOUNDED,
+	"UNHARMED": Actor.ActorState.IDLE,
+}
+
+
+static func has_actor_state_for_historical_outcome(status: String) -> bool:
+	return HISTORICAL_OUTCOME_ACTOR_STATES.has(status)
+
+
+static func actor_state_for_historical_outcome(status: String) -> Actor.ActorState:
+	return int(HISTORICAL_OUTCOME_ACTOR_STATES.get(status, Actor.ActorState.IDLE))
 
 
 static func generate(

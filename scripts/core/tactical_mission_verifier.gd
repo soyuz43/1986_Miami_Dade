@@ -29,6 +29,7 @@ func _run() -> void:
 	await _test_tactical_timeout()
 	await _test_fbi_neutralize_objective()
 	await _test_historical_fbi_neutralize_objective()
+	await _test_historical_zero_hit_fire_does_not_complete_objective()
 	await _test_selected_actor_incapacitation()
 	await _test_companion_platt_traversal()
 	await _test_authored_reaction_registration_contract()
@@ -49,6 +50,10 @@ func _run() -> void:
 	await _test_historical_scenario_director()
 	await _test_historical_event_boundaries_and_authored_states()
 	await _test_historical_scenario_integration()
+	await _test_historical_scenario_end_to_end()
+	await _test_documented_wound_survives_to_final_beat()
+	await _test_player_intervention_prevents_documented_wound()
+	await _test_player_casualty_requires_actual_hit()
 	if _failures.is_empty():
 		print("VERIFY: PASS - tactical weapons, barriers, traversal, and mission flow are valid.")
 		get_tree().quit(0)
@@ -258,24 +263,110 @@ func _test_shot_barrier() -> void:
 	add_child(world_root)
 	var target: Actor = _create_actor("jerry_dove", Vector3(0.0, 0.0, 5.0), world_root)
 	target.ensure_agent_collider()
+	var wall: StaticBody3D = _create_test_barrier(world_root, "Wall", 2.5)
+	await get_tree().physics_frame
+	var wall_result: LiveShotResult = ShotResolver.resolve(
+		get_viewport().world_3d,
+		Vector3(0.0, 1.0, 0.0),
+		Vector3.BACK,
+		WeaponRegistry.get_weapon("sw_model_459"),
+		[],
+		ShotResolver.DEFAULT_RANGE,
+		target
+	)
+	_check(wall_result.blocked, "wall without barrier metadata remains opaque")
+	_check(not wall_result.hit_success, "wall blocks a shot from reaching the actor behind it")
+	wall.queue_free()
+	await get_tree().physics_frame
+	var tree: StaticBody3D = _create_test_barrier(world_root, "Tree", 2.5)
+	await get_tree().physics_frame
+	var tree_result: LiveShotResult = ShotResolver.resolve(
+		get_viewport().world_3d,
+		Vector3(0.0, 1.0, 0.0),
+		Vector3.BACK,
+		WeaponRegistry.get_weapon("sw_model_459"),
+		[],
+		ShotResolver.DEFAULT_RANGE,
+		target
+	)
+	_check(tree_result.blocked, "tree without barrier metadata remains opaque")
+	_check(not tree_result.hit_success, "tree blocks a shot from reaching the actor behind it")
+	tree.queue_free()
+	await get_tree().physics_frame
+
+	var vehicle: Node3D = CrashVehicleFactory.create_vehicle()
+	vehicle.name = "TestVehicle"
+	vehicle.position = Vector3(5.0, 0.0, 0.0)
+	world_root.add_child(vehicle)
+	var penetration_target: Actor = _create_actor(
+		"jerry_dove", Vector3(5.0, 0.0, -5.0), world_root
+	)
+	penetration_target.ensure_agent_collider()
+	await get_tree().physics_frame
+	var shot_origin: Vector3 = Vector3(5.0, 1.0, 5.0)
+	var revolver: WeaponData = WeaponRegistry.get_weapon("sw_model_686_357")
+	var revolver_result: LiveShotResult = ShotResolver.resolve(
+		get_viewport().world_3d,
+		shot_origin,
+		Vector3.FORWARD,
+		revolver,
+		[],
+		ShotResolver.DEFAULT_RANGE,
+		penetration_target
+	)
+	var rifle_result: LiveShotResult = ShotResolver.resolve(
+		get_viewport().world_3d,
+		shot_origin,
+		Vector3.FORWARD,
+		WeaponRegistry.get_weapon("ruger_mini14"),
+		[],
+		ShotResolver.DEFAULT_RANGE,
+		penetration_target
+	)
+	var weak_weapon: WeaponData = WeaponData.new()
+	weak_weapon.penetration_power = 10.0
+	weak_weapon.damage_base = 50.0
+	var weak_result: LiveShotResult = ShotResolver.resolve(
+		get_viewport().world_3d,
+		shot_origin,
+		Vector3.FORWARD,
+		weak_weapon,
+		[],
+		ShotResolver.DEFAULT_RANGE,
+		penetration_target
+	)
+	var damage_reduced: bool = revolver_result.hit_success \
+		and revolver_result.damage > 0.0 and revolver_result.damage < revolver.damage_base
+	_check(revolver_result.hit_success, ".357 defeats the modeled vehicle-shell barrier")
+	_check(rifle_result.hit_success, ".223 defeats the modeled vehicle-shell barrier")
+	_check(weak_result.blocked and not weak_result.hit_success, "insufficient penetration remains blocked by a vehicle")
+	_check(weak_result.reason.contains("sheet-metal/glass"), "vehicle block reason identifies its modeled material")
+	_check(damage_reduced, "vehicle penetration reduces actor damage according to the ballistic solver")
+	print("VERIFY: PENETRATION GUARDS - wall_blocked=%s; tree_blocked=%s; weak_vehicle_blocked=%s; .357_hit=%s; .223_hit=%s; reduced_damage=%.3f/%.3f; weak_reason=%s" % [
+		str(wall_result.blocked),
+		str(tree_result.blocked),
+		str(weak_result.blocked),
+		str(revolver_result.hit_success),
+		str(rifle_result.hit_success),
+		revolver_result.damage,
+		revolver.damage_base,
+		weak_result.reason,
+	])
+	world_root.queue_free()
+	await get_tree().process_frame
+
+
+func _create_test_barrier(parent: Node3D, barrier_name: String, position_z: float) -> StaticBody3D:
 	var barrier: StaticBody3D = StaticBody3D.new()
-	barrier.name = "Barrier"
+	barrier.name = barrier_name
 	var collision: CollisionShape3D = CollisionShape3D.new()
 	var shape: BoxShape3D = BoxShape3D.new()
 	shape.size = Vector3(2.0, 2.0, 0.25)
 	collision.shape = shape
-	collision.position.z = 2.5
+	collision.position.z = position_z
 	barrier.add_child(collision)
-	world_root.add_child(barrier)
-	await get_tree().physics_frame
-	var weapon: WeaponData = WeaponRegistry.get_weapon("sw_model_459")
-	var result: LiveShotResult = ShotResolver.resolve(
-		get_viewport().world_3d, Vector3(0.0, 1.0, 0.0), Vector3.BACK, weapon
-	)
-	_check(result.blocked, "vehicle/barrier geometry blocks a live shot")
-	_check(not result.hit_success, "blocked shot does not damage the target behind it")
-	world_root.queue_free()
-	await get_tree().process_frame
+	parent.add_child(barrier)
+	return barrier
 
 
 func _test_vehicle_collision() -> void:
@@ -607,6 +698,72 @@ func _test_historical_fbi_neutralize_objective() -> void:
 	_check(
 		not showcase._historical_director.is_running,
 		"successful historical runs stop the scenario director"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_historical_zero_hit_fire_does_not_complete_objective() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gilbert_orrantia", Vector3(1000.0, 0.0, 50.0), mission_root)
+	var mireles: Actor = _create_actor("edmundo_mireles", Vector3(1000.0, 0.0, 0.0), mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3.ZERO, mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(5.0, 0.0, 0.0), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [selected, mireles, platt, matix]
+	_check(showcase.start(mission_root, actors, selected, true), "zero-hit historical neutralize mission starts")
+	showcase.set_process(false)
+	mireles.current_weapon = mireles.profile.backup_weapon
+	mireles.current_ammo = mireles.current_weapon.magazine_size
+	var final_round_event: TimelineEvent = null
+	for event: TimelineEvent in showcase._historical_director.timeline.events:
+		if event.event_id == "phase_4_final_rounds":
+			final_round_event = event
+			break
+	_check(final_round_event != null, "historical final revolver event is available for the zero-hit check")
+	if final_round_event != null:
+		showcase._historical_director._resolve_fire_beat(final_round_event)
+	var final_fire_beat: Dictionary = {}
+	for beat: Dictionary in showcase._historical_director.beat_log:
+		if beat.get("event_id", "") == "phase_4_final_rounds":
+			final_fire_beat = beat
+			break
+	_check(
+		final_fire_beat.get("result", "") == "MODELED FIRE"
+			and str(final_fire_beat.get("detail", "")).contains("0 landed"),
+		"final modeled fire resolves six rounds with zero hits at out-of-range targets"
+	)
+	_check(
+		not showcase._is_neutralized(platt) and not showcase._is_neutralized(matix),
+		"zero-hit fire leaves both historical subjects standing"
+	)
+	var objective_met_after_zero_hits: bool = showcase._is_selected_objective_met()
+	print("VERIFY: ZERO-HIT OBSERVATION - result=%s; detail=%s; PlattDown=%s; MatixDown=%s; ObjectiveMet=%s" % [
+		str(final_fire_beat.get("result", "MISSING")),
+		str(final_fire_beat.get("detail", "MISSING")),
+		str(showcase._is_neutralized(platt)),
+		str(showcase._is_neutralized(matix)),
+		str(objective_met_after_zero_hits),
+	])
+	_check(
+		not objective_met_after_zero_hits,
+		"historical neutralize verdict remains false when zero-hit fire leaves subjects standing"
+	)
+	showcase._on_historical_scenario_completed()
+	_check(
+		showcase.tactical_run.objective_status == TacticalRunState.ObjectiveStatus.FAILED,
+		"zero-hit historical endpoint records a failed neutralize objective"
+	)
+	_check(
+		showcase.tactical_run.outcome == TacticalRunState.RunOutcome.TIMELINE_ENDED,
+		"zero-hit historical endpoint completes as a divergent timeline ending"
+	)
+	_check(
+		showcase.after_action_report.get("objective", {}).get("status", "") == "FAILED",
+		"zero-hit historical endpoint AAR records the failed objective"
 	)
 	mission_root.queue_free()
 	await get_tree().process_frame
@@ -1361,8 +1518,8 @@ func _test_historical_scenario_director() -> void:
 		"opening fire log records the modeled cadence duration"
 	)
 	_check(
-		manauzzi.current_health < manauzzi.profile.starting_health,
-		"modeled historical fire applies damage to non-player targets"
+		is_equal_approx(manauzzi.current_health, manauzzi.profile.starting_health),
+		"authored historical wound outcome does not apply a stochastic damage roll"
 	)
 	_check(manauzzi.bleed_timer > 0.0, "sourced historical wound state reaches a non-player actor")
 	var wound_beat: Dictionary = {}
@@ -1513,6 +1670,439 @@ func _test_historical_scenario_integration() -> void:
 	showcase.start(mission_root, actors, platt, true)
 	_check(showcase.get_log_text(40) != first_log, "historical scenario restart clears the previous run log")
 	_check(showcase._historical_director.beat_log.is_empty(), "historical scenario restart resets beat history")
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+func _test_historical_scenario_end_to_end() -> void:
+	var first_run: Dictionary = await _run_historical_scenario_to_endpoint()
+	var second_run: Dictionary = await _run_historical_scenario_to_endpoint()
+	var aar_identical: bool = str(first_run.get("aar_json", "")) == str(second_run.get("aar_json", ""))
+	var outcomes_identical: bool = str(first_run.get("outcome_json", "")) == str(second_run.get("outcome_json", ""))
+	var beat_logs_identical: bool = str(first_run.get("beat_log_json", "")) == str(second_run.get("beat_log_json", ""))
+	print("VERIFY: HISTORICAL DETERMINISM - AARByteIdentical=%s; OutcomesAndStatesByteIdentical=%s; BeatLogByteIdentical=%s" % [
+		str(aar_identical),
+		str(outcomes_identical),
+		str(beat_logs_identical),
+	])
+	_check(
+		aar_identical,
+		"seeded full historical scenario runs produce byte-identical AAR JSON"
+	)
+	_check(
+		outcomes_identical,
+		"seeded full historical scenario runs produce byte-identical outcomes and terminal actor states"
+	)
+	_check(
+		beat_logs_identical,
+		"seeded full historical scenario runs produce byte-identical authored beat logs"
+	)
+
+
+func _run_historical_scenario_to_endpoint() -> Dictionary:
+	seed(1986)
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -22.0), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.0, -22.45), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var mcneill: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var mireles: Actor = _create_actor("edmundo_mireles", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var hanlon: Actor = _create_actor("john_hanlon", Vector3(-8.2, 0.0, -20.5), mission_root)
+	var orrantia: Actor = _create_actor("gilbert_orrantia", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var risner: Actor = _create_actor("ronald_risner", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var actors: Array[Actor] = [
+		platt, matix, manauzzi, mcneill, mireles, grogan, dove, hanlon, orrantia, risner,
+	]
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	_finished_report.clear()
+	showcase.tactical_run_finished.connect(func(report: Dictionary) -> void:
+		_finished_report = report.duplicate(true)
+	)
+	var started: bool = showcase.start(mission_root, actors, orrantia, true)
+	_check(started, "full historical scenario starts with a selected FBI role")
+	if not started:
+		mission_root.queue_free()
+		await get_tree().process_frame
+		return {}
+	showcase.set_process(false)
+	showcase._historical_director.advance(1000.0)
+	var both_subjects_down: bool = showcase._is_neutralized(platt) and showcase._is_neutralized(matix)
+	var final_fire_beat: Dictionary = {}
+	for beat: Dictionary in showcase._historical_director.beat_log:
+		if str(beat.get("event_id", "")) == "phase_4_final_rounds":
+			final_fire_beat = beat
+	var selected_survived: bool = orrantia.current_state not in [Actor.ActorState.DEAD, Actor.ActorState.INCAPACITATED]
+	var expected_objective_status: String = "SUCCEEDED"
+	var expected_completion: bool = true
+	var actual_completion: bool = showcase.tactical_run.get_objective_status_name() == "SUCCEEDED"
+	print("VERIFY: HISTORICAL ENDPOINT - role=%s; PlattDown=%s; MatixDown=%s; roleSurvived=%s; objective=%s; outcome=%s; AARValid=%s; debriefSignal=%s" % [
+		orrantia.profile.actor_id,
+		str(showcase._is_neutralized(platt)),
+		str(showcase._is_neutralized(matix)),
+		str(selected_survived),
+		showcase.tactical_run.get_objective_status_name(),
+		showcase.tactical_run.get_outcome_name(),
+		str(showcase.after_action_report.get("valid", false)),
+		str(not _finished_report.is_empty()),
+	])
+	print("VERIFY: FINAL FIRE BEAT - result=%s; detail=%s; MirelesState=%d; MirelesHealth=%.1f" % [
+		str(final_fire_beat.get("result", "NOT_RECORDED")),
+		str(final_fire_beat.get("detail", "")),
+		int(mireles.current_state),
+		mireles.current_health,
+	])
+	_check(not showcase._historical_director.is_running, "full historical scenario director reaches its endpoint")
+	_check(showcase.tactical_run.is_ended, "full historical scenario endpoint finalizes the tactical run")
+	_check(showcase.after_action_report.get("valid", false), "full historical scenario endpoint generates a valid AAR")
+	_check(not _finished_report.is_empty(), "full historical scenario emits the completion signal for debrief presentation")
+	_check(
+		JSON.stringify(_finished_report) == JSON.stringify(showcase.after_action_report),
+		"full historical scenario completion signal carries the generated AAR"
+	)
+	_check(
+		showcase.tactical_run.get_objective_status_name() == expected_objective_status
+			and actual_completion == expected_completion,
+		"full historical endpoint verdict matches both subject states and selected-role survival"
+	)
+	_check(
+		both_subjects_down
+			and selected_survived
+			and showcase.tactical_run.get_objective_status_name() == "SUCCEEDED",
+		"idle historical endpoint reaches the sourced neutralize outcome"
+	)
+	var aar_json: String = JSON.stringify(showcase.after_action_report)
+	var outcome_json: String = JSON.stringify({
+		"outcome": showcase.tactical_run.get_outcome_name(),
+		"objective_status": showcase.tactical_run.get_objective_status_name(),
+		"actor_fate": showcase.tactical_run.actor_fate,
+		"selected_state": int(orrantia.current_state),
+		"platt_state": int(platt.current_state),
+		"matix_state": int(matix.current_state),
+	})
+	var beat_log_json: String = JSON.stringify(showcase._historical_director.beat_log)
+	mission_root.queue_free()
+	await get_tree().process_frame
+	return {"aar_json": aar_json, "outcome_json": outcome_json, "beat_log_json": beat_log_json}
+
+
+## Proves that a documented casualty's wound comes from the authored record
+## and does not prevent the documented shooter from firing the final beat.
+##
+## Mireles is wounded in the left arm during the encounter and still fires
+## the six final revolver rounds that kill both subjects. The idle run must
+## therefore show Mireles wounded, alive, and firing.
+func _test_documented_wound_survives_to_final_beat() -> void:
+	seed(1986)
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -22.0), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.0, -22.45), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var mcneill: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var mireles: Actor = _create_actor("edmundo_mireles", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var hanlon: Actor = _create_actor("john_hanlon", Vector3(-8.2, 0.0, -20.5), mission_root)
+	var orrantia: Actor = _create_actor("gilbert_orrantia", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var risner: Actor = _create_actor("ronald_risner", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var actors: Array[Actor] = [
+		platt, matix, manauzzi, mcneill, mireles, grogan, dove, hanlon, orrantia, risner,
+	]
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	_check(showcase.start(mission_root, actors, orrantia, true), "documented-wound scenario starts")
+	showcase.set_process(false)
+	showcase._historical_director.advance(1000.0)
+
+	var mireles_wound_beat: Dictionary = {}
+	var final_fire_beat: Dictionary = {}
+	for beat: Dictionary in showcase._historical_director.beat_log:
+		if str(beat.get("event_id", "")) == "phase_3_mireles_left_arm_wounded":
+			mireles_wound_beat = beat
+		if str(beat.get("event_id", "")) == "phase_4_final_rounds":
+			final_fire_beat = beat
+	print("VERIFY: MIRELES WOUND - result=%s; state=%d; health=%.1f; bleed=%.1f" % [
+		str(mireles_wound_beat.get("result", "NOT_RECORDED")),
+		int(mireles.current_state),
+		mireles.current_health,
+		mireles.bleed_timer,
+	])
+	print("VERIFY: MIRELES FINAL BEAT - result=%s; detail=%s" % [
+		str(final_fire_beat.get("result", "NOT_RECORDED")),
+		str(final_fire_beat.get("detail", "")),
+	])
+	_check(
+		str(mireles_wound_beat.get("result", "")) == "APPLIED",
+		"the documented left-arm wound is applied from the historical record"
+	)
+	_check(
+		mireles.current_state == Actor.ActorState.WOUNDED,
+		"the documented shooter survives his authored wound in the WOUNDED state"
+	)
+	_check(
+		mireles.current_state != Actor.ActorState.DEAD
+			and mireles.current_state != Actor.ActorState.INCAPACITATED,
+		"the documented shooter is not incapacitated by his authored wound"
+	)
+	_check(
+		str(final_fire_beat.get("result", "")) == "MODELED FIRE",
+		"the documented shooter fires the final beat after his authored wound"
+	)
+	_check(
+		showcase._is_neutralized(platt) and showcase._is_neutralized(matix),
+		"the final beat still neutralizes both documented subjects"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+## Proves that a player-controlled documented casualty is not killed by a
+## recorded fate when the documented attack never reached them.
+##
+## The documented attack on the Grogan/Dove vehicle is modeled as one round
+## addressed at a three-actor target pool, so a round can fire, reach a
+## different member of the pool, and never touch the player. The player
+## controls Dove and has moved out of the firing line. Advancing past every
+## dependent death event must leave Dove alive and record a divergence.
+func _test_player_casualty_requires_actual_hit() -> void:
+	seed(1986)
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3.ZERO, mission_root)
+	# Grogan is the addressed target and stands in the line of fire. Dove is the
+	# player-controlled actor and is placed far outside the default shot range,
+	# so no round addressed at the pool can reach him.
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(0.0, 0.0, -8.0), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(0.0, 0.0, -500.0), mission_root)
+	var hanlon: Actor = _create_actor("john_hanlon", Vector3(0.0, 0.0, -500.0), mission_root)
+	platt.ensure_agent_collider()
+	grogan.ensure_agent_collider()
+	dove.ensure_agent_collider()
+	hanlon.ensure_agent_collider()
+	await get_tree().physics_frame
+
+	var timeline: TimelineData = TimelineData.new()
+	var attack: TimelineEvent = TimelineEvent.new()
+	attack.timestamp_seconds = 10.0
+	attack.actor_id = "michael_platt"
+	attack.event_type = TimelineEvent.EventType.ANNOTATION
+	attack.event_id = "phase_3_platt_attacks_grogan_dove_vehicle"
+	attack.sequence = 1
+	attack.description = "Platt attacks the Grogan/Dove vehicle."
+	var grogan_killed: TimelineEvent = TimelineEvent.new()
+	grogan_killed.timestamp_seconds = 11.0
+	grogan_killed.actor_id = "benjamin_grogan"
+	grogan_killed.event_type = TimelineEvent.EventType.STATE_CHANGE
+	grogan_killed.event_id = "phase_3_grogan_dove_killed"
+	grogan_killed.sequence = 2
+	grogan_killed.description = "Grogan is killed by the documented attack."
+	grogan_killed.parameters = {
+		"state": "DEAD",
+		"authored_wound": true,
+		"requires_beat": "phase_3_platt_attacks_grogan_dove_vehicle",
+	}
+	var dove_killed: TimelineEvent = TimelineEvent.new()
+	dove_killed.timestamp_seconds = 11.0
+	dove_killed.actor_id = "jerry_dove"
+	dove_killed.event_type = TimelineEvent.EventType.STATE_CHANGE
+	dove_killed.event_id = "phase_3_dove_killed"
+	dove_killed.sequence = 3
+	dove_killed.description = "Dove is killed by the documented attack."
+	dove_killed.parameters = {
+		"state": "DEAD",
+		"authored_wound": true,
+		"requires_beat": "phase_3_platt_attacks_grogan_dove_vehicle",
+	}
+	var hanlon_wounded: TimelineEvent = TimelineEvent.new()
+	hanlon_wounded.timestamp_seconds = 11.0
+	hanlon_wounded.actor_id = "john_hanlon"
+	hanlon_wounded.event_type = TimelineEvent.EventType.STATE_CHANGE
+	hanlon_wounded.event_id = "phase_3_hanlon_wounded_again"
+	hanlon_wounded.sequence = 4
+	hanlon_wounded.description = "Hanlon is wounded again by the documented attack."
+	hanlon_wounded.parameters = {
+		"state": "WOUNDED",
+		"bleed_timer": 600.0,
+		"authored_wound": true,
+		"requires_beat": "phase_3_platt_attacks_grogan_dove_vehicle",
+	}
+	timeline.events = [attack, grogan_killed, dove_killed, hanlon_wounded]
+	timeline.duration_seconds = 12.0
+
+	var actors: Array[Actor] = [platt, grogan, dove, hanlon]
+	var director: Node = HistoricalScenarioDirectorScript.new()
+	mission_root.add_child(director)
+	_check(director.start(actors, dove, timeline, 1.0), "player-casualty director starts")
+	director.advance(12.0)
+
+	var attack_beat: Dictionary = {}
+	var dove_beat: Dictionary = {}
+	var grogan_beat: Dictionary = {}
+	var hanlon_beat: Dictionary = {}
+	for beat: Dictionary in director.beat_log:
+		var event_id: String = str(beat.get("event_id", ""))
+		if event_id == "phase_3_platt_attacks_grogan_dove_vehicle":
+			attack_beat = beat
+		elif event_id == "phase_3_dove_killed":
+			dove_beat = beat
+		elif event_id == "phase_3_grogan_dove_killed":
+			grogan_beat = beat
+		elif event_id == "phase_3_hanlon_wounded_again":
+			hanlon_beat = beat
+	print("VERIFY: PLAYER CASUALTY - AttackResult=%s; DoveState=%d; DoveBeat=%s; GroganState=%d; GroganBeat=%s; HanlonState=%d; HanlonBeat=%s; Divergences=%d" % [
+		str(attack_beat.get("result", "NOT_RECORDED")),
+		int(dove.current_state),
+		str(dove_beat.get("result", "NOT_RECORDED")),
+		int(grogan.current_state),
+		str(grogan_beat.get("result", "NOT_RECORDED")),
+		int(hanlon.current_state),
+		str(hanlon_beat.get("result", "NOT_RECORDED")),
+		director.divergence_count,
+	])
+	_check(
+		str(attack_beat.get("result", "")) == "MODELED FIRE",
+		"the documented attack still fires when its addressed target is in range"
+	)
+	_check(
+		dove.current_state != Actor.ActorState.DEAD,
+		"a player-controlled casualty is not killed by a recorded fate no round delivered"
+	)
+	_check(
+		str(dove_beat.get("result", "")) == "SKIPPED",
+		"the recorded death is skipped for the player-controlled actor no round reached"
+	)
+	_check(
+		director.divergence_count > 0,
+		"an unreached player-controlled casualty records a divergence"
+	)
+	# The dependent events must still resolve. A guard that skipped every
+	# dependent event would pass the assertions above vacuously.
+	_check(
+		not dove_beat.is_empty() and not grogan_beat.is_empty() and not hanlon_beat.is_empty(),
+		"every dependent casualty event after the missed fire still resolves"
+	)
+	_check(
+		grogan.current_state == Actor.ActorState.DEAD,
+		"a non-player documented casualty still receives the recorded death"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+## Proves that a player who prevents a documented wound keeps the actor out
+## of the recorded wound state and that the divergence is logged.
+##
+## When the player downs Platt before the documented attack on the
+## Grogan/Dove vehicle, Platt cannot perform that attack, so the authored
+## deaths of Grogan and Dove must not be applied.
+func _test_player_intervention_prevents_documented_wound() -> void:
+	seed(1986)
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -22.0), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.0, -22.45), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var mcneill: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var mireles: Actor = _create_actor("edmundo_mireles", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var hanlon: Actor = _create_actor("john_hanlon", Vector3(-8.2, 0.0, -20.5), mission_root)
+	var orrantia: Actor = _create_actor("gilbert_orrantia", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var risner: Actor = _create_actor("ronald_risner", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var actors: Array[Actor] = [
+		platt, matix, manauzzi, mcneill, mireles, grogan, dove, hanlon, orrantia, risner,
+	]
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var notifications: Array[Dictionary] = []
+	showcase.historical_divergence_detected.connect(func(timestamp: float, title: String, detail: String) -> void:
+		notifications.append({"timestamp": timestamp, "title": title, "detail": detail})
+	)
+	_check(showcase.start(mission_root, actors, orrantia, true), "player-intervention scenario starts")
+	showcase.set_process(false)
+
+	# Advance to just before Platt's documented later rifle shot, then let the
+	# player down him so Mireles's authored wound cannot be applied.
+	showcase._historical_director.advance(95.25 / 6.0)
+	showcase._apply_player_damage(platt, 1000.0, "torso")
+	_check(platt.current_state == Actor.ActorState.DEAD, "the player downs Platt before the documented wound shot")
+	showcase._historical_director.advance(1000.0)
+
+	var mireles_wound_beat: Dictionary = {}
+	var mireles_fire_beat: Dictionary = {}
+	var grogan_wound_beat: Dictionary = {}
+	var dove_wound_beat: Dictionary = {}
+	var skipped_beat: Dictionary = {}
+	for beat: Dictionary in showcase._historical_director.beat_log:
+		var event_id: String = str(beat.get("event_id", ""))
+		if event_id == "phase_3_mireles_left_arm_wounded":
+			mireles_wound_beat = beat
+		elif event_id == "phase_3_platt_wounds_mireles" \
+				and str(beat.get("result", "")) == "SKIPPED":
+			mireles_fire_beat = beat
+		elif event_id == "phase_3_grogan_dove_killed":
+			grogan_wound_beat = beat
+		elif event_id == "phase_3_dove_killed":
+			dove_wound_beat = beat
+		elif event_id == "phase_3_platt_attacks_grogan_dove_vehicle" \
+				and str(beat.get("result", "")) == "SKIPPED":
+			skipped_beat = beat
+	print("VERIFY: INTERVENTION - MirelesState=%d; MirelesWound=%s; MirelesFire=%s; GroganState=%d; DoveState=%d; GroganBeat=%s; DoveBeat=%s; SkippedBeat=%s; Notifications=%d" % [
+		int(mireles.current_state),
+		str(mireles_wound_beat.get("result", "NOT_RECORDED")),
+		str(mireles_fire_beat.get("result", "NOT_RECORDED")),
+		int(grogan.current_state),
+		int(dove.current_state),
+		str(grogan_wound_beat.get("result", "NOT_RECORDED")),
+		str(dove_wound_beat.get("result", "NOT_RECORDED")),
+		str(skipped_beat.get("result", "NOT_RECORDED")),
+		notifications.size(),
+	])
+	var mireles_wound_divergence_logged: bool = notifications.any(
+		func(notification: Dictionary) -> bool:
+			return str(notification.get("detail", "")).contains("phase_3_platt_wounds_mireles")
+	)
+	_check(
+		mireles.current_state != Actor.ActorState.WOUNDED
+			and mireles.current_state != Actor.ActorState.DEAD
+			and mireles.current_state != Actor.ActorState.INCAPACITATED,
+		"the player prevents Mireles's documented wound by stopping Platt before he fires"
+	)
+	_check(
+		str(mireles_wound_beat.get("result", "")) == "SKIPPED"
+			and str(mireles_fire_beat.get("result", "")) == "SKIPPED"
+			and mireles_wound_divergence_logged,
+		"the prevented authored wound and Platt's fire beat are skipped and the wound divergence is notified"
+	)
+	_check(
+		grogan.current_state != Actor.ActorState.DEAD
+			and dove.current_state != Actor.ActorState.DEAD,
+		"the authored deaths are not applied when the player prevents the documented attack"
+	)
+	_check(
+		str(grogan_wound_beat.get("result", "")) == "SKIPPED"
+			and str(dove_wound_beat.get("result", "")) == "SKIPPED",
+		"the authored wound events are skipped and logged when the player prevents their attack"
+	)
+	_check(
+		str(skipped_beat.get("result", "")) == "SKIPPED",
+		"the prevented documented attack is recorded as a skipped beat"
+	)
+	_check(
+		showcase._historical_director.divergence_count > 0,
+		"the prevented documented wound increments the divergence count"
+	)
+	_check(
+		not notifications.is_empty(),
+		"the prevented documented wound emits a live divergence notification"
+	)
 	mission_root.queue_free()
 	await get_tree().process_frame
 

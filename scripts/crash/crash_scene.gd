@@ -82,6 +82,7 @@ func _ready() -> void:
 	_tactical_showcase.tactical_run_finished.connect(_on_tactical_run_finished)
 	_tactical_showcase.player_wounded.connect(_on_player_wounded)
 	_tactical_showcase.configure_screen_effects(_screen_effects)
+	SimulationManager.baseline_replay_completed.connect(_on_baseline_replay_completed)
 	_build_run_mode_panel()
 	_build_tactical_hud()
 	_build_divergence_hud()
@@ -332,13 +333,17 @@ func _start_baseline_replay() -> void:
 	if timeline == null:
 		push_error("CrashScene could not load the historical timeline at '%s'." % HISTORICAL_TIMELINE_PATH)
 		return
-	SimulationManager.active_timeline = timeline
-	SimulationManager.reset()
+	SimulationManager.start_baseline_replay(timeline)
 	HistoricalSpawnSystem.add_actor_visual(_selected_actor)
 	_place_inspection_camera()
 	SimulationManager.play()
 	_rendered_log_size = -1
 	_update_labels()
+
+
+func _on_baseline_replay_completed() -> void:
+	if _run_mode == RunMode.BASELINE:
+		_update_labels()
 
 
 func _start_tactical_run() -> void:
@@ -736,9 +741,18 @@ func _update_labels() -> void:
 			source_label.text = _selected_spawn_summary()
 			help_label.text = "Choose Replay Baseline for the source-labeled timeline, Historical Scenario for evidence-guided play, or Try Tactical Run for free combat. B = baseline  |  H = historical scenario  |  T = tactical  |  R = restart"
 		RunMode.BASELINE:
-			status_label.text = "HISTORICAL BASELINE REPLAY  |  T tactical run  |  R replay baseline"
-			source_label.text = "Source-labeled relative gunfight timeline. Outcomes and placements retain their documented uncertainty. %s" % SOURCE_NOTE
-			help_label.text = "Overview camera  |  T try a tactical run  |  R replay this baseline  |  C inspect camera  |  %s" % COORDINATE_NOTE
+			if SimulationManager.baseline_replay_complete:
+				status_label.text = "BASELINE REPLAY COMPLETE  |  SOURCED HISTORICAL OUTCOMES IMPOSED"
+				source_label.text = "SOURCED END-STATE IMPOSITION — not simulated fire. Source: %s (%s). %s" % [
+					AfterActionReport.HISTORICAL_OUTCOME_SOURCE_ACCOUNT,
+					AfterActionReport.HISTORICAL_OUTCOME_SOURCE_REFERENCE,
+					SOURCE_NOTE,
+				]
+				help_label.text = "R replay baseline  |  T try a tactical run  |  C inspect camera  |  %s" % COORDINATE_NOTE
+			else:
+				status_label.text = "HISTORICAL BASELINE REPLAY  |  T tactical run  |  R replay baseline"
+				source_label.text = "Source-labeled relative gunfight timeline. Outcomes and placements retain their documented uncertainty. %s" % SOURCE_NOTE
+				help_label.text = "Overview camera  |  T try a tactical run  |  R replay this baseline  |  C inspect camera  |  %s" % COORDINATE_NOTE
 		RunMode.TACTICAL:
 			status_label.text = "MODELED TACTICAL RUN"
 			source_label.text = "MODELED TACTICAL BRANCH — not a historical replay. Matix drives; Platt's passenger-side exit is CORROBORATED, while the Cutlass roof/hood traversal is MODELED."

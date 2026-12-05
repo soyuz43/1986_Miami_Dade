@@ -16,6 +16,7 @@ const ARRIVAL_POSTURE_NAMES: Dictionary = {
 }
 
 var _failures: Array[String] = []
+var _baseline_completion_signal_count: int = 0
 
 
 func _ready() -> void:
@@ -306,6 +307,65 @@ func _simulate_full_timeline(manager: Node, timeline: TimelineData) -> void:
 		_check(stationary_actor.global_position == Vector3.ZERO, "%s without a movement event remains at its opening position" % actor_id)
 	_verify_injury_during_movement(actors_by_id["richard_manauzzi"] as Actor)
 	_verify_authored_route_playback(manager, timeline, actors_by_id)
+	_verify_baseline_historical_endpoint(manager, timeline, actors_by_id)
+
+
+func _verify_baseline_historical_endpoint(
+		manager: Node,
+		timeline: TimelineData,
+		actors_by_id: Dictionary
+) -> void:
+	_baseline_completion_signal_count = 0
+	var completion_callback: Callable = Callable(self, "_on_baseline_replay_completed")
+	manager.connect("baseline_replay_completed", completion_callback)
+	manager.start_baseline_replay(timeline)
+	var opening_states: Dictionary = {}
+	for actor_id: String in actors_by_id:
+		var actor: Actor = actors_by_id[actor_id] as Actor
+		opening_states[actor_id] = actor.current_state
+	manager.play()
+	while manager.is_playing:
+		manager.advance(0.5)
+	_check(bool(manager.get("baseline_replay_complete")), "baseline endpoint sets an explicit completion state")
+	_check(_baseline_completion_signal_count == 1, "baseline endpoint emits one completion signal")
+	for actor_id: String in AfterActionReport.HISTORICAL_INCIDENT_OUTCOMES:
+		var actor: Actor = actors_by_id.get(actor_id) as Actor
+		_check(actor != null, "%s is present for the sourced baseline end state" % actor_id)
+		if actor == null:
+			continue
+		var outcome_value: Variant = AfterActionReport.HISTORICAL_INCIDENT_OUTCOMES[actor_id]
+		var outcome: Dictionary = outcome_value if outcome_value is Dictionary else {}
+		var status: String = str(outcome.get("status", ""))
+		_check(
+			AfterActionReport.has_actor_state_for_historical_outcome(status),
+			"%s historical outcome has a terminal actor-state mapping" % actor_id
+		)
+		if not AfterActionReport.has_actor_state_for_historical_outcome(status):
+			continue
+		var expected_state: Actor.ActorState = AfterActionReport.actor_state_for_historical_outcome(status)
+		_check(actor.current_state == expected_state, "%s ends in the sourced %s state" % [actor_id, status])
+	manager.advance(1.0)
+	_check(_baseline_completion_signal_count == 1, "completed baseline does not emit its completion signal again")
+	manager.reset(timeline)
+	_check(not bool(manager.get("baseline_replay_complete")), "reset clears baseline completion state")
+	for actor_id: String in opening_states:
+		var actor: Actor = actors_by_id[actor_id] as Actor
+		_check(actor.current_state == opening_states[actor_id], "reset restores %s to its opening actor state" % actor_id)
+	manager.start_baseline_replay(timeline)
+	_check(manager.seek_to(timeline.duration_seconds), "baseline seek reaches the declared endpoint")
+	_check(bool(manager.get("baseline_replay_complete")), "seeking to baseline endpoint reconstructs completion")
+	_check(_baseline_completion_signal_count == 2, "endpoint seek emits one completion signal for the new replay")
+	_check(manager.seek_to(0.0), "backward baseline seek is accepted")
+	_check(not bool(manager.get("baseline_replay_complete")), "backward seek clears baseline completion state")
+	for actor_id: String in opening_states:
+		var actor: Actor = actors_by_id[actor_id] as Actor
+		_check(actor.current_state == opening_states[actor_id], "backward seek restores %s to its opening actor state" % actor_id)
+	_check(_baseline_completion_signal_count == 2, "backward seek does not re-emit baseline completion")
+	manager.disconnect("baseline_replay_completed", completion_callback)
+
+
+func _on_baseline_replay_completed() -> void:
+	_baseline_completion_signal_count += 1
 
 
 func _verify_authored_route_playback(

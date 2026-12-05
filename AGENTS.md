@@ -21,7 +21,14 @@ $godot = 'E:\Video_Games\Godot_4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . res://scenes/historical_timeline_verifier.tscn
 & $godot --headless --path . res://scenes/tactical_mission_verifier.tscn
 & $godot --headless --path . res://scenes/debrief_screen_verifier.tscn
+& $godot --headless --path . --script res://scripts/core/citation_verifier.gd
 ```
+
+The citation verifier is a required guard, not an optional extra. It asserts that every
+citation added or corrected in a pass was actually retrieved, and that the quoted passage
+appears in the retrieved text. It fails if its evidence store under `verification/citations/`
+is missing, which is intended: the retrieved sources are local and gitignored, so they must be
+re-retrieved before the claims can be checked. It is a script, not a scene.
 
 For verification, capture output under the gitignored `verification/` directory,
 for example `... | Tee-Object -FilePath verification/<name>.log`. Keep ad hoc local
@@ -85,6 +92,13 @@ The crash verifier is a script, not a scene:
 ```bash
 "$godot" --headless --path . --script res://scripts/crash/crash_verifier.gd > verification/crash.log 2>&1
 echo "crash EXIT=$?"
+```
+
+The citation verifier is also a script, and is required:
+
+```bash
+"$godot" --headless --path . --script res://scripts/core/citation_verifier.gd > verification/citation.log 2>&1
+echo "citation EXIT=$?"
 ```
 
 If you need live output, use a pipe and read `PIPESTATUS`, not `$?` — after a pipeline `$?` is

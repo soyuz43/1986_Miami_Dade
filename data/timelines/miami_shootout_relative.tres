@@ -10,7 +10,7 @@ actor_id = "michael_platt"
 event_type = 5
 event_id = "phase_1_opening_fire"
 sequence = 1
-description = "Relative anchor: first gunfire as the stopped vehicles begin the gunfight. Anderson's reconstruction assigns Platt 13 Mini-14 rounds from the Monte Carlo across Manauzzi, McNeill's approaching car, McNeill, and Mireles; the FBI ballistics account attributes 40 Mini-14 rounds to Platt across the encounter. The opening-shooter attribution remains disputed in the wider record."
+description = "Relative anchor: first gunfire as the stopped vehicles begin the gunfight. Anderson reconstructs 13 Mini-14 rounds from Platt's Monte Carlo position across Manauzzi's vehicle, McNeill's approaching car, McNeill, and Mireles. The authored wound outcomes distinguish the actual casualties: McNeill's hand and neck wounds are attributed to Platt; Manauzzi's shotgun-pellet wounds are attributed to Matix; Mireles's wound is placed after Platt exits and Hanlon crosses. The FBI ballistics account attributes 40 Mini-14 rounds to Platt across the encounter. The opening-shooter attribution remains disputed in the wider record."
 source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative and ballistics summary; W. French Anderson chronology, Phase I"
 timestamp_confidence = 0
@@ -25,11 +25,12 @@ actor_id = "richard_manauzzi"
 event_type = 3
 event_id = "phase_1_manauzzi_wounded"
 sequence = 2
-description = "Manauzzi is struck by shotgun fire while exiting and seeks cover. Encoded as a state change only: the wound is sourced, but the damage model that will resolve it is not yet source-governed. Bleed duration is an explicit estimate so the wound state persists; it is not a sourced medical fact. The 15-second offset is an estimated placement within Phase I, not a witnessed timestamp."
-source_account = "FBI incident report"
-source_reference = "FBI Shooting Incident (June 5, 1986), narrative"
+description = "Manauzzi is wounded by Matix's shotgun pellets while exiting and seeks cover. The WOUNDED state is authored from the record; Platt's Mini-14 fire does not supply this wound. The 600-second bleed duration is an explicit persistence estimate, not a sourced medical fact. The 15-second offset is an estimated placement within Phase I, not a witnessed timestamp."
+source_account = "FBI incident report; LMGFL (Mireles interview)"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; https://lmgfl.com/300-seconds-of-hell/"
+source_note = "SOURCED: Manauzzi sustained shotgun-pellet wounds attributed to Matix, not Platt's Mini-14. MODELED: generic WOUNDED state, 600-second bleed duration, and T:15 offset. The event requires Matix's shotgun beat so the authored wound is not applied if that documented attack does not occur."
 timestamp_confidence = 2
-parameters = {"state": "WOUNDED", "bleed_timer": 600.0}
+parameters = {"state": "WOUNDED", "bleed_timer": 600.0, "authored_wound": true, "requires_beat": "phase_1_matix_shotgun"}
 
 [sub_resource type="Resource" id="TimelineEvent_ManauzziCover"]
 script = ExtResource("2_timeline_event")
@@ -47,14 +48,15 @@ parameters = {"position": Vector3(-10.5, 0, -15.0), "waypoints": [Vector3(3.0, 0
 
 [sub_resource type="Resource" id="TimelineEvent_MatixShotgun"]
 script = ExtResource("2_timeline_event")
-timestamp_seconds = 30.0
+timestamp_seconds = 10.0
 actor_id = "william_matix"
 event_type = 4
 event_id = "phase_1_matix_shotgun"
 sequence = 4
-description = "Matix arms the Smith & Wesson Model 3000 shotgun he carried into the stop. The weapon transition is sourced; his shots are not simulated, so no fire event is emitted."
-source_account = "FBI incident report; Anderson chronology synthesis"
-source_reference = "FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology, Phase I"
+description = "Matix transitions to and fires the Smith & Wesson Model 3000 shotgun at Manauzzi. One modeled discharge precedes Manauzzi's authored wound event; the source does not establish an exact timestamp or shot count. T:10 is an ordering estimate within Phase I."
+source_account = "FBI incident report; LMGFL (Mireles interview); W. French Anderson chronology"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; https://lmgfl.com/300-seconds-of-hell/; W. French Anderson chronology, Phase I"
+source_note = "SOURCED: Matix fired shotgun pellets that wounded Manauzzi. MODELED: one representative discharge at T:10; the FBI report describes two and possibly three #6-shot loads, and no source supplies individual shot times."
 timestamp_confidence = 2
 parameters = {"weapon_slot": "starting"}
 
@@ -65,25 +67,26 @@ actor_id = "william_matix"
 event_type = 3
 event_id = "phase_1_matix_forearm_wound"
 sequence = 5
-description = "Matix receives a right-forearm wound during the exchange with Grogan and Dove. Anderson attributes this wound to Grogan, but that shooter attribution is an analytical reconstruction rather than a directly timed fact. Bleed duration is an explicit estimate so the wound state persists; it is not a sourced medical fact."
+description = "Matix receives a right-forearm wound during the exchange with Grogan and Dove. Anderson attributes this wound to Grogan, but that shooter attribution is an analytical reconstruction rather than a directly timed fact. The authored WOUNDED state and 600-second bleed duration are a sourced-outcome model, not a damage roll or a sourced medical duration."
 source_account = "Anderson chronology synthesis"
 source_reference = "W. French Anderson chronology, Phase I"
 timestamp_confidence = 2
 disputed = true
-parameters = {"state": "WOUNDED", "bleed_timer": 600.0}
+parameters = {"state": "WOUNDED", "bleed_timer": 600.0, "authored_wound": true}
 
 [sub_resource type="Resource" id="TimelineEvent_MatixIncapacitated"]
 script = ExtResource("2_timeline_event")
-timestamp_seconds = 50.0
+timestamp_seconds = 61.0
 actor_id = "william_matix"
 event_type = 3
 event_id = "phase_1_matix_incapacitated"
 sequence = 6
-description = "McNeill's return fire strikes Matix in the head and neck, apparently knocking him unconscious in the driver seat. The state change represents the sourced incapacity; the exact medical sequence is reconstructed rather than timed."
-source_account = "FBI incident report; Anderson chronology synthesis"
-source_reference = "FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology, Phase I"
+description = "McNeill's return fire strikes Matix in the head and neck, apparently knocking him unconscious in the driver seat. This state change follows the modeled McNeill firing beat; T:61 is an ordering estimate after that fire, not a witnessed timestamp. The head/neck attribution is ANALYTICAL, not primary: it comes from Anderson's reconstruction and from the LMGFL secondary feature. The FBI incident report's narrative does not state that McNeill's fire struck Matix in the head and neck."
+source_account = "W. French Anderson chronology (analytical reconstruction); LMGFL (secondary feature); NOT the FBI incident report"
+source_reference = "W. French Anderson chronology, Phase I, Matix wounds F and B (analytical); https://holtz.org/Library/Social%20Science/History/Atomic%20Age/FBI%20Miami%201986%20shootout.htm; https://lmgfl.com/300-seconds-of-hell/"
+source_note = "ANALYTICAL, NOT PRIMARY: Anderson attributes Matix's head wound F and right neck/chest wound B to McNeill's revolver shots 5 and 6, and writes that the head hit 'most probably knocked Matix instantly unconscious'; his language is explicitly reconstructive ('is believed to have caused', 'Dr. Anderson believes it most probably', 'Dr. Anderson speculates'). LMGFL states without hedging that 'McNeill then shot Matix in the head and neck'. The FBI incident report (Parts 1-4 of 4) does NOT contain this statement: a search of all four parts for Matix head/neck/unconscious/incapacitated narrative returns no such passage, and the only 'unconscious' in Part 1 refers to Mireles. The FBI states only that the subjects 'were wounded while in the Monte Carlo'. The previous note cited the FBI incident report as the source for this attribution; that citation was wrong and is corrected here. MODELED: T:61 ordering offset. This authored state requires the McNeill firing beat."
 timestamp_confidence = 2
-parameters = {"state": "INCAPACITATED"}
+parameters = {"state": "INCAPACITATED", "authored_wound": true, "requires_beat": "phase_1_mcneill_hood_fire"}
 
 [sub_resource type="Resource" id="TimelineEvent_McNeighHoodFire"]
 script = ExtResource("2_timeline_event")
@@ -92,11 +95,25 @@ actor_id = "gordon_mcneill"
 event_type = 4
 event_id = "phase_1_mcneill_hood_fire"
 sequence = 7
-description = "McNeill armed and fired across Manauzzi's hood at the subject vehicle. Only the weapon transition is encoded; the credited head-and-neck wound to Matix stays unmodeled because the ballistic record is not yet source-governed. Renamed from phase_1_matix_mcneill_wounds so the id does not claim an outcome the simulation does not compute."
+description = "McNeill armed and fired across Manauzzi's hood at the subject vehicle. The modeled return-fire beat precedes Matix's authored head-and-neck incapacitation event; the number of rounds represented by this beat is not sourced."
 source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; W. French Anderson chronology, Phase I"
 timestamp_confidence = 2
 parameters = {"weapon_slot": "starting"}
+
+[sub_resource type="Resource" id="TimelineEvent_McNeillWounded"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 62.0
+actor_id = "gordon_mcneill"
+event_type = 3
+event_id = "phase_1_mcneill_wounded"
+sequence = 8
+description = "McNeill is shot in the hand by Platt's return fire as he leans across Manauzzi's hood, and bleeds profusely; blood from his hand runs into his revolver's cylinders and prevents him from reloading. His later neck wound is also attributed to Platt and left him temporarily paralyzed. Modeled as a survivable WOUNDED state with a long bleed duration. SOURCED: the hand and neck wounds and the hand wound's effect on reloading. MODELED: the 62-second offset is an estimated placement during the final portion of Platt's opening volley; the sources do not timestamp this wound. NOT MODELLED IN THIS SLICE: the later neck wound's paralysis, which the existing vocabulary cannot express."
+source_account = "FBI incident report; LMGFL (Mireles interview); W. French Anderson chronology"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; https://lmgfl.com/300-seconds-of-hell/; W. French Anderson chronology, Phase I"
+source_note = "SOURCED: Platt shot McNeill in the hand and later in the neck; the hand wound fouled his revolver cylinders and the neck wound caused temporary paralysis. MODELED: generic WOUNDED state and 600-second bleed duration. NOT MODELLED: the paralysis; no new state is introduced in this slice."
+timestamp_confidence = 2
+parameters = {"state": "WOUNDED", "bleed_timer": 600.0, "authored_wound": true, "requires_beat": "phase_1_opening_fire"}
 
 [sub_resource type="Resource" id="TimelineEvent_PlattExits"]
 script = ExtResource("2_timeline_event")
@@ -104,7 +121,7 @@ timestamp_seconds = 65.0
 actor_id = "michael_platt"
 event_type = 1
 event_id = "phase_2_platt_window_hood_cover"
-sequence = 8
+sequence = 10
 description = "Platt leans across Matix and fires the Mini-14 through the driver-side window [CORROBORATED]. He exits through the passenger-side window [CORROBORATED by one secondary account], then climbs onto the adjacent Cutlass roof and crosses its hood [MODELED]. The eyewitness account does not name his exit side; the former driver-side route is retained only as a MODELED alternative."
 source_account = "LMGFL (Mireles interview); Officer.com; Firearms News; FBI incident report; Anderson chronology synthesis"
 source_reference = "docs/RESEARCH_provenance_addendum.md; Firearms News, https://www.firearmsnews.com/editorial/fbi-miami-firefight-part1/486108; FBI Shooting Incident (June 5, 1986), vehicle-position narrative; W. French Anderson chronology, Phase II"
@@ -139,13 +156,40 @@ source_reference = "FBI Shooting Incident (June 5, 1986), narrative"
 timestamp_confidence = 2
 parameters = {"position": Vector3(-8.2, 0, -20.5), "waypoints": [Vector3(-7.4, 0, -15.8)], "face_travel_direction": true}
 
+[sub_resource type="Resource" id="TimelineEvent_MirelesLeftArmWounded"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 96.0
+actor_id = "edmundo_mireles"
+event_type = 3
+event_id = "phase_3_mireles_left_arm_wounded"
+sequence = 11
+description = "This scenario places Platt's rifle shot at Mireles after the modeled Platt exit and Hanlon/Mireles crossing. Police1 (Mike Wood, '12 lessons from the FBI Miami shootout', section 2, 'The importance of gun safety') states that Mireles 'raised his barrel skywards to avoid muzzling his partner and was almost simultaneously shot in the arm and head by a .223 caliber rifle', and that 'the bullet that would have torn into his heart was stopped by the bones in his just-raised left arm'. Police1 does NOT name the agent whose back was covered; it says only 'a brother agent' and 'his partner'. Modeled as a survivable WOUNDED state with a long bleed duration. SOURCED: the left-arm interception of the .223 round and Mireles's continued one-handed fight. MODELED: the later order and 96-second offset follow this reconstruction, not a source timestamp. NOT MODELLED IN THIS SLICE: the separate tangential, non-penetrating left-forehead wound that severed the left temporal artery while leaving the skull intact; the arterial bleeding, loss of left-arm function, and crash head trauma."
+source_account = "Police1 (Mike Wood); Mireles interview (American Handgunner); FBI incident report Parts 1-3; W. French Anderson chronology"
+source_reference = "https://www.police1.com/police-training/articles/12-lessons-from-the-fbi-miami-shootout-vedU6Uo2wkBFHQCt/ (section 2, 'The importance of gun safety'); https://americanhandgunner.com/our-experts/the-fbi-dadeland-shootout-hero-agent-ed-mireles-speaks/; FBI Shooting Incident (June 5, 1986), Parts 1-3 of 4, narrative; W. French Anderson chronology, Phase III"
+source_note = "SOURCED (Police1, verified verbatim): 'Mireles realized his Remington 870 shotgun was pointing at a brother agent's back as he ran up to his position to reinforce it. Recognizing the danger, he raised his barrel skywards to avoid muzzling his partner and was almost simultaneously shot in the arm and head by a .223 caliber rifle... the bullet that would have torn into his heart was stopped by the bones in his just-raised left arm'. UNNAMED AGENT: Police1 identifies the covered agent only as 'a brother agent' / 'his partner'. Earlier revisions of this note named Hanlon; that was an unsupported inference and a prior modelling assumption, not a sourced identification. Nothing in the retrieved Police1 text names Hanlon, McNeill, Grogan, Dove, Orrantia, Manauzzi, or Risner as that agent. The arm-raise passage is NOT on the American Handgunner page: that page contains no occurrence of 'raised', 'raise', 'muzzl', or 'reinforce'. The American Handgunner citation is retained only for the separate tangential left-forehead wound severing the left temporal artery without penetrating the intact skull, plus crash head trauma, which that page does support. ORDER - THE LMGFL vs FBI CONFLICT IS RESOLVED: the two FBI passages previously read as conflicting are two distinct movements. Part 3 of 4 describes the subjects exiting and taking cover ('both subjects exited the black Monte Carlo, and took positions of cover in the forward area of this vehicle'), and Part 2 of 4 describes the later advance from that cover ('Michael Lee Platt left the cover of his vehicle (\"B\") ... down the passenger side of SA Grogan's vehicle (\"D\")'), with Part 2 identifying Vehicle B as 'subjects' vehicle - the stolen black Monte Carlo'. So the FBI narrative places Mireles's wound as he approached McNeill's vehicle before Platt left the cover position to advance on car D, and the implemented relative order is consistent with the primary source. THE REMAINING CONFLICT IS FBI vs ANDERSON, not LMGFL vs FBI: the FBI narrative places the wound before Platt's advance from cover, whereas Anderson places it earlier still, in Phase I, immediately after McNeill's shooting-hand wound. Following the primary FBI report over Anderson's secondary forensic reconstruction is the correct source hierarchy; Anderson's Phase I placement is recorded as a disputed analytical reconstruction, not adopted. PHASE LABEL CONFLICT (unresolved, see docs/KNOWN_FIDELITY_GAPS.md gap 6): this event is labelled Phase III while Anderson places the forearm wound in Phase I; the label is retained because the ordering question is unresolved. MODELED: generic WOUNDED state, 600-second bleed duration, and the T:96 offset. NOT MODELLED: the forehead wound, arterial blood loss, arm loss, one-handed operation, or crash head trauma. Officer.com's right-arm wording is a single-source error against Mireles's own account and is not encoded as disputed."
+timestamp_confidence = 2
+parameters = {"state": "WOUNDED", "bleed_timer": 600.0, "authored_wound": true, "requires_beat": "phase_3_platt_wounds_mireles"}
+
+[sub_resource type="Resource" id="TimelineEvent_PlattWoundsMireles"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 95.5
+actor_id = "michael_platt"
+event_type = 5
+event_id = "phase_3_platt_wounds_mireles"
+sequence = 28
+description = "After his exit and after Hanlon crosses toward the fight, Platt fires at Mireles. One modeled rifle round represents the documented left-arm interception; the sources do not establish this beat's exact round count or timestamp. Mireles's tangential forehead wound is not separately represented. The FBI's exit/leave-cover distinction is resolved; the remaining timing disagreement is FBI vs Anderson. See source_note."
+source_account = "Police1 (Mike Wood); LMGFL participant account; FBI incident report Parts 1-3; Mireles interview (American Handgunner); W. French Anderson chronology"
+source_reference = "https://www.police1.com/police-training/articles/12-lessons-from-the-fbi-miami-shootout-vedU6Uo2wkBFHQCt/; https://lmgfl.com/300-seconds-of-hell/; FBI Shooting Incident (June 5, 1986), Parts 1-3 of 4, narrative (archive.org OCR: shooting1a_djvu.txt, shooting2_djvu.txt, shooting3a_djvu.txt); https://americanhandgunner.com/our-experts/the-fbi-dadeland-shootout-hero-agent-ed-mireles-speaks/; https://holtz.org/Library/Social%20Science/History/Atomic%20Age/FBI%20Miami%201986%20shootout.htm"
+source_note = "SOURCED (Police1, verified verbatim): 'the bullet that would have torn into his heart was stopped by the bones in his just-raised left arm'. Police1 does not name the covered agent ('a brother agent' / 'his partner') and does not establish the wound's order relative to any other event. CITATION CORRECTION: earlier revisions cited 'FBI Part 4' and 'Part 04#page=37' for an order claim. Part 4 of 4 (BUFILES 91-118245 et al.) contains ZERO occurrences of Mireles, Hanlon, McNeill, Grogan, Dove, Manauzzi, Orrantia, or Risner; it is prior-robbery and background investigation. That citation was fabricated and has been removed. The vault.fbi.gov URL returns HTTP 403 and could not be retrieved. ORDER - THE LMGFL vs FBI CONFLICT IS RESOLVED: the two FBI passages previously read as conflicting describe two distinct movements. Part 3 of 4: 'After the initial exchange of fire resulting in the wounding of SA's MANAUZZI and MCNEILL, both subjects exited the black Monte Carlo, and took positions of cover in the forward area of this vehicle and the adjoining FBI and civilian automobiles... The wounding of SA's ORRANTIA and MIRELES occurred after the subjects exited the Monte Carlo.' Part 1 of 4: 'As SA Mireles approached the area of Vehicle E, he was taken under fire by the riflemen, suffered a severe wound to his left arm and went down' - narrated before the later passage 'Michael Lee Platt left cover of his vehicle and proceeded down the passenger side of car D'. Part 2 of 4 identifies that vehicle: 'Michael Lee Platt left the cover of his vehicle (\"B\")', where Vehicle B is 'subjects' vehicle - the stolen black Monte Carlo'. The first movement is exiting the car into cover; the second is leaving that cover position to advance on car D. The implemented relative order is therefore consistent with the primary source. THE REMAINING CONFLICT IS FBI vs ANDERSON, not LMGFL vs FBI: Anderson places the wound earlier still, in Phase I, immediately after McNeill's shooting-hand wound - Platt fired 'at McNeill (hitting his shooting hand), and then at Mireles (who fell to the ground after being hit in his left forearm)'. Following the primary FBI report over Anderson's secondary forensic reconstruction is the correct source hierarchy. Anderson's Phase I placement is recorded as a disputed analytical reconstruction, not adopted. IMPLEMENTED: T:95.5, after Platt's T:65 exit and the T:95 crossing. This is a reconstruction decision, not a sourced chronology. PHASE CONFLICT (recorded, not resolved; see docs/KNOWN_FIDELITY_GAPS.md gap 6): this event and phase_3_mireles_left_arm_wounded are labelled Phase III, while Anderson places Mireles's forearm wound in Phase I ('when he was hit in the forearm at the beginning of the gunfight'). The Phase III label is retained deliberately because the ordering question is unresolved. MODELED: one representative shot at T:95.5. The tangential left-forehead wound severing the left temporal artery (skull intact, non-penetrating) and crash head trauma are documented but not separately modeled."
+timestamp_confidence = 2
+
 [sub_resource type="Resource" id="TimelineEvent_MirelesCross"]
 script = ExtResource("2_timeline_event")
 timestamp_seconds = 95.0
 actor_id = "edmundo_mireles"
 event_type = 1
 event_id = "phase_3_mireles_cross"
-sequence = 11
+sequence = 12
 description = "Mireles crossed with Hanlon toward the fight while carrying the Remington 870. The endpoint and intermediate waypoint route are graybox estimates, not a documented track."
 source_account = "FBI incident report"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative"
@@ -158,8 +202,8 @@ timestamp_seconds = 120.0
 actor_id = "michael_platt"
 event_type = 5
 event_id = "phase_3_platt_attacks_grogan_dove_vehicle"
-sequence = 12
-description = "Platt attacks Grogan and Dove's vehicle from the passenger side, killing Grogan and Dove and wounding Hanlon. Kept as an annotation: those outcomes are sourced facts the current ballistic and wound models cannot reproduce without fabricating results. Occurs within Anderson's approximately one-and-a-half-minute third phase."
+sequence = 13
+description = "Platt attacks Grogan and Dove's vehicle from the passenger side. The firing resolves through the ordinary resolver so geometry remains modeled, while the documented outcomes come from the record through the phase_3_grogan_dove_killed, phase_3_dove_killed, and phase_3_hanlon_wounded_again events. Occurs within Anderson's approximately one-and-a-half-minute third phase."
 source_account = "FBI incident report; FBI historical summary; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami; W. French Anderson chronology, Phase III"
 timestamp_confidence = 2
@@ -170,7 +214,7 @@ timestamp_seconds = 155.0
 actor_id = "edmundo_mireles"
 event_type = 4
 event_id = "phase_4_mireles_shotgun"
-sequence = 13
+sequence = 14
 description = "Mireles arms the Remington 870 he carried. Anderson credits the first buckshot blast with wounding Platt in both feet; that outcome stays unmodeled, so the event encodes the weapon transition only. The FBI report documents the shotgun attack but not this precise injury timing."
 source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; W. French Anderson chronology, Phase IV"
@@ -184,7 +228,7 @@ timestamp_seconds = 70.0
 actor_id = "william_matix"
 event_type = 3
 event_id = "phase_2_matix_regains_consciousness"
-sequence = 14
+sequence = 15
 description = "Matix regains consciousness after the earlier head and neck wounds. T:70 is a modeled recovery time that allows him to begin following Platt shortly after Platt exits; the historical record does not timestamp Matix's recovery."
 source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), escape narrative; W. French Anderson chronology, Matix escape account"
@@ -198,7 +242,7 @@ timestamp_seconds = 75.0
 actor_id = "william_matix"
 event_type = 1
 event_id = "phase_2_matix_crawls_from_vehicle"
-sequence = 15
+sequence = 16
 description = "Matix slowly crawls out through the modeled driver-side route, starting 10 timeline seconds after Platt's T:65 exit begins. The delay, route, and 0.55 movement-speed multiplier are modeled; Matix remains inactive until the later approach to Grogan and Dove's Buick."
 source_account = "Anderson chronology synthesis; FBI incident report; Firearms News"
 source_reference = "W. French Anderson chronology, Matix escape account; FBI Shooting Incident (June 5, 1986), escape narrative; docs/RESEARCH_provenance_addendum.md"
@@ -213,7 +257,7 @@ timestamp_seconds = 180.0
 actor_id = "william_matix"
 event_type = 1
 event_id = "phase_4_suspects_enter_buick"
-sequence = 16
+sequence = 17
 description = "MODELED authored order: Matix enters Grogan and Dove's Buick before Platt at the same T:180. Entry order is DISPUTED: LMGFL says Matix was already in the FBI car; Officer.com says Platt entered first and Matix joined him. Waypoints are illustrative estimates, and vehicle entry is not modeled."
 source_account = "LMGFL; Officer.com; FBI incident report; FBI historical summary"
 source_reference = "docs/RESEARCH_provenance_addendum.md; FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami"
@@ -227,7 +271,7 @@ timestamp_seconds = 180.0
 actor_id = "michael_platt"
 event_type = 1
 event_id = "phase_4_platt_enters_buick"
-sequence = 17
+sequence = 18
 description = "MODELED authored order: Platt enters the same Buick after Matix at the same T:180. Entry order is DISPUTED: LMGFL says Matix was already in the FBI car and Platt joined him; Officer.com says Platt entered first and Matix joined him. Waypoints are illustrative estimates, and vehicle entry is not modeled."
 source_account = "LMGFL; Officer.com; FBI incident report; FBI historical summary"
 source_reference = "docs/RESEARCH_provenance_addendum.md; FBI Shooting Incident (June 5, 1986), narrative; FBI Fatal Firefight in Miami"
@@ -241,7 +285,7 @@ timestamp_seconds = 183.0
 actor_id = "edmundo_mireles"
 event_type = 1
 event_id = "phase_4_mireles_final_advance"
-sequence = 18
+sequence = 19
 description = "Mireles advances roughly 15 feet toward the Buick while drawing his service revolver. The advance is documented by the Anderson chronology synthesis; the graybox route and endpoint are estimates, and the offset is not a witnessed clock time."
 source_account = "Anderson chronology synthesis"
 source_reference = "W. French Anderson chronology, Phase IV"
@@ -255,7 +299,7 @@ timestamp_seconds = 185.0
 actor_id = "edmundo_mireles"
 event_type = 4
 event_id = "phase_4_mireles_revolver_advance"
-sequence = 19
+sequence = 20
 description = "Mireles draws his service revolver during the final advance toward the Buick. The advance is encoded separately as the estimated MOVE_TO event; Anderson provides no witnessed clock time for the movement."
 source_account = "Anderson chronology synthesis"
 source_reference = "W. French Anderson chronology, Phase IV"
@@ -269,18 +313,130 @@ timestamp_seconds = 300.0
 actor_id = "edmundo_mireles"
 event_type = 5
 event_id = "phase_4_final_rounds"
-sequence = 20
-description = "Mireles fires six revolver rounds into the Buick; both suspects are killed and the gunfight ends. Kept as an annotation for the same reason as the other sourced outcomes. The endpoint combines Anderson's estimated Phase IV duration with the FBI and Miami Herald accounts of a gunfight lasting more than five minutes."
+sequence = 21
+description = "Mireles fires six revolver rounds into the Buick; both suspects are killed and the gunfight ends. The firing itself resolves through the ordinary resolver so the round-by-round geometry stays modeled, while the wound outcome for each documented casualty comes from the record. The endpoint combines Anderson's estimated Phase IV duration with the FBI and Miami Herald accounts of a gunfight lasting more than five minutes. NOT MODELLED IN THIS SLICE: the documented per-shot breakdown of the six rounds, which is deferred to a later slice."
 source_account = "FBI incident report; Miami Herald; FBI historical summary; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative and radio transcript; Miami Herald April 12 report (MH-2); FBI Fatal Firefight in Miami; W. French Anderson chronology, Phase IV"
 timestamp_confidence = 2
 disputed = true
+
+[sub_resource type="Resource" id="TimelineEvent_PlattKilled"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 300.0
+actor_id = "michael_platt"
+event_type = 3
+event_id = "phase_4_platt_killed"
+sequence = 26
+description = "Platt is killed by Mireles's final revolver rounds. The FBI incident report states that Mireles rose to his feet, drew his revolver, walked to the vehicle and shot both occupants, inflicting fatal wounds on both subjects; the eyewitness account documents the last round as a contact-range shot through the Buick's open window that traversed Platt's chest and severed his spine high in the neck. Modeled as a DEAD state change because the record states the outcome. SOURCED: the shooter, the weapon, and the death. MODELED: the 300-second offset is the timeline's documented endpoint. NOT MODELLED IN THIS SLICE: the spinal severance and the roughly one-minute delay between the wound and Platt's death; the existing wound vocabulary cannot express a spinal injury distinct from death or a delayed death, which are deferred to a later slice."
+source_account = "FBI incident report; LMGFL (Mireles interview)"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; https://americanhandgunner.com/our-experts/the-fbi-dadeland-shootout-hero-agent-ed-mireles-speaks/"
+source_note = "SOURCED: Mireles drew his revolver, advanced on the vehicle and shot and killed both subjects; the eyewitness account documents the final contact-range round through the open window. MODELED: the 300-second endpoint offset. NOT MODELLED: the severed spine and the delayed death about a minute later, and the per-shot breakdown of the six rounds; the existing wound vocabulary cannot express paralysis or delayed death, which are deferred to a later slice."
+timestamp_confidence = 2
+parameters = {"state": "DEAD", "authored_wound": true, "requires_beat": "phase_4_final_rounds"}
+
+[sub_resource type="Resource" id="TimelineEvent_MatixKilled"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 300.0
+actor_id = "william_matix"
+event_type = 3
+event_id = "phase_4_matix_killed"
+sequence = 27
+description = "Matix is killed by Mireles's final revolver rounds. Mireles's own account documents the sequence of face rounds, including one that 'hit his spinal cord in the upper neck area' and left him paralyzed, followed by a round through the mouth corner and into the chest that killed him. Modeled as a DEAD state change because the record states the outcome. SOURCED: the shooter, the weapon, and the death. MODELED: the 300-second offset is the timeline's documented endpoint. NOT MODELLED IN THIS SLICE: the paralysis and the sequence of separate rounds; the existing wound vocabulary cannot express paralysis distinct from death, which is deferred to a later slice."
+source_account = "FBI incident report; LMGFL (Mireles interview)"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; https://americanhandgunner.com/our-experts/the-fbi-dadeland-shootout-hero-agent-ed-mireles-speaks/"
+source_note = "SOURCED: Mireles shot and killed both subjects; the eyewitness account documents Matix's face and neck wounds, including the spinal severance. MODELED: the 300-second endpoint offset. NOT MODELLED: the paralysis distinct from death and the per-shot breakdown of the six rounds, which are deferred to a later slice."
+timestamp_confidence = 2
+parameters = {"state": "DEAD", "authored_wound": true, "requires_beat": "phase_4_final_rounds"}
+
+[sub_resource type="Resource" id="TimelineEvent_HanlonWounded"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 100.0
+actor_id = "john_hanlon"
+event_type = 3
+event_id = "phase_3_hanlon_wounded"
+sequence = 22
+description = "Hanlon is shot in the arm by rifle fire while reloading behind the Grogan/Dove vehicle and goes down. The FBI incident report does not identify the shooter for this first wound. Modeled as a survivable WOUNDED state with a long bleed duration. SOURCED: the arm wound during the reload. MODELED: T:100 is an estimated placement after Hanlon crosses toward the fight and before Platt's close-range vehicle attack. NOT MODELLED IN THIS SLICE: the later groin/leg wounds from Platt and the neck round that left McNeill temporarily paralyzed; the existing vocabulary cannot distinguish multiple wounds or paralysis."
+source_account = "FBI incident report; W. French Anderson chronology"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; W. French Anderson chronology, Phase III"
+source_note = "SOURCED: Hanlon went down after rifle fire wounded his arm while reloading; the FBI report does not identify the shooter for this first wound. MODELED: generic WOUNDED state, bleed duration, and T:100 offset. NOT MODELLED: later groin/leg wounds from Platt are represented by a separate authored event without anatomical detail."
+timestamp_confidence = 2
+parameters = {"state": "WOUNDED", "bleed_timer": 600.0, "authored_wound": true}
+
+[sub_resource type="Resource" id="TimelineEvent_HanlonWoundedAgain"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 121.0
+actor_id = "john_hanlon"
+event_type = 3
+event_id = "phase_3_hanlon_wounded_again"
+sequence = 29
+description = "Platt wounds Hanlon again in the groin/leg area during the close-range attack on the Grogan/Dove vehicle. The existing WOUNDED state records the documented additional injury without inventing another state or a separate anatomical model. T:121 is an estimated placement immediately after the T:120 attack."
+source_account = "FBI incident report; W. French Anderson chronology"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; W. French Anderson chronology, Phase III"
+source_note = "SOURCED: Platt shot Hanlon again during the close-range attack. MODELED: another authored WOUNDED event at T:121. NOT MODELLED: separate groin/leg wound anatomy or a distinct effect beyond the existing WOUNDED state."
+timestamp_confidence = 2
+parameters = {"state": "WOUNDED", "bleed_timer": 600.0, "authored_wound": true, "requires_beat": "phase_3_platt_attacks_grogan_dove_vehicle"}
+
+[sub_resource type="Resource" id="TimelineEvent_OrrantiaWounded"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 81.0
+actor_id = "gilbert_orrantia"
+event_type = 3
+event_id = "phase_3_orrantia_wounded"
+sequence = 23
+description = "Orrantia is wounded while pinned in his vehicle across the street from the subjects. The FBI incident report states that Orrantia was struck by metal fragments caused by a bullet entering the passenger compartment and shattering the dashboard, and classifies his wounds as minor. Modeled as a survivable LIMB wound with a long bleed duration. SOURCED: the fragment wound and its minor classification. MODELED: the 81-second offset is an estimated placement immediately after the T:80 shot across the street; the sources do not timestamp this wound. NOT MODELLED IN THIS SLICE: that the wound was a penetration-plus-fragmentation case; the existing wound vocabulary cannot express a fragment wound, which is deferred to a later slice. Riskner is documented as unharmed and is not wounded here."
+source_account = "FBI incident report; W. French Anderson chronology"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; W. French Anderson chronology, Phase III"
+source_note = "SOURCED: Orrantia was struck by metal fragments from a bullet that entered the passenger compartment and shattered the dashboard; the FBI classifies his wounds as minor, treated and released. MODELED: LIMB wound and bleed duration. NOT MODELLED: the fragment character of the wound; the existing wound vocabulary cannot express a fragment wound, which is deferred to a later slice."
+timestamp_confidence = 2
+parameters = {"state": "WOUNDED", "bleed_timer": 600.0, "authored_wound": true, "requires_beat": "phase_3_platt_targets_risner_orrantia"}
+
+[sub_resource type="Resource" id="TimelineEvent_GroganDoveKilled"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 121.0
+actor_id = "benjamin_grogan"
+event_type = 3
+event_id = "phase_3_grogan_dove_killed"
+sequence = 24
+description = "Platt leans over the trunk of the Grogan/Dove vehicle and kills Grogan and Dove at close range with the Mini-14. The FBI incident report states that Platt came around the side of his position of cover, leaned over the trunk of Grogan's vehicle, shot and wounded Hanlon again, and shot and killed Grogan and Dove. Modeled as a DEAD state change for both documented casualties, because the record states the outcome rather than leaving it open. SOURCED: the shooter, the close-range attack, and both deaths. MODELED: the 121-second offset is an estimated placement immediately after the T:120 firing beat, which the sources do not timestamp. NOT MODELLED IN THIS SLICE: the shot-level breakdown of the attack; the existing vocabulary records the documented outcome, not the individual rounds."
+source_account = "FBI incident report; W. French Anderson chronology"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; W. French Anderson chronology, Phase III"
+source_note = "SOURCED: Platt killed Grogan and Dove at close range after leaning over the trunk of Grogan's vehicle, and wounded Hanlon again in the groin area during the same attack. MODELED: the 121-second offset and the grouping of both deaths into one event. NOT MODELLED: the individual rounds of the attack, and Hanlon's second, groin-area wound; the existing vocabulary cannot express multiple wounds on one actor."
+timestamp_confidence = 2
+parameters = {"state": "DEAD", "authored_wound": true, "requires_beat": "phase_3_platt_attacks_grogan_dove_vehicle"}
+
+[sub_resource type="Resource" id="TimelineEvent_DoveKilled"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 121.0
+actor_id = "jerry_dove"
+event_type = 3
+event_id = "phase_3_dove_killed"
+sequence = 25
+description = "Dove is killed with Grogan by Platt's close-range Mini-14 attack on their vehicle. The FBI incident report states that Platt shot and killed Grogan and Dove. Modeled as a DEAD state change because the record states the outcome. SOURCED: the shooter and the death. MODELED: the 121-second offset is an estimated placement immediately after the T:120 firing beat. NOT MODELLED IN THIS SLICE: the shot-level breakdown of the attack; the existing vocabulary records the documented outcome, not the individual rounds."
+source_account = "FBI incident report; W. French Anderson chronology"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; W. French Anderson chronology, Phase III"
+source_note = "SOURCED: Platt shot and killed Grogan and Dove at close range. MODELED: the 121-second offset and the grouping of both deaths into one moment. NOT MODELLED: the individual rounds of the attack."
+timestamp_confidence = 2
+parameters = {"state": "DEAD", "authored_wound": true, "requires_beat": "phase_3_platt_attacks_grogan_dove_vehicle"}
+
+[sub_resource type="Resource" id="TimelineEvent_PlattWounded"]
+script = ExtResource("2_timeline_event")
+timestamp_seconds = 156.0
+actor_id = "michael_platt"
+event_type = 3
+event_id = "phase_4_platt_foot_wounded"
+sequence = 30
+description = "Mireles's shotgun fire wounds Platt through both feet. Modeled as a survivable WOUNDED state from the documented outcome; the generic state does not encode two separate foot wounds or a wound location. T:156 follows the T:155 shotgun beat."
+source_account = "FBI incident report; LMGFL (Mireles interview)"
+source_reference = "FBI Shooting Incident (June 5, 1986), narrative; https://lmgfl.com/300-seconds-of-hell/"
+source_note = "SOURCED: Mireles's shotgun pellets entered Platt's feet. MODELED: generic WOUNDED state and 600-second bleed duration after the shotgun beat. NOT MODELLED: separate foot locations or individual pellet impacts."
+timestamp_confidence = 2
+parameters = {"state": "WOUNDED", "bleed_timer": 600.0, "authored_wound": true, "requires_beat": "phase_4_mireles_shotgun"}
 
 [resource]
 script = ExtResource("1_timeline_data")
 timeline_name = "Miami Shootout — Relative Gunfight Timeline"
 source_account = "FBI incident report cross-checked against the Miami Herald, FBI historical summary, and W. French Anderson chronology"
 source_reference = "FBI Shooting Incident (June 5, 1986); Miami Herald April 12 report (MH-2); FBI Fatal Firefight in Miami; W. French Anderson chronology"
-source_notes = "Time zero is the first gunfire, not a wall-clock time. Offsets are estimated from phase durations and event order. The FBI places the attempted stop near 9:32 a.m.; the Miami Herald places the shooting near 9:35 a.m. and says it lasted more than five minutes. These accounts are not precise enough for exact second-level reconstruction. Executable events encode sourced actions (movement, arming, wound state); outcomes the ballistic model cannot yet reproduce remain annotations. MOVE_TO positions are graybox estimates, not surveyed coordinates."
+source_notes = "Time zero is the first gunfire, not a wall-clock time. Offsets are estimated from phase durations and event order. The FBI places the attempted stop near 9:32 a.m.; the Miami Herald places the shooting near 9:35 a.m. and says it lasted more than five minutes. These accounts are not precise enough for exact second-level reconstruction. Historical Scenario fire beats resolve modeled geometry and hit/miss, while authored STATE_CHANGE events supply documented casualty effects instead of stochastic wound thresholds. Target pools and representative round counts are model choices unless explicitly sourced. MOVE_TO positions are graybox estimates, not surveyed coordinates."
 duration_seconds = 300.0
-events = Array[ExtResource("2_timeline_event")]([SubResource("TimelineEvent_OpeningFire"), SubResource("TimelineEvent_ManauzziWounded"), SubResource("TimelineEvent_ManauzziCover"), SubResource("TimelineEvent_MatixShotgun"), SubResource("TimelineEvent_MatixForearmWound"), SubResource("TimelineEvent_MatixIncapacitated"), SubResource("TimelineEvent_McNeighHoodFire"), SubResource("TimelineEvent_PlattExits"), SubResource("TimelineEvent_PlattTargetsRisnerOrrantia"), SubResource("TimelineEvent_HanlonMirelesCross"), SubResource("TimelineEvent_MirelesCross"), SubResource("TimelineEvent_PlattAttacksVehicle"), SubResource("TimelineEvent_MirelesShotgun"), SubResource("TimelineEvent_MatixRecovers"), SubResource("TimelineEvent_MatixExit"), SubResource("TimelineEvent_SuspectsEnterBuick"), SubResource("TimelineEvent_PlattEntersBuick"), SubResource("TimelineEvent_MirelesFinalAdvance"), SubResource("TimelineEvent_MirelesRevolverAdvance"), SubResource("TimelineEvent_FinalRounds")])
+events = Array[ExtResource("2_timeline_event")]([SubResource("TimelineEvent_OpeningFire"), SubResource("TimelineEvent_MatixShotgun"), SubResource("TimelineEvent_ManauzziWounded"), SubResource("TimelineEvent_ManauzziCover"), SubResource("TimelineEvent_MatixForearmWound"), SubResource("TimelineEvent_McNeighHoodFire"), SubResource("TimelineEvent_MatixIncapacitated"), SubResource("TimelineEvent_McNeillWounded"), SubResource("TimelineEvent_PlattExits"), SubResource("TimelineEvent_MatixRecovers"), SubResource("TimelineEvent_MatixExit"), SubResource("TimelineEvent_PlattTargetsRisnerOrrantia"), SubResource("TimelineEvent_OrrantiaWounded"), SubResource("TimelineEvent_HanlonMirelesCross"), SubResource("TimelineEvent_MirelesCross"), SubResource("TimelineEvent_PlattWoundsMireles"), SubResource("TimelineEvent_MirelesLeftArmWounded"), SubResource("TimelineEvent_HanlonWounded"), SubResource("TimelineEvent_PlattAttacksVehicle"), SubResource("TimelineEvent_HanlonWoundedAgain"), SubResource("TimelineEvent_GroganDoveKilled"), SubResource("TimelineEvent_DoveKilled"), SubResource("TimelineEvent_MirelesShotgun"), SubResource("TimelineEvent_PlattWounded"), SubResource("TimelineEvent_SuspectsEnterBuick"), SubResource("TimelineEvent_PlattEntersBuick"), SubResource("TimelineEvent_MirelesFinalAdvance"), SubResource("TimelineEvent_MirelesRevolverAdvance"), SubResource("TimelineEvent_FinalRounds"), SubResource("TimelineEvent_PlattKilled"), SubResource("TimelineEvent_MatixKilled")])

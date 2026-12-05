@@ -1123,8 +1123,6 @@ func _is_selected_objective_met() -> bool:
 		return selected_actor.global_position.distance_to(ESCAPE_POSITION) <= 1.8
 	if _objective_subjects.is_empty():
 		return false
-	if historical_scenario_enabled and _historical_subjects_recorded_neutralized():
-		return true
 	for subject: Actor in _objective_subjects:
 		if not _is_neutralized(subject):
 			return false
@@ -1136,17 +1134,6 @@ func _is_neutralized(actor: Actor) -> bool:
 		actor.current_state == Actor.ActorState.DEAD
 		or actor.current_state == Actor.ActorState.INCAPACITATED
 	)
-
-
-func _historical_subjects_recorded_neutralized() -> bool:
-	if _historical_director == null or _historical_director.timeline == null:
-		return false
-	for beat: Dictionary in _historical_director.beat_log:
-		if beat.get("event_id", "") != "phase_4_final_rounds":
-			continue
-		return beat.get("result", "") == "MODELED FIRE"
-	return false
-
 
 func _finalize_tactical_run(
 		outcome: TacticalRunState.RunOutcome,
