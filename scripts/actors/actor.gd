@@ -445,7 +445,18 @@ func reset_runtime_state() -> void:
 	_sync_death_pose()
 	sync_visual_state()
 
-func take_damage(damage: float, hit_location: String) -> void:
+## Applies damage to this actor.
+##
+## `authored_wound` carries the wound outcome that a historical record
+## specifies, when one applies:
+##
+## - empty: the outcome is stochastic. The damage threshold in
+##   `WoundCalculator` decides the state.
+## - `"UNCHANGED"`: the record documents no injury from this source, so no
+##   damage and no state change are applied.
+## - `"RECORDED"`: the record documents an injury, whose state and bleed
+##   duration are applied by its timeline event rather than a damage roll.
+func take_damage(damage: float, hit_location: String, authored_wound: Dictionary = {}) -> void:
 	var actor_name: String = _get_display_name()
 	var health_before: float = current_health
 	var wound_state: int = WoundCalculator.ActorState.ACTIVE
@@ -458,6 +469,24 @@ func take_damage(damage: float, hit_location: String) -> void:
 	var applied_damage: float = maxf(damage, 0.0)
 	if current_state == ActorState.DEAD:
 		print("[T:%.2f] %s takes no damage; already dead. Health remains %.1f." % [_get_simulation_time(), actor_name, current_health])
+		return
+
+	var authored_state: String = str(authored_wound.get("state", "")).to_upper()
+	if authored_state == "UNCHANGED":
+		# The historical record documents no injury from this shot, so the
+		# resolved damage is not applied to the actor.
+		print("[T:%.2f] %s takes a %s hit with no recorded injury (authored)." % [
+			_get_simulation_time(),
+			actor_name,
+			hit_location.strip_edges().to_upper(),
+		])
+		return
+	if authored_state == "RECORDED":
+		print("[T:%.2f] %s has a recorded hit to %s; the authored timeline supplies its wound effect." % [
+			_get_simulation_time(),
+			actor_name,
+			hit_location,
+		])
 		return
 
 	var wound_result: WoundResult = WoundCalculator.apply_wound(
@@ -494,6 +523,7 @@ func take_damage(damage: float, hit_location: String) -> void:
 		])
 	if wound_result.new_state == WoundCalculator.ActorState.WOUNDED and current_state == ActorState.WOUNDED:
 		print("  -> WOUNDED. Bleed timer: %.1fs, motor degradation: %.2f." % [bleed_timer, motor_degradation])
+
 
 func move_to(destination: Vector3) -> bool:
 	return move_along(destination, [])
