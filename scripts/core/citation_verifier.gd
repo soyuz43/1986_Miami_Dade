@@ -25,6 +25,18 @@ const MANIFEST_PATH: String = "res://verification/citations/manifest.json"
 const TIMELINE_PATH: String = "res://data/timelines/miami_shootout_relative.tres"
 const RESEARCH_PATH: String = "res://docs/RESEARCH_timeline.md"
 
+## Committed documents that may quote a retrieved source.
+##
+## A quote is only checked against the retrieved text. Binding each quote to
+## the document that cites it is what makes the guard catch a citation that is
+## edited in place: if a document's quoted passage changes while the manifest
+## still declares the old text, the binding check fails.
+const DOCUMENT_PATHS: Dictionary = {
+	"timeline": "res://data/timelines/miami_shootout_relative.tres",
+	"research": "res://docs/RESEARCH_timeline.md",
+	"gaps": "res://docs/KNOWN_FIDELITY_GAPS.md",
+}
+
 ## URLs withdrawn in this pass. These must not appear as live citations. The
 ## strings are matched against the citation-bearing fields of the timeline and
 ## against the research doc, ignoring the explanatory prose that records why
@@ -57,12 +69,33 @@ func _verify_manifest() -> void:
 	if not (parsed is Dictionary):
 		return
 	var manifest: Dictionary = parsed as Dictionary
+	var declared_documents: Variant = manifest.get("documents", {})
+	_check(
+		declared_documents is Dictionary and not (declared_documents as Dictionary).is_empty(),
+		"citation manifest declares the documents its quotes are bound to"
+	)
+	if not (declared_documents is Dictionary):
+		return
+	var document_text: Dictionary = {}
+	for document_key: Variant in (declared_documents as Dictionary).keys():
+		var document_path: String = str((declared_documents as Dictionary)[document_key])
+		_check(
+			DOCUMENT_PATHS.has(document_key) and str(DOCUMENT_PATHS[document_key]) == document_path,
+			"manifest document '%s' names a known committed document path" % str(document_key)
+		)
+		if not FileAccess.file_exists(document_path):
+			_check(false, "bound document '%s' exists at %s" % [str(document_key), document_path])
+			continue
+		document_text[str(document_key)] = _normalize_document(
+			FileAccess.get_file_as_string(document_path)
+		)
 	var sources: Variant = manifest.get("sources", [])
 	_check(sources is Array and not (sources as Array).is_empty(), "citation manifest declares sources")
 	if not (sources is Array):
 		return
 	var quote_count: int = 0
 	var absence_count: int = 0
+	var binding_count: int = 0
 	for entry: Variant in sources as Array:
 		if not (entry is Dictionary):
 			_check(false, "every manifest source entry is an object")
@@ -80,14 +113,56 @@ func _verify_manifest() -> void:
 		var text: String = _collapse(FileAccess.get_file_as_string(path))
 		_check(not text.is_empty(), "retrieved text for '%s' is not empty" % source_id)
 		var quotes: Variant = source.get("quotes", [])
+		_check(quotes is Array, "manifest source '%s' declares a quotes array" % source_id)
 		if quotes is Array:
 			for quote: Variant in quotes as Array:
-				var needle: String = _collapse(str(quote))
+				if not (quote is Dictionary):
+					_check(
+						false,
+						"every quote for '%s' is an object with text and documents" % source_id
+					)
+					continue
+				var quote_entry: Dictionary = quote as Dictionary
+				var quote_text: String = str(quote_entry.get("text", ""))
+				var needle: String = _collapse(quote_text)
 				quote_count += 1
 				_check(
-					text.findn(needle) >= 0,
-					"quoted passage from '%s' appears in the retrieved text: %s" % [source_id, str(quote)]
+					not quote_text.is_empty(),
+					"manifest quote for '%s' declares its text" % source_id
 				)
+				_check(
+					text.findn(needle) >= 0,
+					"quoted passage from '%s' appears in the retrieved text: %s" % [source_id, quote_text]
+				)
+				# The binding catches a citation edited in place: the passage
+				# must still appear in every document that cites it.
+				var bound_documents: Variant = quote_entry.get("documents", [])
+				_check(
+					bound_documents is Array and not (bound_documents as Array).is_empty(),
+					"quoted passage from '%s' names the document(s) that cite it: %s" % [
+						source_id,
+						quote_text,
+					]
+				)
+				if not (bound_documents is Array):
+					continue
+				for document_key: Variant in bound_documents as Array:
+					var document_name: String = str(document_key)
+					binding_count += 1
+					_check(
+						document_text.has(document_name),
+						"bound document '%s' is available for quote from '%s'" % [document_name, source_id]
+					)
+					if not document_text.has(document_name):
+						continue
+					_check(
+						(document_text[document_name] as String).findn(needle) >= 0,
+						"document '%s' still quotes the passage from '%s': %s" % [
+							document_name,
+							source_id,
+							quote_text,
+						]
+					)
 		var absent: Variant = source.get("absent", [])
 		if absent is Array:
 			for absence: Variant in absent as Array:
@@ -99,26 +174,28 @@ func _verify_manifest() -> void:
 				)
 	_check(quote_count > 0, "manifest declares at least one quoted passage")
 	_check(absence_count > 0, "manifest declares at least one negative claim")
-	print("VERIFY: CITATION MANIFEST - sources=%d; quotes=%d; absences=%d" % [
+	_check(binding_count > 0, "manifest binds at least one quote to a document")
+	print("VERIFY: CITATION MANIFEST - sources=%d; quotes=%d; absences=%d; document_bindings=%d" % [
 		(sources as Array).size(),
 		quote_count,
 		absence_count,
+		binding_count,
 	])
 
 
-## Asserts the withdrawn vault.fbi.gov Part 4 citation is not used as a live
-## citation anywhere.
+## Asserts no withdrawn citation is used as a live citation anywhere.
 ##
-## Scoped deliberately: the check inspects the timeline's `source_reference`
-## and `source_account` fields, which are what the game reads as citations. A
-## `source_note` may legitimately record that a citation was withdrawn and why,
-## so notes are excluded. The research doc may name the fragments only inside
-## its withdrawal notice.
+## The timeline's `source_reference` and `source_account` fields are what the
+## game reads as citations, so they are checked directly. A `source_note` may
+## legitimately record that a citation was withdrawn and why, so notes are
+## excluded there.
 ##
-## Note that `vault.fbi.gov` still appears in the research doc's FBI-1 source
-## block as a Part 01 link. That link predates this pass, could not be
-## retrieved (HTTP 403), and is out of scope here; it is reported rather than
-## asserted, because failing on it would force an unrelated citation change.
+## The research doc needs a different treatment: it legitimately names the
+## withdrawn fragments inside its withdrawal notices. Rather than accepting any
+## occurrence with withdrawal wording nearby, the withdrawal paragraphs are
+## excised first and every remaining occurrence is rejected. That covers
+## `vault.fbi.gov`, which the previous version never examined at all, and it
+## cannot be satisfied by a live citation that merely sits near a notice.
 func _verify_no_withdrawn_citations() -> void:
 	if not FileAccess.file_exists(TIMELINE_PATH):
 		_check(false, "timeline exists at %s" % TIMELINE_PATH)
@@ -144,19 +221,15 @@ func _verify_no_withdrawn_citations() -> void:
 	)
 	if FileAccess.file_exists(RESEARCH_PATH):
 		var research_text: String = FileAccess.get_file_as_string(RESEARCH_PATH)
-		# The research doc documents the withdrawals, so it legitimately mentions
-		# these fragments. Assert each mention sits inside a withdrawal notice.
-		# Part 01 is now included: that link was replaced with the retrieved
-		# archive.org Part 1 copy in the same pass that withdrew it.
-		for fragment: String in ["Part%2004", "page=37", "Part%2001"]:
-			var index: int = research_text.findn(fragment)
-			if index < 0:
-				continue
-			var window_start: int = maxi(0, index - 800)
-			var window: String = research_text.substr(window_start, index - window_start + 400)
+		var live_research_text: String = _strip_withdrawal_notices(research_text)
+		_check(
+			live_research_text.length() < research_text.length(),
+			"research doc contains withdrawal notices that are excluded from the live-citation scan"
+		)
+		for fragment: String in WITHDRAWN_URL_FRAGMENTS:
 			_check(
-				window.findn("Withdrawn citation") >= 0 or window.findn("withdrawn") >= 0,
-				"research doc mentions '%s' only inside its withdrawal notice" % fragment
+				live_research_text.findn(fragment) < 0,
+				"research doc cites the withdrawn source fragment '%s' only inside a withdrawal notice" % fragment
 			)
 		_check(
 			research_text.findn("archive.org/download/MiamiShootingIncident/shooting1a_djvu.txt") >= 0,
@@ -211,11 +284,70 @@ func _extract_urls(text: String) -> Array[String]:
 	return found
 
 
+## Removes the paragraphs that record a withdrawn citation, so every remaining
+## occurrence of a withdrawn fragment is a live citation.
+##
+## A withdrawal notice opens with the withdrawal marker, which may carry
+## markdown emphasis, and runs until the next heading or the next independent
+## prose paragraph. Blank lines do not end it, because a notice continues
+## through a bullet list that explains the withdrawal. Only the notice's own
+## mentions are excised, so any citation elsewhere in the document survives the
+## scan and is rejected.
+func _strip_withdrawal_notices(text: String) -> String:
+	var kept_lines: Array[String] = []
+	var inside_notice: bool = false
+	var blank_seen_in_notice: bool = false
+	for line: String in text.split("\n"):
+		var trimmed: String = line.strip_edges()
+		if trimmed.is_empty():
+			blank_seen_in_notice = inside_notice
+			kept_lines.append(line)
+			continue
+		# The marker may carry markdown emphasis, e.g. `**Withdrawn citation.**`,
+		# so every leading emphasis character is removed before the prefix test.
+		var marker_candidate: String = trimmed.to_lower().lstrip("*_").strip_edges()
+		if not inside_notice and marker_candidate.begins_with("withdrawn citation"):
+			inside_notice = true
+			blank_seen_in_notice = false
+			continue
+		if inside_notice and blank_seen_in_notice:
+			# A heading or a new unindented prose paragraph closes the notice;
+			# a bullet or an indented continuation keeps it open.
+			var is_continuation: bool = trimmed.begins_with("-") \
+					or trimmed.begins_with("*") \
+					or trimmed.begins_with(">") \
+					or line.begins_with(" ") \
+					or line.begins_with("\t")
+			if trimmed.begins_with("#") or not is_continuation:
+				inside_notice = false
+				blank_seen_in_notice = false
+				kept_lines.append(line)
+				continue
+		blank_seen_in_notice = false
+		if inside_notice:
+			continue
+		kept_lines.append(line)
+	return "\n".join(kept_lines)
+
+
 ## Collapses runs of whitespace so OCR line breaks cannot hide a match.
 func _collapse(value: String) -> String:
 	var regex: RegEx = RegEx.new()
 	regex.compile("\\s+")
 	return regex.sub(value, " ", true).strip_edges()
+
+
+## Normalizes a committed document so a quoted passage matches it.
+##
+## A passage quoted in the timeline arrives with escaped quotes, and a passage
+## quoted in a research document arrives wrapped in markdown blockquote markers.
+## Both are removed before whitespace collapsing so the same needle matches the
+## retrieved source and every document that cites it.
+func _normalize_document(value: String) -> String:
+	var unescaped: String = value.replace("\\\"", "\"")
+	var regex: RegEx = RegEx.new()
+	regex.compile("(?m)^[ \\t]*>[ \\t]?")
+	return _collapse(regex.sub(unescaped, " ", true))
 
 
 func _check(condition: bool, description: String) -> void:

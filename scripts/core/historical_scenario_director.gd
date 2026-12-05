@@ -117,6 +117,15 @@ var _active_reactions_by_actor: Dictionary = {}
 var _interrupted_reaction_by_actor: Dictionary = {}
 var _fired_beat_ids: Dictionary = {}
 
+## Per-beat record of which documented targets a modeled round actually
+## reached, and which it did not.
+##
+## A documented attacker who fires is not the same as a documented attacker
+## who hits. The authored casualty events depend on the latter, so the
+## director records both facts per beat rather than only that the beat fired.
+var _beat_reached_actor_ids: Dictionary = {}
+var _beat_missed_actor_ids: Dictionary = {}
+
 
 ## Participants whose wounds the historical record documents.
 ##
@@ -172,6 +181,8 @@ func start(
 	_active_reactions_by_actor.clear()
 	_interrupted_reaction_by_actor.clear()
 	_fired_beat_ids.clear()
+	_beat_reached_actor_ids.clear()
+	_beat_missed_actor_ids.clear()
 	for actor: Actor in actors:
 		if actor == null:
 			continue
@@ -542,7 +553,9 @@ func _resolve_fire_beat(event: TimelineEvent) -> void:
 		if not bool(shot_result.get("fired", false)):
 			continue
 		shots_fired += 1
-		if bool(shot_result.get("hit", false)):
+		var landed: bool = bool(shot_result.get("hit", false))
+		_record_round_outcome(event.event_id, target, landed)
+		if landed:
 			hits_landed += 1
 	if shots_fired > 0:
 		_fired_beat_ids[event.event_id] = true
@@ -552,6 +565,58 @@ func _resolve_fire_beat(event: TimelineEvent) -> void:
 		hits_landed,
 		str(config.get("detail", "")),
 	])
+
+
+## Records whether a modeled round addressed at `target` actually reached it.
+##
+## The record is per beat and per actor, because a beat that fires one round
+## at a pool of targets reaches at most one of them. A later authored casualty
+## event consults this so a documented death cannot be applied to an actor no
+## round reached.
+func _record_round_outcome(beat_id: String, target: Actor, landed: bool) -> void:
+	if beat_id.is_empty() or target == null:
+		return
+	var target_id: String = _actor_id(target)
+	if target_id.is_empty():
+		return
+	var reached: Dictionary = {}
+	if _beat_reached_actor_ids.has(beat_id):
+		reached = _beat_reached_actor_ids[beat_id] as Dictionary
+	var missed: Dictionary = {}
+	if _beat_missed_actor_ids.has(beat_id):
+		missed = _beat_missed_actor_ids[beat_id] as Dictionary
+	if landed:
+		reached[target_id] = true
+		missed.erase(target_id)
+		_beat_reached_actor_ids[beat_id] = reached
+		_beat_missed_actor_ids[beat_id] = missed
+		return
+	# A later round in the same beat may still reach this actor, so a miss is
+	# only recorded when no round of the beat has reached them yet.
+	if not reached.has(target_id):
+		missed[target_id] = true
+		_beat_missed_actor_ids[beat_id] = missed
+
+
+## Reports whether a firing beat's modeled rounds actually reached an actor.
+##
+## Returns true when the beat did not fire at all, so the caller can separate
+## "the documented attack never happened" from "the documented attack missed".
+func _beat_reached_actor(beat_id: String, actor_id: String) -> bool:
+	if beat_id.is_empty() or actor_id.is_empty():
+		return false
+	if not _beat_reached_actor_ids.has(beat_id):
+		return false
+	return (_beat_reached_actor_ids[beat_id] as Dictionary).has(actor_id)
+
+
+## Reports whether a firing beat fired but no round reached an actor.
+func _beat_missed_actor(beat_id: String, actor_id: String) -> bool:
+	if beat_id.is_empty() or actor_id.is_empty():
+		return false
+	if not _beat_missed_actor_ids.has(beat_id):
+		return false
+	return (_beat_missed_actor_ids[beat_id] as Dictionary).has(actor_id)
 
 
 ## Reads the authored wound outcomes a firing beat specifies.
@@ -711,7 +776,9 @@ func _resolve_pending_fire_at_current_time() -> void:
 		if bool(shot_result.get("fired", false)):
 			_fired_beat_ids[event.event_id] = true
 			pending["shots_fired"] = int(pending.get("shots_fired", 0)) + 1
-			if bool(shot_result.get("hit", false)):
+			var landed: bool = bool(shot_result.get("hit", false))
+			_record_round_outcome(event.event_id, target, landed)
+			if landed:
 				pending["hits_landed"] = int(pending.get("hits_landed", 0)) + 1
 		pending["last_shot_offset"] = float(offsets[shot_index])
 		pending["next_shot_index"] = shot_index + 1
@@ -955,6 +1022,30 @@ func _resolve_authored_wound(event: TimelineEvent, actor: Actor) -> void:
 			"SKIPPED",
 			"The documented attacker did not perform %s, so the recorded wound was not applied." % required_beat
 		)
+		return
+	if actor == selected_actor \
+			and not required_beat.is_empty() \
+			and actor.current_state != Actor.ActorState.DEAD \
+			and actor.current_state != Actor.ActorState.INCAPACITATED \
+			and not _beat_reached_actor(required_beat, _actor_id(actor)):
+		# The player is responsible for this actor's outcome, so the recorded
+		# fate is only applied when the documented attack actually reached
+		# them. A beat that fired at a different member of its target pool, or
+		# that missed, leaves the player-controlled actor alive.
+		#
+		# Non-player documented casualties keep the record-driven behaviour:
+		# their authored outcomes state the casualty, and a single modeled
+		# round cannot reach every member of a beat's target pool.
+		divergence_count += 1
+		var actor_id_for_detail: String = _actor_id(actor)
+		var miss_detail: String = (
+			"%s fired, but no modeled round reached %s, so the recorded outcome was not applied."
+			% [required_beat, actor_id_for_detail]
+			if _beat_missed_actor(required_beat, actor_id_for_detail)
+			else "%s did not address %s, so the recorded outcome was not applied."
+			% [required_beat, actor_id_for_detail]
+		)
+		_emit_beats(event, "SKIPPED", miss_detail)
 		return
 	if state_name == "DEAD":
 		if actor.current_state == Actor.ActorState.DEAD \

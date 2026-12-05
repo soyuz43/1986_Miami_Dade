@@ -53,6 +53,7 @@ func _run() -> void:
 	await _test_historical_scenario_end_to_end()
 	await _test_documented_wound_survives_to_final_beat()
 	await _test_player_intervention_prevents_documented_wound()
+	await _test_player_casualty_requires_actual_hit()
 	if _failures.is_empty():
 		print("VERIFY: PASS - tactical weapons, barriers, traversal, and mission flow are valid.")
 		get_tree().quit(0)
@@ -1856,6 +1857,139 @@ func _test_documented_wound_survives_to_final_beat() -> void:
 	_check(
 		showcase._is_neutralized(platt) and showcase._is_neutralized(matix),
 		"the final beat still neutralizes both documented subjects"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+## Proves that a player-controlled documented casualty is not killed by a
+## recorded fate when the documented attack never reached them.
+##
+## The documented attack on the Grogan/Dove vehicle is modeled as one round
+## addressed at a three-actor target pool, so a round can fire, reach a
+## different member of the pool, and never touch the player. The player
+## controls Dove and has moved out of the firing line. Advancing past every
+## dependent death event must leave Dove alive and record a divergence.
+func _test_player_casualty_requires_actual_hit() -> void:
+	seed(1986)
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3.ZERO, mission_root)
+	# Grogan is the addressed target and stands in the line of fire. Dove is the
+	# player-controlled actor and is placed far outside the default shot range,
+	# so no round addressed at the pool can reach him.
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(0.0, 0.0, -8.0), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(0.0, 0.0, -500.0), mission_root)
+	var hanlon: Actor = _create_actor("john_hanlon", Vector3(0.0, 0.0, -500.0), mission_root)
+	platt.ensure_agent_collider()
+	grogan.ensure_agent_collider()
+	dove.ensure_agent_collider()
+	hanlon.ensure_agent_collider()
+	await get_tree().physics_frame
+
+	var timeline: TimelineData = TimelineData.new()
+	var attack: TimelineEvent = TimelineEvent.new()
+	attack.timestamp_seconds = 10.0
+	attack.actor_id = "michael_platt"
+	attack.event_type = TimelineEvent.EventType.ANNOTATION
+	attack.event_id = "phase_3_platt_attacks_grogan_dove_vehicle"
+	attack.sequence = 1
+	attack.description = "Platt attacks the Grogan/Dove vehicle."
+	var grogan_killed: TimelineEvent = TimelineEvent.new()
+	grogan_killed.timestamp_seconds = 11.0
+	grogan_killed.actor_id = "benjamin_grogan"
+	grogan_killed.event_type = TimelineEvent.EventType.STATE_CHANGE
+	grogan_killed.event_id = "phase_3_grogan_dove_killed"
+	grogan_killed.sequence = 2
+	grogan_killed.description = "Grogan is killed by the documented attack."
+	grogan_killed.parameters = {
+		"state": "DEAD",
+		"authored_wound": true,
+		"requires_beat": "phase_3_platt_attacks_grogan_dove_vehicle",
+	}
+	var dove_killed: TimelineEvent = TimelineEvent.new()
+	dove_killed.timestamp_seconds = 11.0
+	dove_killed.actor_id = "jerry_dove"
+	dove_killed.event_type = TimelineEvent.EventType.STATE_CHANGE
+	dove_killed.event_id = "phase_3_dove_killed"
+	dove_killed.sequence = 3
+	dove_killed.description = "Dove is killed by the documented attack."
+	dove_killed.parameters = {
+		"state": "DEAD",
+		"authored_wound": true,
+		"requires_beat": "phase_3_platt_attacks_grogan_dove_vehicle",
+	}
+	var hanlon_wounded: TimelineEvent = TimelineEvent.new()
+	hanlon_wounded.timestamp_seconds = 11.0
+	hanlon_wounded.actor_id = "john_hanlon"
+	hanlon_wounded.event_type = TimelineEvent.EventType.STATE_CHANGE
+	hanlon_wounded.event_id = "phase_3_hanlon_wounded_again"
+	hanlon_wounded.sequence = 4
+	hanlon_wounded.description = "Hanlon is wounded again by the documented attack."
+	hanlon_wounded.parameters = {
+		"state": "WOUNDED",
+		"bleed_timer": 600.0,
+		"authored_wound": true,
+		"requires_beat": "phase_3_platt_attacks_grogan_dove_vehicle",
+	}
+	timeline.events = [attack, grogan_killed, dove_killed, hanlon_wounded]
+	timeline.duration_seconds = 12.0
+
+	var actors: Array[Actor] = [platt, grogan, dove, hanlon]
+	var director: Node = HistoricalScenarioDirectorScript.new()
+	mission_root.add_child(director)
+	_check(director.start(actors, dove, timeline, 1.0), "player-casualty director starts")
+	director.advance(12.0)
+
+	var attack_beat: Dictionary = {}
+	var dove_beat: Dictionary = {}
+	var grogan_beat: Dictionary = {}
+	var hanlon_beat: Dictionary = {}
+	for beat: Dictionary in director.beat_log:
+		var event_id: String = str(beat.get("event_id", ""))
+		if event_id == "phase_3_platt_attacks_grogan_dove_vehicle":
+			attack_beat = beat
+		elif event_id == "phase_3_dove_killed":
+			dove_beat = beat
+		elif event_id == "phase_3_grogan_dove_killed":
+			grogan_beat = beat
+		elif event_id == "phase_3_hanlon_wounded_again":
+			hanlon_beat = beat
+	print("VERIFY: PLAYER CASUALTY - AttackResult=%s; DoveState=%d; DoveBeat=%s; GroganState=%d; GroganBeat=%s; HanlonState=%d; HanlonBeat=%s; Divergences=%d" % [
+		str(attack_beat.get("result", "NOT_RECORDED")),
+		int(dove.current_state),
+		str(dove_beat.get("result", "NOT_RECORDED")),
+		int(grogan.current_state),
+		str(grogan_beat.get("result", "NOT_RECORDED")),
+		int(hanlon.current_state),
+		str(hanlon_beat.get("result", "NOT_RECORDED")),
+		director.divergence_count,
+	])
+	_check(
+		str(attack_beat.get("result", "")) == "MODELED FIRE",
+		"the documented attack still fires when its addressed target is in range"
+	)
+	_check(
+		dove.current_state != Actor.ActorState.DEAD,
+		"a player-controlled casualty is not killed by a recorded fate no round delivered"
+	)
+	_check(
+		str(dove_beat.get("result", "")) == "SKIPPED",
+		"the recorded death is skipped for the player-controlled actor no round reached"
+	)
+	_check(
+		director.divergence_count > 0,
+		"an unreached player-controlled casualty records a divergence"
+	)
+	# The dependent events must still resolve. A guard that skipped every
+	# dependent event would pass the assertions above vacuously.
+	_check(
+		not dove_beat.is_empty() and not grogan_beat.is_empty() and not hanlon_beat.is_empty(),
+		"every dependent casualty event after the missed fire still resolves"
+	)
+	_check(
+		grogan.current_state == Actor.ActorState.DEAD,
+		"a non-player documented casualty still receives the recorded death"
 	)
 	mission_root.queue_free()
 	await get_tree().process_frame
