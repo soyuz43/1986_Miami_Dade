@@ -1,7 +1,7 @@
 class_name TacticalAIController
 extends RefCounted
 
-signal cover_impact(world_position: Vector3)
+signal cover_impact(world_position: Vector3, material: String)
 
 ## Live opponent controller for the graybox tactical slice.
 ##
@@ -112,7 +112,7 @@ func tick(delta: float) -> bool:
 		result.target_actor.take_damage(result.damage, result.hit_location)
 	elif result.blocked:
 		rounds_blocked += 1
-		cover_impact.emit(result.impact_position)
+		cover_impact.emit(result.impact_position, result.barrier_material)
 	return true
 
 

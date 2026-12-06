@@ -55,9 +55,11 @@ static func resolve(
 		var barrier: Dictionary = _barrier_metadata(collider)
 		if barrier.is_empty():
 			result.blocked = true
+			result.barrier_material = ""
 			result.reason = "Blocked by %s." % _collider_name(collider)
 			return result
 		var material: String = str(barrier["material"])
+		result.barrier_material = material
 		if barrier_count >= MAX_BARRIER_COUNT:
 			result.blocked = true
 			result.reason = "Blocked by %s: maximum penetrable barrier count reached." % material

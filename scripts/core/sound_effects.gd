@@ -39,7 +39,8 @@ func _ready() -> void:
 			stream.loop_begin = 0
 			stream.loop_end = int(stream.get_length() * stream.mix_rate)
 		_streams[cue] = stream
-	_streams["cover_impact"] = _build_cover_impact_stream()
+	_streams["cover_impact"] = _build_cover_impact_stream(1650.0, 13.0, 0.58, 28.0)
+	_streams["cover_impact_vehicle"] = _build_cover_impact_stream(1700.0, 6.0, 0.62, 22.0)
 
 
 func has_cue(cue: String) -> bool:
@@ -103,6 +104,24 @@ func play_gunshot(world_position: Vector3, weapon: WeaponData) -> void:
 	)
 
 
+## Plays a cover-impact cue chosen by the resolver's barrier material.
+##
+## The material strings are not invented here. They are read from the barrier
+## metadata that ShotResolver reports, and the only material any collider in
+## this project declares is the modeled vehicle shell published by
+## CrashVehicleFactory. Every other blocked shot carries no barrier metadata
+## and falls back to the generic impact cue.
+##
+## A material with no cue is not silently given an invented one: an unknown
+## material plays the generic cue. Presentation only -- never feeds damage,
+## hit resolution, actor state, or the simulation RNG.
+func play_cover_impact(world_position: Vector3, material: String = "") -> void:
+	var cue: String = "cover_impact"
+	if material == CrashVehicleFactory.MODELED_VEHICLE_SHELL_MATERIAL:
+		cue = "cover_impact_vehicle"
+	play_sound(cue, world_position, -9.0)
+
+
 func play_footstep(world_position: Vector3, crawling: bool = false) -> void:
 	var cue: String = "footstep_soft" if crawling else "footstep"
 	var volume_db: float = -15.0 if crawling else -12.0
@@ -164,7 +183,7 @@ func stop_loop(player: Variant) -> bool:
 	return true
 
 
-func _build_cover_impact_stream() -> AudioStreamWAV:
+func _build_cover_impact_stream(ring_hz: float, ring_decay: float, noise_gain: float, noise_decay: float) -> AudioStreamWAV:
 	const SAMPLE_RATE: int = 22050
 	const DURATION_SECONDS: float = 0.20
 	var sample_count: int = int(SAMPLE_RATE * DURATION_SECONDS)
@@ -172,8 +191,8 @@ func _build_cover_impact_stream() -> AudioStreamWAV:
 	sample_data.resize(sample_count * 2)
 	for sample_index: int in range(sample_count):
 		var time_seconds: float = float(sample_index) / float(SAMPLE_RATE)
-		var noise: float = _random.randf_range(-1.0, 1.0) * exp(-time_seconds * 28.0) * 0.58
-		var ring: float = sin(TAU * 1650.0 * time_seconds) * exp(-time_seconds * 13.0) * 0.28
+		var noise: float = _random.randf_range(-1.0, 1.0) * exp(-time_seconds * noise_decay) * noise_gain
+		var ring: float = sin(TAU * ring_hz * time_seconds) * exp(-time_seconds * ring_decay) * 0.28
 		var sample_value: int = int(clampf(noise + ring, -1.0, 1.0) * 32767.0)
 		if sample_value < 0:
 			sample_value += 65536

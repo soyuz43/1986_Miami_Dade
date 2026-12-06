@@ -83,7 +83,7 @@ func _on_sound_played(cue: String, world_position: Vector3, volume_db: float) ->
 			event_weight = 0.50
 		"pistol":
 			event_weight = 0.30
-		"cover_impact":
+		"cover_impact", "cover_impact_vehicle":
 			event_weight = 0.24
 		_:
 			return

@@ -50,6 +50,8 @@ The crash sequence is a **keyframed animation**, not a physics simulation. The b
 - Combat presentation feedback layered over existing combat outcomes: escalating crash shake, first-person camera wobble, wound tint/tilt, cover-hit flashes, and positional gunfire/impact audio
 - An audio-intensity controller that briefly ducks the master mix, low-passes SFX and ambience during nearby volleys, and plays a decaying tinnitus tone after close impacts or rifle fire; this changes presentation only
 - Opposing-agent AI burst cadence and shot resolution remain unchanged; visible aim posture tracks line of sight, while cover impacts, suppression flashes, and nearby incoming fire add feedback without changing hit or divergence outcomes
+- Cover-impact feedback on nearby cover: a blocked shot surfaces a material-aware impact cue and a cover flash, with separate distance gates for sound (18 m) and vision (24 m). Presentation only; see `docs/RESEARCH_manauzzi_impact_feedback.md`
+- Unarmed-state feedback: an actor whose gun was lost in the crash is told so explicitly, and the tactical HUD reports the unarmed loadout. Whether a gun was lost is decided by the roster's crash-loss flag rather than by the absence of a weapon
 - A separate intervention log for movement checkpoints, shots, reloads, and any modeled loadout override
 - Fixed-damage tactical hits and explicit miss/cover-block outcomes; this is not yet the ballistic or multi-barrier model
 - Tactical volume is modeled, not validated: the roughly 131-145 round count in FBI-1 is a sourced figure, but the tactical branch reaches that volume through an approximate burst cadence and dispersion cone rather than a source-governed account of who fired what
@@ -62,6 +64,7 @@ The crash sequence is a **keyframed animation**, not a physics simulation. The b
 - A live event-log HUD showing simulation time, event kind, id, and result for the most recent events
 - A post-mission debrief that compares the historical baseline with the player's outcome, lists up to three key divergences, retains the `SEPARATE FROM BASELINE` framing, and offers restart or return-to-menu actions
 - A third headless harness asserting the Miami timeline data is executable, every event resolves, each MOVE_TO actor ends within 0.1 m of its target, and authored routes have finite non-duplicate waypoints, positive duration, valid arrival posture, and matching endpoints
+- A headless harness for the cover-impact feedback slice: near/far distance gating, material cue selection, audio-intensity coupling, a presentation-only comparison across a started tactical run, and seeded-run determinism. Each check has been shown to fail when the behavior it covers is removed
 - HUD that explicitly labels: blockout reconstruction, estimated from written sources (not Exhibit A), time is account-dependent
 
 ---
@@ -77,6 +80,7 @@ new-game-project/
 |-- docs/
 |   |-- MILESTONE_1.md           # Implementation notes, verification, sources
 |   |-- RESEARCH_crash.md        # Source extraction, vehicle roles, disagreements
+|   |-- RESEARCH_manauzzi_impact_feedback.md # Cover-impact feedback slice
 |   |-- SCENE_COORDINATES.md    # Coordinate frame, graybox dimensions, uncertainties
 |-- scripts/
 |   |-- core/                    # Simulation, actor control, and tactical systems
@@ -113,6 +117,7 @@ new-game-project/
 |       |-- vehicle_factory.gd       # Primitive box vehicle builder
 |       |-- crash_roster.gd          # Vehicle + occupant assignments
 |       |-- crash_verifier.gd        # Headless determinism & geometry checks
+|       |-- manauzzi_impact_checks.gd # Cover-impact feedback checks
 |       |-- capture_shots.gd         # Screenshot tool for staging review
 |   |-- ui/
 |       |-- title_menu.gd             # Role-selection menu
@@ -128,6 +133,7 @@ new-game-project/
     |-- historical_spawn_verifier.tscn # Historical spawn test scene
     |-- simulation_clock_verifier.tscn # Deterministic clock test scene
     |-- historical_timeline_verifier.tscn # Source timeline test scene
+    |-- manauzzi_impact_checks.tscn # Cover-impact feedback test scene
     |-- main.tscn                # Crash sequence: camera, lighting, environment, HUD
 ```
 
@@ -154,9 +160,10 @@ godot --headless --path . res://scenes/simulation_clock_verifier.tscn
 godot --headless --path . res://scenes/historical_timeline_verifier.tscn
 godot --headless --path . res://scenes/tactical_mission_verifier.tscn
 godot --headless --path . res://scenes/debrief_screen_verifier.tscn
+godot --headless --path . res://scenes/manauzzi_impact_checks.tscn
 ```
 
-The menu verifier checks role buttons, invalid-role handling, selection persistence, and the launch/HUD flow. The crash verifier checks determinism, end-state geometry, restart behavior, no vehicle pass-through, and contact bounds. The spawn verifier checks all ten participant profiles and opening positions, then exercises baseline/tactical isolation, cover blocking, a clear raycast hit, and repeatability. The clock verifier checks event crossing, ordering, pause/speed behavior, exactly-once execution, reset restoration, relative seek, and repeated replay determinism. The tactical verifier checks objectives, traversal, combat, historical scenarios, and after-action report generation. The debrief verifier checks outcome comparison, the three-divergence limit, baseline framing, navigation controls, and the live divergence notification.
+The menu verifier checks role buttons, invalid-role handling, selection persistence, and the launch/HUD flow. The crash verifier checks determinism, end-state geometry, restart behavior, no vehicle pass-through, and contact bounds. The spawn verifier checks all ten participant profiles and opening positions, then exercises baseline/tactical isolation, cover blocking, a clear raycast hit, and repeatability. The clock verifier checks event crossing, ordering, pause/speed behavior, exactly-once execution, reset restoration, relative seek, and repeated replay determinism. The tactical verifier checks objectives, traversal, combat, historical scenarios, and after-action report generation. The debrief verifier checks outcome comparison, the three-divergence limit, baseline framing, navigation controls, and the live divergence notification. The Manauzzi impact verifier checks the cover-impact feedback slice: near/far distance gating, material cue selection, audio-intensity coupling, a presentation-only comparison across a started tactical run, and seeded-run determinism. Each of its checks has been shown to fail when the behavior it covers is removed.
 
 ### Staging Screenshots
 ```sh
