@@ -52,7 +52,7 @@ static func resolve(
 			result.penetration_remaining = penetration_remaining
 			return result
 
-		var barrier: Dictionary = _barrier_metadata(collider)
+		var barrier: Dictionary = _barrier_metadata(collider, hit)
 		if barrier.is_empty():
 			result.blocked = true
 			result.barrier_material = ""
@@ -87,16 +87,56 @@ static func resolve(
 	return result
 
 
-static func _barrier_metadata(collider: Object) -> Dictionary:
+## Reads a barrier's density and material.
+##
+## The material is a property of the collision BODY, because the presentation
+## path and the cover-impact verifier both key their cue on it and no collider
+## may emit a material that has no cue.
+##
+## The density may be overridden per SHAPE. A single vehicle body carries a
+## steel lower body and a glazed greenhouse as two CollisionShape3D children,
+## and Godot's `intersect_ray` reports which shape the ray struck. Reading the
+## density from that shape lets the glazing be defeatable by birdshot while the
+## steel band still blocks it, without adding, removing, or moving any
+## collider and without changing any layer or mask.
+##
+## A shape that declares no density falls back to the body's density, so a
+## collider built without per-shape metadata behaves exactly as before.
+static func _barrier_metadata(collider: Object, hit: Dictionary = {}) -> Dictionary:
 	if collider == null or not collider.has_meta(BARRIER_DENSITY_META) \
 		or not collider.has_meta(BARRIER_MATERIAL_META):
 		return {}
-	var density: Variant = collider.get_meta(BARRIER_DENSITY_META)
+	var density: Variant = _shape_density_override(collider, hit)
+	if density == null:
+		density = collider.get_meta(BARRIER_DENSITY_META)
 	var material: Variant = collider.get_meta(BARRIER_MATERIAL_META)
 	if typeof(density) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(density)) \
 		or float(density) < 0.0 or str(material).strip_edges().is_empty():
 		return {}
 	return {"density": float(density), "material": str(material)}
+
+
+## Returns the density declared by the specific shape the ray struck, or null
+## when that shape declares none or cannot be identified.
+static func _shape_density_override(collider: Object, hit: Dictionary) -> Variant:
+	var body: CollisionObject3D = collider as CollisionObject3D
+	if body == null or hit.is_empty():
+		return null
+	if not hit.has("shape"):
+		return null
+	var shape_index: int = int(hit.get("shape", -1))
+	if shape_index < 0:
+		return null
+	var owner_id: int = body.shape_find_owner(shape_index)
+	if owner_id < 0:
+		return null
+	var shape_owner: Object = body.shape_owner_get_owner(owner_id)
+	if not (shape_owner is Node):
+		return null
+	var shape_node: Node = shape_owner as Node
+	if not shape_node.has_meta(BARRIER_DENSITY_META):
+		return null
+	return shape_node.get_meta(BARRIER_DENSITY_META)
 
 
 static func _collider_name(collider: Object) -> String:

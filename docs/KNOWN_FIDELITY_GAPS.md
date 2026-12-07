@@ -205,6 +205,193 @@ for the resolved exit/leave-cover distinction, the full quotes, and the source h
 
 ## Out of scope for the citation-correction pass
 
+---
+
+## 7. Matix's shotgun load designation is disputed, and the muzzle position is not established
+
+**Location:** `data/weapons/sw_model_3000.tres` (`load_type`, `load_designation`,
+`penetration_power`, `damage_base`, `source_note`),
+`data/weapons/remington_870.tres` (same fields),
+`scripts/data/weapon_data.gd` (`LoadType` enum).
+
+**Defect:** the two shotguns previously carried identical ballistic values
+(`penetration_power = 70.0`, `damage_base = 95.0`) and `WeaponData` had no field that
+could distinguish a load at all. The loads are now differentiated, but the designation
+itself is contested across the retrieved record.
+
+**Load designation.** The FBI primary never says "buckshot" for Matix. It says
+"#6 shot":
+
+> "Two and possibly three rounds of 12 -gauge #6 shot were discharged by Matix from his
+> S&W model 3000 shotgun."
+
+> "SA Manauzzi suffered superficial wounds from 12-gauge #6 shotgun pellets"
+
+The recovered shells are logged as shot shells rather than buck. Against that, one FBI
+exhibit line attributes a buck-consistent pellet to Matix, and the Police1/Law Dogs
+excerpt says he was "armed with a Smith and Wesson model 3000 loaded with #6 buckshot".
+`#6` is a birdshot size and "#6 buckshot" is not a standard designation, so the modelled
+family is `BIRDSHOT` with the conflict recorded on the resource. Mireles's Remington 870
+is `BUCKSHOT` on the FBI's own "five rounds 00 buckshot from his shotgun".
+
+**Discharge count.** The FBI report contradicts itself: the Part 1 summary says Matix
+fired "one and possibly two loads of #6 shot", while the Part 1 and Part 2 ballistics
+sections say "Two and possibly three rounds". Anderson's weapons table says
+"(1 round #6 shot fired)". The beat models **2**, the lower bound of the ballistics
+section.
+
+**Possible reconciliation.** The Law Dogs excerpt's single shot "hitting Grogan's car"
+and the Manauzzi pellet wounds are plausibly SEPARATE discharges rather than
+contradictory accounts of one shot. The FBI independently documents both targetings, and
+Part 3a states that
+
+> "SA Manauzzi was hit bv two separate shotgun blasts es he ^exited"
+
+**Muzzle position: NOT ESTABLISHED.** No retrieved source states that the muzzle was
+outside the vehicle for the shot that struck Manauzzi. The FBI points the other way:
+
+> "Both of the subjects initiated firing from within their vehicle before SA's could
+> completely exit their respective units."
+
+The Law Dogs window line describes a later attempt that was stopped, not the shot that
+landed. Anderson supports a muzzle outside the vehicle only for the *Grogan* shot, and
+only from a secondary analytical source. The shot origin is therefore left unchanged at
+the seated eye position; see `docs/RESEARCH_shotgun_loads.md` for the measured geometry
+and the reason an aperture origin was rejected.
+
+**Why deferred:** the geometry cannot be resolved from the record. Measured against the
+current collision model, moving the muzzle to the driver-side aperture does not change
+the outcome, because the ray never touches Matix's own shell — the only barrier in the
+path belongs to Manauzzi's car.
+
+---
+
+## 8. A single-ray shot shell cannot represent multiple superficial pellet wounds
+
+**Location:** `scripts/core/shot_resolver.gd` (`resolve`), `scripts/core/wound_calculator.gd`
+(`apply_wound`), `scripts/core/historical_scenario_director.gd`
+(`DOCUMENTED_PARTICIPANT_IDS`, `_authored_wound_for`, `_resolve_authored_wound`),
+`scripts/actors/actor.gd` (`take_damage`).
+
+**Defect:** the resolver models a shotgun discharge as ONE ray carrying ONE damage
+number, and `WoundCalculator` applies thresholds calibrated for single projectiles:
+`TORSO` wounds require `damage > 60.0`, and `HEAD`/`SPINE` deaths require
+`damage > 50.0`. A shot shell is not one projectile. The record describes a pattern of
+pellets, each individually minor, and the model has no way to express that.
+
+**Measured result.** Resolving Matix's documented beat geometry against the real
+collision model, with `sw_model_3000` at `penetration_power 14.0` and
+`damage_base 42.0`:
+
+> `VERIFY: MANAUZZI SHOT - hit=true; blocked=false; damage=9.0000; hit_location=TORSO; reason=''; damage_base=42.0`
+> `VERIFY: MANAUZZI RESOLVER-ONLY WOUND - state=ACTIVE; bleed=0.0; motor=0.000`
+
+The shot penetrates the glazing, is reduced by it, and lands at `9.0` damage — which is
+non-zero and non-lethal, but below the `TORSO` threshold, so the resolver's own number
+reports `ACTIVE`. Manauzzi's documented WOUNDED state therefore comes from the authored
+timeline event `phase_1_manauzzi_wounded`, not from the resolver.
+
+**What the record says.** The FBI primary documents the penetration and the severity:
+
+> "The shot, determined to be #6 shot, penetrated the window of the Bureau car and
+> struck SA Manauzzi in the back and the back of the head as he was exiting his vehicle
+> on the driver's side."
+
+> "SA Manauzzi suffered superficial wounds from 12-gauge #6 shotgun pellets and SA
+> Orrantia suffered superficial wounds believed to have been inflicted by shrapnel from
+> a .357 round entering the passenger's compartment of his vehicle."
+
+> "Two and possibly three rounds of 12 -gauge #6 shot were discharged by Matix from his
+> S&W model 3000 shotgun."
+
+The Part 1 summary instead says Matix fired "one and possibly two loads of #6 shot", so
+the discharge count is itself conflicted; see gap 7.
+
+**Why a threshold change is the wrong fix.** The constraints were swept rather than
+assumed. `WoundCalculator`'s `TORSO` branch needs `damage > 60.0`; the existing
+weak-weapon guard forces the glazing density above `10.0`; steel must still block
+birdshot, so `penetration_power` must stay below `18.0`. The maximum post-glazing ratio
+is therefore `0.444`, and `damage_base` would have to exceed `135` (feasible combinations
+`200`–`280`) to reach the threshold on its own. That would make birdshot out-damage
+buckshot unbarriered, inverting the load differentiation and making the round the record
+calls SUPERFICIAL the hardest-hitting load in the incident. `WoundCalculator`'s
+thresholds are therefore left unchanged, the beat is not special-cased, and
+`damage_base` is not raised.
+
+**Consequence.** The separation is architectural, not accidental: for documented
+casualties the wound severity comes from the authored record, while the resolver decides
+only whether a round reached the actor and how much damage it carried. A check that
+demanded the resolver independently produce WOUNDED was asserting a behaviour this
+design deliberately does not have.
+
+**Why deferred:** resolving this properly requires the deferred pellet/fragment model —
+per-pellet rays, per-pellet hit locations, and an aggregate wound rule that can represent
+many superficial penetrations. It is not a threshold recalibration, and no threshold
+change can fix it without falsifying the load differentiation.
+
+---
+
+## 9. Freed crash scenes contaminate later tests in the same process
+
+**Location:** any verifier that instantiates more than one scene in a single Godot
+process — notably `scripts/core/glazing_band_checks.gd` together with
+`scripts/core/authored_manauzzi_wound_checks.gd`.
+
+**Defect:** freeing a previously instantiated `CrashScene` leaves stale physics state
+behind. A later test in the same process that rebuilds the blockout and spawns the roster
+does not get the geometry it expects.
+
+**Observed.** `authored_manauzzi_wound_checks` was first written as a section inside
+`glazing_band_checks.gd`, which instantiates `res://scenes/main.tscn` earlier in the same
+run. The authored-wound section then reported:
+
+> `VERIFY: AUTHORED FIRE BEAT - result=MODELED FIRE; detail='William Russell Matix Fired 2 modeled round(s); 0 landed. ...'`
+
+`0 landed` is wrong; the beat lands 2 of 2. The same code in a clean process reports
+`2 modeled round(s); 2 landed`. Matix's spawn position drifted by roughly `0.9` units
+between the two runs, which moves the ray origin off the geometry the beat needs.
+
+**Current workaround:** separate processes. `authored_manauzzi_wound_checks` was moved into
+its own scene, `res://scenes/authored_manauzzi_wound_checks.tscn`, and is registered in
+`AGENTS.md` as a required verifier that must run as its own invocation. This is a
+workaround, not a fix.
+
+**Risk:** any multi-scene verifier may be affected, not only this pair. A verifier that
+silently inherits contaminated physics state can report a plausible-looking wrong number,
+or pass for the wrong reason. Treat a surprising result from a multi-scene verifier as
+suspect until it reproduces in a clean process.
+
+**Why deferred:** the fix belongs to the scene-teardown path — making a freed crash scene
+release its physics bodies deterministically — which is outside this pass. No production
+code is affected, because each real run starts a fresh process.
+
+---
+
+## 10. The health == 100.0 assertion is a tripwire, not a desired outcome
+
+**Location:** `scripts/core/authored_manauzzi_wound_checks.gd` (the `current_health`
+assertion), and the underlying accounting behaviour recorded in gap 2.
+
+**Defect:** the assertion that Manauzzi's `current_health` is exactly `100.0` after the
+authored wound is applied does NOT assert that `100.0` is correct. It asserts that the
+authored path did not deduct a modeled damage amount. Per gap 2, authored wounds do not
+decrement health at all, which is itself a known fidelity gap: a documented casualty is
+WOUNDED at full health.
+
+**Why it is deliberate:** the assertion is a tripwire on the known health-accounting gap.
+If the authored path ever starts deducting health, this check fails immediately, which
+forces whoever fixes gap 2 to update this assertion deliberately rather than letting the
+change pass unnoticed. It is labelled as a tripwire in the script comment for exactly that
+reason.
+
+**Consequence for future work:** a future fix for gap 2 MUST update this assertion
+together with it. Do not "fix" the failure by relaxing the expected value, and do not
+delete the assertion; decide what the post-wound health should be and assert that.
+
+**Why deferred:** it depends on gap 2, which is not addressed by this pass.
+
+---
+
 The following remain deferred and are not addressed by this document or by the pass that
 created it: per-shot final sequence, paralysis as a distinct state, bullet fragments,
 delayed death, the tangential forehead wound, crash head trauma, and Orrantia's
