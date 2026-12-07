@@ -122,6 +122,23 @@ var _player_shots_reported: int = 0
 var _opponent_suppression_shots_fired: int = 0
 var _historical_director = null
 var historical_scenario_enabled: bool = false
+## True once a divergent run has continued past the source-labeled timeline's
+## endpoint with the encounter still unresolved.
+##
+## The director has no authored beats beyond the record, so it is stopped when
+## this is set. The run itself keeps simulating under counterfactual rules and
+## remains bound by its own timeout.
+var post_record_phase: bool = false
+## Every actor in the run, retained so the post-record phase can keep
+## advancing non-player simulation after the director stops.
+##
+## The director marks every non-player actor `simulation_clock_controlled` and
+## advances them itself from the timeline clock. Once the director is stopped
+## at the record's endpoint, nothing else would advance them, so a divergent
+## run would freeze every non-player actor in place while the player kept
+## moving. This list is what lets the post-record phase take over that
+## responsibility.
+var _run_actors: Array[Actor] = []
 ## The selected actor's roster crash-loss flag, resolved once in `start`.
 ##
 ## `CrashRoster.build_occupants()` allocates ten `SceneOccupant` resources and
@@ -156,6 +173,12 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_sce
 	selected_actor = selected
 	if selected_actor == null:
 		return false
+	_run_actors.clear()
+	for actor: Actor in actors:
+		if actor != null:
+			_run_actors.append(actor)
+	if not _run_actors.has(selected_actor):
+		_run_actors.append(selected_actor)
 	for actor: Actor in actors:
 		_observe_actor_terminal_state(actor)
 	_observe_actor_terminal_state(selected_actor)
@@ -257,6 +280,8 @@ func clear_scene_objects() -> void:
 	_exiting_window = false
 	_companion_platt = null
 	_suppression_target = null
+	post_record_phase = false
+	_run_actors.clear()
 	player_shots_fired = 0
 	player_hits_landed = 0
 	player_rounds_on_cover = 0
@@ -288,9 +313,12 @@ func _process(delta: float) -> void:
 	_companion_suppression_runtime.tick(delta)
 	if _historical_director != null:
 		_historical_director.advance(delta)
+	if post_record_phase:
+		_advance_post_record_actors(delta)
 	selected_actor.current_ammo = _weapon.ammo
 	_update_objective_marker()
-	if objective_phase in [ObjectivePhase.HOOD, ObjectivePhase.COVER, ObjectivePhase.ENGAGE]:
+	if post_record_phase \
+			or objective_phase in [ObjectivePhase.HOOD, ObjectivePhase.COVER, ObjectivePhase.ENGAGE]:
 		for controller: TacticalAIController in _ai_controllers:
 			controller.tick(delta)
 	_check_objective_progress()
@@ -721,6 +749,21 @@ func _on_historical_beat_resolved(event: TimelineEvent, result: String, detail: 
 func _on_historical_scenario_completed() -> void:
 	if is_complete or selected_actor == null:
 		return
+	## The record's endpoint is not the end of a divergent run.
+	##
+	## The timeline covers the documented encounter and nothing beyond it. When
+	## the endpoint is reached with the encounter still unresolved — a subject
+	## still standing, or the selected role not yet at its objective — the run
+	## has diverged from the record and there is no authored beat left to
+	## apply. Finalizing here would cut the player's counterfactual off at the
+	## record's clock, which is exactly the outcome this branch exists to
+	## avoid.
+	##
+	## A resolved encounter still finalizes immediately: the documented
+	## outcome has been reached, so there is nothing further to simulate.
+	if not _is_encounter_resolved():
+		_enter_post_record_phase()
+		return
 	objective_phase = ObjectivePhase.COMPLETE
 	is_complete = true
 	objective_message = "The source-labeled encounter reached its documented endpoint. Review the recorded divergences."
@@ -735,6 +778,77 @@ func _on_historical_scenario_completed() -> void:
 		objective_met,
 		"The historical scenario timeline reached its endpoint."
 	)
+
+
+## Whether the encounter has reached a terminal result that needs no further
+## simulation.
+##
+## This is deliberately narrower than `_is_selected_objective_met`. An
+## objective that has been met is resolved, but so is a run whose outcome is
+## already decided against the player: a dead or incapacitated selected actor
+## cannot recover, and `_process` finalizes that case on its own. The gate
+## exists only to distinguish "the record has ended and the encounter is
+## still live" from "the record has ended and there is nothing left to play".
+func _is_encounter_resolved() -> bool:
+	if selected_actor == null or selected_actor.profile == null:
+		return true
+	if selected_actor.current_state == Actor.ActorState.DEAD \
+			or selected_actor.current_state == Actor.ActorState.INCAPACITATED:
+		return true
+	if selected_actor.profile.objective == ActorProfile.Objective.ESCAPE:
+		## A subject escape is resolved only by reaching the escape position.
+		## The Buick marker is the objective's own completion condition, so an
+		## unresolved escape at the endpoint means the player has not yet
+		## escaped and the run should continue.
+		return _is_selected_objective_met()
+	return _is_selected_objective_met()
+
+
+## Continue the run past the record's endpoint under counterfactual rules.
+##
+## The director has no authored beats left, so it is stopped rather than
+## allowed to re-emit its completion signal every tick. Its beat log is
+## retained for the after-action report, which still compares the run against
+## the intact record.
+##
+## The run remains bound by its own timeout, so this cannot produce an
+## unbounded session. `_process` continues to advance the weapon, the AI
+## controllers, the objective checks, and the selected actor's terminal
+## states, so the encounter plays out from the simulated state.
+func _enter_post_record_phase() -> void:
+	if post_record_phase:
+		return
+	post_record_phase = true
+	if _historical_director != null:
+		_historical_director.stop()
+	_record(
+		"POST-RECORD PHASE: the source-labeled timeline reached its endpoint with the "
+		+ "encounter unresolved. The run continues from the simulated state; the "
+		+ "historical baseline is unchanged."
+	)
+
+
+## Advance non-player simulation during the post-record phase.
+##
+## The director owned this while it was running. Past the record's endpoint it
+## is stopped, so the run takes over: each non-player actor is advanced on the
+## real-time delta, which lets an in-flight authored movement finish, lets
+## bleed timers run down, and lets the death fall play out.
+##
+## The selected actor is excluded. It is not `simulation_clock_controlled`, so
+## its own `_process` already advances it; advancing it here as well would
+## double-step the player's actor.
+##
+## Authored-reaction bookkeeping is not touched. The director is stopped, so
+## its reactions cannot be completed through the timeline path, and a route
+## that is still in flight simply runs to its end through `advance_simulation`.
+func _advance_post_record_actors(delta: float) -> void:
+	for actor: Actor in _run_actors:
+		if actor == null or not is_instance_valid(actor):
+			continue
+		if actor == selected_actor:
+			continue
+		actor.advance_simulation(delta)
 
 
 func _start_companion_traversal(platt: Actor) -> void:

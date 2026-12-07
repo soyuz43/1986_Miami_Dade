@@ -218,6 +218,7 @@ The official Exhibit A diagram and aerial photographs were not transcribed -- al
 - The crash is a keyframed presentation, not a vehicle-physics simulation. First-person control begins after the crash in the separate tactical branch; each run has one selected player character and no mid-run character switching.
 - The baseline is a source-labeled relative timeline, not a complete event-by-event reconstruction. The current timeline contains 17 executable events and three annotations.
 - Historical Scenario mode is an evidence-guided counterfactual, not a literal replay of the player's actions. Its firing geometry, hit outcomes, and compressed beat timing remain gameplay approximations; the factual baseline is still the authoritative historical presentation.
+- Player runs are **not** constrained to reproduce the record. A run may end in any outcome the simulation produces, including outcomes that contradict documented events. The record is the comparison reference, not a limit on play. The stored baseline is never mutated by a run.
 - Vehicle penetration uses a modeled density of 18 units for the complete sheet-metal/glass vehicle shell; this is an approximation, not sourced material data, and each vehicle is treated as one composite barrier rather than resolving individual panels. Walls, trees, and other untagged geometry remain opaque; see [the modeled vehicle-barrier note](docs/RESEARCH_modeled_vehicle_barrier.md) and [the corrected final-beat occlusion note](docs/RESEARCH_final_beat_occlusion.md).
 - The seeded idle Historical Scenario endpoint reaches SUCCEEDED: Mireles takes his authored left-arm wound, stays in the `WOUNDED` state, and still fires the final beat, which neutralizes both subjects. A documented casualty's authored outcome is applied by its timeline event rather than by a stochastic damage roll, so a `RECORDED` hit skips random damage and no health is decremented; Mireles is therefore `WOUNDED` at full health, which is recorded as a separate fidelity gap in `docs/KNOWN_FIDELITY_GAPS.md`. A player-controlled documented casualty is only given the recorded fate when the documented attack actually reached him, so a missed or misaddressed fire leaves that actor alive and logs a divergence.
 - The tactical sandbox remains a graybox vertical slice, not a complete playthrough of the shootout. Most non-player participants are static; active behavior is limited to scripted actions and a small opposing-AI set. Most non-Platt selections currently use a generic faction position and objective.
@@ -226,15 +227,17 @@ The official Exhibit A diagram and aerial photographs were not transcribed -- al
 - Vehicle letter designations (FBI Car A/B/C/D/E) are inconsistent in FBI-1; the simulation uses occupant names instead.
 - Movement speeds, wound timers, and weapon values are prototype inputs, not validated historical or medical conclusions.
 - Timeline `MOVE_TO` routes use authored waypoints; there is no general-purpose navigation or barrier-aware pathfinding.
-- Cameras are presentation choices; no camera view of the actual event existed.
+- Cameras are presentation choices; no camera view of the actual event existed. The baseline replay is a source-labeled reconstruction, not a recording of the event.
 
 ---
 
 ## Next Steps
 
-1. Give each role a distinct objective and resolution condition inside Historical Scenario mode.
-2. Add role-specific authored reactions for the FBI agents and subjects who matter to those scenarios.
-3. Define a versioned local run-record format so completed debriefs can be reviewed and exported.
+1. Add a free orbital camera over the baseline replay.
+2. Add a what-if override layer (weapon retention, weapon choice, seat assignment) and resolve outcomes from the simulation so overrides actually change results.
+3. Give each role a distinct objective and resolution condition inside Historical Scenario mode.
+4. Add role-specific authored reactions for the FBI agents and subjects who matter to those scenarios.
+5. Define a versioned local run-record format so completed debriefs can be reviewed and exported.
 
 See `ROADMAP.md` for the staged plan and `docs/RESEARCH_timeline.md` for event-clock research and source reconciliation.
 

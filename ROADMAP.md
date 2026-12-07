@@ -2,7 +2,9 @@
 
 ## Product Goal
 
-Build a playable, first-person scenario of the April 11, 1986 Miami shootout. The player chooses a participant and plays from that character's perspective while the other participants act through authored behavior and limited AI. A source-labeled historical replay remains available as a separate reference; player-driven outcomes are counterfactuals, not claims about what happened.
+Build a playable, first-person scenario of the April 11, 1986 Miami shootout. The player chooses a participant and plays from that character's perspective while the other participants act through authored behavior and limited AI. A source-labeled historical replay remains available as the authoritative reference; player-driven outcomes are counterfactuals, not claims about what happened.
+
+**Counterfactual runs may diverge freely.** A player run is allowed to produce outcomes that contradict the record, including outcomes the record documents as having happened. Changed starting conditions — a weapon not lost in the crash, a different firearm, a different seat — are first-class scenario inputs. The record is the comparison target, never a constraint on what a run may become.
 
 The project now has a complete character-selection and crash-to-gunfight structure, two playable post-crash branches, faction-level objective resolution, generated after-action reports, live divergence notifications, and a player-facing debrief. The next goal is to replace shared role behavior with genuinely distinct authored experiences while making the active objective guidance role-specific.
 
@@ -45,9 +47,10 @@ Both playable branches remain vertical slices. Runs are not persisted across ses
 
 ## Design Constraints
 
-- **Keep the baseline separate.** Player actions must not rewrite the source-labeled historical replay.
+- **Keep the record authoritative, not inviolable.** A player run may diverge from the record in any way the simulation produces, including changing documented outcomes. The source-labeled baseline must remain intact and replayable as the comparison reference; runs mutate their own state, never the stored record. Divergence is a supported result, not a failure to prevent.
+- **Make starting conditions editable.** Weapon loss, weapon selection, and seat assignment are scenario inputs a player may override. Every override must be labeled as a counterfactual so a run is never mistaken for the record.
 - **Make role choice meaningful.** Preserve the selected character's modeled opening position and give each role a coherent playable objective and behavior plan. Any deliberate override must be labeled.
-- **Let the player change events.** Historical beats should guide the encounter, not force an event after player actions have made it impossible.
+- **Let the player change events.** Historical beats should guide the encounter, not force an event after player actions have made it impossible. Where a beat can no longer apply, the run should continue from the simulated state rather than stalling at the record.
 - **Label evidence and estimates.** Keep source-supported claims, disputed accounts, and gameplay approximations distinguishable in data and presentation.
 - **Prefer a complete small encounter.** Finish and test one playable scenario before expanding the cast, AI, physics, or art scope.
 - **Keep runs reproducible.** Store enough scenario settings and random seeds to repeat a run and explain its outcomes.
@@ -80,12 +83,24 @@ Replace shared faction experiences with authored role flows while keeping the si
 
 **Done when:** Choosing Platt, Matix, and at least one FBI agent produces visibly different opening conditions, playable tasks, NPC reactions, and outcomes.
 
+### P1.5 — What-If Overrides and Divergent Outcomes
+
+Let a run begin from edited conditions and resolve outcomes from the simulation rather than from the record.
+
+- Add a scenario-override layer over the roster: per-occupant weapon selection, weapon retention (`disarmed_by_crash`), and seat assignment. `SceneOccupant` already separates `vehicle_id` from `seat_id` for exactly this reason.
+- Resolve wounds and fates from the modeled ballistics and actor state instead of applying authored timeline outcomes. Authored outcomes become the comparison target in the debrief, not the forced result.
+- Let a beat that can no longer apply be superseded by a simulated alternative, so a divergence produces a different encounter rather than a hole in the log.
+- Label every overridden condition and every simulated outcome as counterfactual, and keep the record visible beside it.
+- Add verifier coverage for each override and for at least one fully divergent outcome.
+
+**Done when:** Changing a starting condition measurably changes how the encounter resolves, the run still completes, and the debrief shows the divergence against an intact record.
+
 ### P2 — Persist, Inspect, and Reproduce Counterfactual Runs
 
 Turn the current in-memory tactical run state into a durable and reviewable run record.
 
 - Define a versioned run-record schema containing the selected role, branch, scenario version, timeline version, seed, opening state, structured events, objective result, actor fate, and after-action comparison.
-- Persist completed and failed runs locally without modifying the historical baseline.
+- Persist completed and failed runs locally, including the overrides that produced them, without modifying the stored record.
 - Add a run-history screen with role, mode, result, duration, and divergence summary.
 - Add export to a documented, machine-readable format and import with validation for unknown or incompatible versions.
 - Add deterministic replay from a saved record where the encounter inputs permit it.
@@ -95,7 +110,7 @@ Turn the current in-memory tactical run state into a durable and reviewable run 
 
 ### P3 — Expand Historical Scenario Coverage
 
-Author additional evidence-supported encounter beats without turning the baseline into free-form simulation.
+Author additional evidence-supported encounter beats without turning the record itself into free-form simulation.
 
 - Convert supported annotations into explicit state or interaction outcomes where the sources establish them and the gameplay model can represent them.
 - Add role-aware non-player behavior for the agents whose actions materially affect the selected character's objective.
@@ -103,7 +118,7 @@ Author additional evidence-supported encounter beats without turning the baselin
 - Improve timeline coverage for movement, weapon transitions, wounds, incapacitation, and terminal outcomes while preserving confidence and dispute metadata.
 - Add verifier coverage for each newly authored beat and its divergence paths.
 
-**Done when:** Historical Scenario mode gives the selected role a richer authored encounter while maintaining a clear boundary between historical fact and modeled adaptation.
+**Done when:** Historical Scenario mode gives the selected role a richer authored encounter while keeping historical fact and modeled adaptation visibly distinct.
 
 ### P4 — Improve Fidelity, Readability, and Presentation
 
@@ -120,6 +135,7 @@ Polish the encounter after the play loop, role flows, and run records are workin
 ## Explicitly Deferred
 
 - Mid-encounter switching between characters. The current design is one selected character per run.
+- Mutating the stored record. Runs may diverge from the record without limit, but the source-labeled baseline itself is never overwritten; it stays the comparison reference.
 - Full squad command systems, general-purpose pathfinding, sophisticated perception, and autonomous behavior for every participant.
 - Physically accurate crash simulation, validated ballistics, exact historical hit reconstruction, and detailed injury simulation.
 - High-detail character and vehicle assets before the encounter flow, results presentation, and role differences are complete.
@@ -127,10 +143,12 @@ Polish the encounter after the play loop, role flows, and run records are workin
 
 ## Immediate Next Work
 
-1. Correct remaining objective marker and HUD copy so every branch displays the selected role's active goal.
-2. Complete and verify the Matix subject escape flow, then define the first role-specific FBI-agent flow.
-3. Introduce a versioned run-record schema and local persistence for completed runs.
-4. Add a run-history and export flow, then define deterministic replay expectations from the recorded inputs.
-5. Expand Historical Scenario beats and authored NPC reactions now that the presentation and persistence loop is usable.
+1. Add a free orbital camera over the baseline replay. Camera is presentation-only and must not affect simulation state or determinism.
+2. Add the scenario-override layer (weapon retention, weapon choice, seat) and the outcome resolution change that makes it meaningful. Do not ship the override UI before outcomes resolve from the simulation, or the feature implies agency it does not have.
+3. Correct remaining objective marker and HUD copy so every branch displays the selected role's active goal.
+4. Complete and verify the Matix subject escape flow, then define the first role-specific FBI-agent flow.
+5. Introduce a versioned run-record schema and local persistence for completed runs, including overrides.
+6. Add a run-history and export flow, then define deterministic replay expectations from the recorded inputs.
+7. Expand Historical Scenario beats and authored NPC reactions now that the presentation and persistence loop is usable.
 
 See `README.md` for current controls, limitations, and verification commands. Historical source reconciliation remains in `docs/RESEARCH_timeline.md`, `docs/RESEARCH_spawns.md`, and `docs/RESEARCH_crash.md`.

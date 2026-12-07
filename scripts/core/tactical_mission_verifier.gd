@@ -30,6 +30,8 @@ func _run() -> void:
 	await _test_fbi_neutralize_objective()
 	await _test_historical_fbi_neutralize_objective()
 	await _test_historical_zero_hit_fire_does_not_complete_objective()
+	await _test_resolved_endpoint_still_finalizes()
+	await _test_post_record_phase_advances_non_player_actors()
 	await _test_selected_actor_incapacitation()
 	await _test_companion_platt_traversal()
 	await _test_authored_reaction_registration_contract()
@@ -856,17 +858,136 @@ func _test_historical_zero_hit_fire_does_not_complete_objective() -> void:
 		"historical neutralize verdict remains false when zero-hit fire leaves subjects standing"
 	)
 	showcase._on_historical_scenario_completed()
+	## An unresolved encounter no longer finalizes at the record's endpoint.
+	##
+	## The zero-hit run leaves both subjects standing, so the encounter is
+	## still live when the timeline ends. The run continues under
+	## counterfactual rules instead of being cut off at the record's clock.
 	_check(
-		showcase.tactical_run.objective_status == TacticalRunState.ObjectiveStatus.FAILED,
-		"zero-hit historical endpoint records a failed neutralize objective"
+		not showcase.tactical_run.is_ended,
+		"zero-hit historical endpoint keeps the divergent run alive"
 	)
 	_check(
-		showcase.tactical_run.outcome == TacticalRunState.RunOutcome.TIMELINE_ENDED,
-		"zero-hit historical endpoint completes as a divergent timeline ending"
+		showcase.post_record_phase,
+		"zero-hit historical endpoint enters the post-record phase"
 	)
 	_check(
-		showcase.after_action_report.get("objective", {}).get("status", "") == "FAILED",
-		"zero-hit historical endpoint AAR records the failed objective"
+		showcase.tactical_run.objective_status == TacticalRunState.ObjectiveStatus.IN_PROGRESS,
+		"zero-hit historical endpoint leaves the neutralize objective in progress"
+	)
+	_check(
+		showcase.after_action_report.is_empty(),
+		"zero-hit historical endpoint does not generate an AAR for an unfinished run"
+	)
+	_check(
+		not showcase._historical_director.is_running,
+		"zero-hit post-record phase stops the exhausted scenario director"
+	)
+	## The run must still be able to reach a terminal result. Neutralizing both
+	## subjects after the record's endpoint completes the objective.
+	platt.set_actor_state(Actor.ActorState.INCAPACITATED)
+	matix.set_actor_state(Actor.ActorState.INCAPACITATED)
+	showcase._check_objective_progress()
+	_check(
+		showcase.tactical_run.is_ended,
+		"post-record run finalizes once the encounter resolves"
+	)
+	_check(
+		showcase.tactical_run.outcome == TacticalRunState.RunOutcome.OBJECTIVE_MET,
+		"post-record neutralize completion records an objective-met outcome"
+	)
+	_check(
+		showcase.after_action_report.get("objective", {}).get("status", "") == "SUCCEEDED",
+		"post-record AAR records the succeeded objective"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+## A resolved encounter must still finalize at the record's endpoint.
+##
+## The post-record gate exists to keep an UNRESOLVED divergent run alive. It
+## must not defer a run whose outcome is already decided, or the documented
+## endpoint would stop finalizing anything and every idle historical run would
+## hang until its timeout.
+func _test_resolved_endpoint_still_finalizes() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gilbert_orrantia", Vector3(1000.0, 0.0, 50.0), mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3.ZERO, mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(5.0, 0.0, 0.0), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [selected, platt, matix]
+	_check(showcase.start(mission_root, actors, selected, true), "resolved-endpoint mission starts")
+	showcase.set_process(false)
+	platt.set_actor_state(Actor.ActorState.DEAD)
+	matix.set_actor_state(Actor.ActorState.DEAD)
+	showcase._on_historical_scenario_completed()
+	_check(
+		showcase.tactical_run.is_ended,
+		"resolved historical endpoint still finalizes the run"
+	)
+	_check(
+		not showcase.post_record_phase,
+		"resolved historical endpoint does not enter the post-record phase"
+	)
+	_check(
+		showcase.tactical_run.outcome == TacticalRunState.RunOutcome.OBJECTIVE_MET,
+		"resolved historical endpoint records the objective-met outcome"
+	)
+	_check(
+		showcase.after_action_report.get("valid", false),
+		"resolved historical endpoint generates a valid AAR"
+	)
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+## The post-record phase must keep non-player simulation running.
+##
+## The director marks every non-player actor `simulation_clock_controlled` and
+## advances them from the timeline clock. Once the director is stopped at the
+## endpoint, nothing would advance them and the divergent run would freeze its
+## cast in place. A bleed timer that runs down is the observable proof that the
+## run took over that responsibility.
+func _test_post_record_phase_advances_non_player_actors() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gilbert_orrantia", Vector3(1000.0, 0.0, 50.0), mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3.ZERO, mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(5.0, 0.0, 0.0), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var actors: Array[Actor] = [selected, platt, matix]
+	_check(showcase.start(mission_root, actors, selected, true), "post-record advance mission starts")
+	showcase.set_process(false)
+	## Both subjects remain standing, so the endpoint leaves the run unresolved.
+	showcase._on_historical_scenario_completed()
+	_check(showcase.post_record_phase, "post-record advance test enters the post-record phase")
+	## A wounded non-player actor with a bleed timer must keep bleeding.
+	platt.set_actor_state(Actor.ActorState.WOUNDED)
+	platt.bleed_timer = 5.0
+	var bleed_before: float = platt.bleed_timer
+	showcase._advance_post_record_actors(1.0)
+	_check(
+		platt.bleed_timer < bleed_before,
+		"post-record phase advances a non-player bleed timer"
+	)
+	_check(
+		is_equal_approx(platt.bleed_timer, bleed_before - 1.0),
+		"post-record bleed advance uses the real-time delta"
+	)
+	## The selected actor must not be double-stepped: its own `_process` owns it.
+	selected.set_actor_state(Actor.ActorState.WOUNDED)
+	selected.bleed_timer = 5.0
+	var selected_bleed_before: float = selected.bleed_timer
+	showcase._advance_post_record_actors(1.0)
+	_check(
+		is_equal_approx(selected.bleed_timer, selected_bleed_before),
+		"post-record phase does not advance the player-controlled actor"
 	)
 	mission_root.queue_free()
 	await get_tree().process_frame
