@@ -27,6 +27,18 @@ $godot = 'E:\Video_Games\Godot_4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . res://scenes/authored_manauzzi_wound_checks.tscn
 ```
 
+The projectile ballistics verifier is also required. It asserts the time-of-flight
+exterior ballistics slice: that flight takes positive time and is consistent with
+muzzle velocity, that gravity drop stays within per-class CQB bounds, that drag
+reduces delivered damage monotonically with range, that barrier loss dominates
+open-air loss at the same short range, that two identical shots are byte-identical,
+that firing 200 shots does not grow the scene tree, and that an expired round is a
+miss while a zero-damage hit is still a hit. It is a scene, not a script:
+
+```powershell
+& $godot --headless --path . res://scenes/projectile_ballistics_verifier.tscn
+```
+
 The citation verifier is a required guard, not an optional extra. It asserts that every
 citation added or corrected in a pass was actually retrieved, and that the quoted passage
 appears in the retrieved text. It fails if its evidence store under `verification/citations/`
@@ -94,6 +106,26 @@ and investigate — do not silently pick one.
 single nonzero from a chain cannot be attributed to a specific verifier, and a malformed chain
 can produce a nonzero that no verifier generated.
 
+**Refresh the global class cache after adding a `class_name` script.** A new
+`class_name` is not visible to `--headless` runs until Godot regenerates
+`.godot/global_script_class_cache.cfg`, so a verifier that references the new type fails
+with `Parse Error: Could not find type "X" in the current scope`. Run this first:
+
+```powershell
+& $godot --headless --path . --import
+```
+
+**A parse error HANGS rather than exits.** When a script fails to parse, Godot never loads
+it, so the scene's `_ready`/`call_deferred("_run")` never runs and `get_tree().quit()` is
+never called. The process sits idle until your timeout instead of failing fast, and it can
+leave `Godot_v4.7.2-stable_win64*` processes behind. Do not read a hang as "slow" or as a
+pass. If a verifier times out, read its log for `SCRIPT ERROR` / `Parse Error` before
+anything else, and kill the strays:
+
+```powershell
+Get-Process -Name 'Godot*' -ErrorAction SilentlyContinue | Stop-Process -Force
+```
+
 **Capture both streams and the exit code.** Godot writes `print()` to stdout, and `printerr()`,
 parse errors, and engine errors to stderr. Redirecting or teeing without `2>&1` silently
 discards every failure message.
@@ -141,6 +173,13 @@ process; it must not share a process with any other scene-based verifier:
 ```bash
 "$godot" --headless --path . res://scenes/authored_manauzzi_wound_checks.tscn > verification/authored_manauzzi_wound_checks.log 2>&1
 echo "authored_manauzzi_wound_checks EXIT=$?"
+```
+
+The projectile ballistics verifier is required, and is a scene:
+
+```bash
+"$godot" --headless --path . res://scenes/projectile_ballistics_verifier.tscn > verification/projectile_ballistics.log 2>&1
+echo "projectile_ballistics EXIT=$?"
 ```
 
 If you need live output, use a pipe and read `PIPESTATUS`, not `$?` — after a pipeline `$?` is
