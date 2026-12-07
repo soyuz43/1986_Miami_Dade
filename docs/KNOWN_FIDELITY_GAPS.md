@@ -392,6 +392,128 @@ delete the assertion; decide what the post-wound health should be and assert tha
 
 ---
 
+## 11. The exact reduced-damage numbers were derived anchors, not source facts
+
+**Location:** `scripts/core/tactical_mission_verifier.gd`, the two-band guard.
+
+**Defect:** the guard pinned two absolute values, `47.0909` and `56.0000`, as the
+damage a .357 carries through the steel and glazing bands. Both are exact outputs
+of `damage_base * (penetration_power - density) / penetration_power` with
+`damage_base` 70, `penetration_power` 55 and the authored densities 18 and 11.
+No source establishes either figure. Nothing in
+`docs/RESEARCH_modeled_vehicle_barrier.md` measures what a .357 loses passing a
+vehicle door, and no retrieved document contains either number. They pinned the
+implementation, not a fact about 1986.
+
+**What changed:** the two pins are REMOVED and not retuned. The projectile system
+multiplies the barrier result by an energy factor, so they could no longer hold by
+construction, and choosing physics to reproduce a derived artifact would be
+backwards. They are replaced by invariants that still fail on a regression:
+
+- both bands resolve to their intended shapes BY NAME
+  (`LowerBodyCollision` / `CabinCollision`), so a drop-induced band-boundary shift
+  fails loudly instead of silently reporting the other band's damage;
+- `0 < steel_damage < glazing_damage < damage_base`;
+- the two bands still differ.
+
+Exact-value regression coverage now lives in
+`scripts/core/projectile_ballistics_verifier.gd`, labelled `[DERIVED]`, not in the
+source-facing tactical guard.
+
+**Consequence.** A future change to barrier math or to the drag model no longer
+trips an arbitrary literal, but still trips the ordering and shape-identity
+invariants.
+
+**Why deferred:** nothing here is deferred. The pins were wrong in kind, not in
+value, and are gone.
+
+---
+
+## 12. Drag scales delivered damage only; energy-aware penetration is deferred
+
+**Location:** `scripts/core/shot_resolver.gd` (`resolve_projectile`) and
+`scripts/core/projectile_trajectory.gd`.
+
+**Defect:** delivered damage is
+`barrier_reduced_damage * (v_impact / v_muzzle)^2`, but `penetration_power` is
+NOT scaled by retained energy. Real barrier penetration depends on impact energy,
+so a round that has lost energy should in principle also lose the ability to
+defeat a barrier.
+
+**Why it is scoped this way:** `sw_model_3000` (#6 birdshot) carries
+`penetration_power` 14.0 against a glazing density of 11.0 — a 3-unit margin.
+Scaling penetration by retained energy would push birdshot below 11.0 at modest
+range and BLOCK the shot, contradicting FBI Part 2's sourced statement that
+Matix's "#6 shot" blast "penetrated the window of the Bureau car and struck SA
+Manauzzi". `glazing_band_checks` asserts that penetration, so energy-aware
+penetration would fail a sourced check for the sake of a modelled refinement.
+
+**Consequence.** At the incident's engagement distances the difference is
+negligible: a .357 retains >99% of its velocity over 10 m, so the omitted coupling
+is immaterial at CQB. The model becomes materially wrong only at long range, where
+a slowed round would still defeat a barrier it should not.
+
+**Why deferred:** making penetration energy-aware requires a barrier model
+expressed in physical units. The current densities (18.0 steel, 11.0 glazing) are
+authored gameplay approximations with no unit, so there is no defensible way to
+convert retained energy into penetration depth. That is a barrier-model rewrite,
+not a parameter change.
+
+---
+
+## 13. Impact is resolved at fire time; time of flight drives presentation only
+
+**Location:** `scripts/core/shot_resolver.gd` (`resolve_projectile`),
+`scripts/core/live_shot_result.gd` (`flight_time`), and
+`scripts/effects/tracer_pool.gd`.
+
+**Defect:** a round's whole flight is computed analytically and its impact is
+applied SYNCHRONOUSLY at fire time. `flight_time` is recorded as a property of
+the result and drives the tracer visual, but the simulation does not schedule the
+impact for a later tick. A round that takes 0.06 s to arrive therefore damages its
+target 0.06 s before the tracer is drawn reaching it.
+
+**Why it is scoped this way:** `HistoricalScenarioDirector` resolves beats
+synchronously, and the beat log's determinism and the authored-wound ordering
+both depend on that. Deferring impacts would require a scheduling queue that the
+director does not have, and would put simulation state behind wall-clock time.
+At CQB time of flight — 0.026 s for the rifle and 0.060 s for the .357 at 25 m —
+the desync is imperceptible.
+
+**Consequence.** A fast-moving target cannot dodge a round that was resolved
+against its position at fire time, and a target that moves into a round's path
+after firing is not struck by it.
+
+**Why deferred:** deferred-impact scheduling is a simulation-architecture change
+that touches the director's beat ordering. It is out of scope for this pass and
+is not attempted.
+
+---
+
+## 14. Modelled ballistics are typical-load approximations, not incident measurements
+
+**Location:** `scripts/data/weapon_data.gd` (`muzzle_velocity`,
+`projectile_mass`, `projectile_diameter`, `drag_coefficient`) and every resource
+under `data/weapons/`.
+
+**Defect:** the muzzle velocities, masses, diameters and drag coefficients are
+MODELED typical-load values for each cartridge class. No retrieved source
+establishes a muzzle velocity for any specific firearm in this roster, and the
+ballistic coefficients are textbook-class approximations, not measurements of the
+incident's weapons or ammunition.
+
+**Consequence.** Absolute drop and time-of-flight figures are only as good as
+those inputs. They are physically plausible in magnitude — which is what the
+exterior-ballistics slice needs — but they must not be cited as evidence about
+the 1986 incident. The provenance labelling matches the existing `load_type` /
+`load_designation` convention so a modelled figure is never mistaken for a
+sourced one.
+
+**Why deferred:** establishing per-weapon measured ballistics would require
+ballistic-test data that the retrieved sources do not contain.
+
+---
+
 The following remain deferred and are not addressed by this document or by the pass that
 created it: per-shot final sequence, paralysis as a distinct state, bullet fragments,
 delayed death, the tangential forehead wound, crash head trauma, and Orrantia's

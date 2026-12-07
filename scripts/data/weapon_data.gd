@@ -37,3 +37,33 @@ enum LoadType {
 @export var can_fire_one_handed: bool = false
 @export_range(0.0, 1.0) var malfunction_chance: float = 0.0
 @export var source_note: String = ""
+
+## ---------------------------------------------------------------------------
+## Modelled exterior ballistics.
+##
+## PROVENANCE: these are MODELED typical-load approximations for the cartridge
+## class. They are NOT measurements of the incident's specific firearms, and no
+## source establishes a muzzle velocity for any weapon in this roster. The
+## values exist so the projectile system can model gravity drop and air drag
+## at realistic magnitudes; they are labelled the same way `load_type` and
+## `load_designation` are, so a modelled figure is never mistaken for a
+## sourced one.
+##
+## They deliberately do not touch `penetration_power` or `damage_base`. Drag
+## scales DELIVERED DAMAGE only; penetration stays an effective close-range
+## barrier rating. See docs/KNOWN_FIDELITY_GAPS.md.
+## ---------------------------------------------------------------------------
+
+## Muzzle velocity in m/s. Resources store metres per second, not feet per
+## second, so no unit conversion can be forgotten at a call site.
+@export var muzzle_velocity: float = 0.0
+
+## Projectile mass in kg.
+@export var projectile_mass: float = 0.0
+
+## Projectile diameter in m. Needed to turn `drag_coefficient` into an area.
+@export var projectile_diameter: float = 0.0
+
+## Dimensionless drag coefficient Cd. Used with `projectile_diameter` and
+## `projectile_mass` to derive the quadratic retardation k in 1/m.
+@export var drag_coefficient: float = 0.0

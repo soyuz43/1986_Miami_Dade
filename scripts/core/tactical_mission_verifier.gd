@@ -386,18 +386,57 @@ func _test_shot_barrier() -> void:
 		steel_band_result.hit_success and not steel_band_result.blocked,
 		"two-band guard: the .357 must defeat the steel band (LowerBodyCollision, density 18.0)"
 	)
-	_check(
-		is_equal_approx(steel_band_result.damage, 47.0909),
-		"two-band guard: the .357 through the STEEL band (LowerBodyCollision, density 18.0) must carry 47.0909 reduced damage (got %.4f)" % steel_band_result.damage
-	)
 	# Glazing band, CabinCollision, modeled density 11.0.
 	_check(
 		glazing_band_result.hit_success and not glazing_band_result.blocked,
 		"two-band guard: the .357 must defeat the glazing band (CabinCollision, density 11.0)"
 	)
+
+	# INVARIANTS REPLACE THE FORMER ABSOLUTE PINS 47.0909 AND 56.0000.
+	#
+	# Those two values were derived artifacts of
+	#   damage_base * (penetration_power - density) / penetration_power
+	# with damage_base 70, penetration_power 55 and the authored densities 18 and
+	# 11. No source establishes them: no document states that a .357 through a
+	# vehicle door carries 47.0909 damage. They pinned the implementation
+	# rather than a fact about 1986, and the projectile system's energy factor
+	# multiplies the barrier result, so they can no longer hold by construction.
+	#
+	# They are deliberately NOT retuned. Choosing physics to reproduce a derived
+	# artifact would be backwards. What replaced them is the set of invariants
+	# below, which is what the guard was always trying to protect: that the two
+	# bands resolve to their intended shapes, that the denser band costs more,
+	# and that a barrier really reduces damage. Each still fails on a
+	# regression, and the exact-value coverage lives in
+	# scripts/core/projectile_ballistics_verifier.gd instead.
+	#
+	# Band identity is asserted by NAME. If gravity drop ever moved a guard ray
+	# across a band boundary, this fails with the shape it actually struck
+	# rather than silently reporting the other band's damage.
 	_check(
-		is_equal_approx(glazing_band_result.damage, 56.0),
-		"two-band guard: the .357 through the GLAZING band (CabinCollision, density 11.0) must carry 56.0000 reduced damage (got %.4f)" % glazing_band_result.damage
+		steel_band_result.barrier_shape_name == "LowerBodyCollision",
+		"two-band guard: the steel shot must strike LowerBodyCollision, not '%s' -- a drop-induced band-boundary shift must fail loudly" % steel_band_result.barrier_shape_name
+	)
+	_check(
+		glazing_band_result.barrier_shape_name == "CabinCollision",
+		"two-band guard: the glazing shot must strike CabinCollision, not '%s' -- a drop-induced band-boundary shift must fail loudly" % glazing_band_result.barrier_shape_name
+	)
+	# Ordering: a barrier reduces damage, and the denser band reduces it more.
+	_check(
+		steel_band_result.damage > 0.0,
+		"two-band guard: the .357 through the steel band must carry positive damage (got %.4f)" % steel_band_result.damage
+	)
+	_check(
+		steel_band_result.damage < glazing_band_result.damage,
+		"two-band guard: the denser steel band must reduce damage MORE than the glazing band (steel %.4f vs glazing %.4f)" % [
+			steel_band_result.damage, glazing_band_result.damage,
+		]
+	)
+	_check(
+		glazing_band_result.damage < revolver.damage_base,
+		"two-band guard: the glazing band must still reduce damage below damage_base %.1f (got %.4f)" % [
+			revolver.damage_base, glazing_band_result.damage,
+		]
 	)
 	# The two bands must actually differ, or the guard is measuring one band twice.
 	_check(
