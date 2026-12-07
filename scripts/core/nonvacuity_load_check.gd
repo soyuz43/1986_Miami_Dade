@@ -24,7 +24,13 @@ func _run() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 
-	var origin: Vector3 = Vector3(5.0, 1.0, 5.0)
+	# Aim through the STEEL band (LowerBodyCollision, y 0.10-0.82, density
+	# 18.0), not the glazing band (CabinCollision, density 11.0). Birdshot
+	# (pen 14.0) is blocked there while buckshot (pen 70.0) passes, which is the
+	# difference this check is about. At glazing height BOTH loads penetrate,
+	# so the difference disappears and the check would fail for a reason that
+	# has nothing to do with the load profile.
+	var origin: Vector3 = Vector3(5.0, 0.5, 5.0)
 	var direction: Vector3 = Vector3.FORWARD
 	var world: World3D = get_viewport().world_3d
 

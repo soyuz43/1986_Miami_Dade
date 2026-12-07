@@ -359,6 +359,24 @@ func _test_no_simulation_effect(world_root: Node3D) -> void:
 			+ "the comparison would be vacuous"
 		)
 		return
+	# The cue must be the vehicle cue. `play_cover_impact` only selects
+	# `cover_impact_vehicle` when the resolver reported the modeled vehicle
+	# shell material, so this also proves the material survived the real firing
+	# path in `TacticalShowcase.fire` and was not dropped on the way.
+	var feedback_cue_names: Array = feedback_run.get("cue_names", []) as Array
+	if feedback_cue_names.size() != 1 \
+			or str(feedback_cue_names[0]) != "cover_impact_vehicle":
+		_failures.append(
+			"no-simulation-effect: the player firing path must surface exactly one "
+			+ "cover_impact_vehicle cue for a round blocked by the vehicle shell (got %s)" % str(feedback_cue_names)
+		)
+		return
+	if int(no_feedback_run.get("blocked_rounds", 0)) <= 0:
+		_failures.append(
+			"no-simulation-effect: the feedback-disabled run must still resolve and "
+			+ "count the blocked round; only presentation may be disabled"
+		)
+		return
 	if int(no_feedback_run.get("feedback_cues", 0)) != 0:
 		_failures.append(
 			"no-simulation-effect: the feedback-disabled run surfaced a cue; "
@@ -432,17 +450,21 @@ func _run_tactical_scenario(world_root: Node3D, feedback_enabled: bool) -> Dicti
 	await get_tree().physics_frame
 
 	var cue_count_before: int = _cue_log.size()
-	# Fire one real blocked shot through the resolver and feed its result to
-	# the presentation path, exactly as the gameplay code does.
-	var blocked_result: LiveShotResult = _fire_blocked_shot(scenario_root, matix, vehicle)
-	var blocked_rounds: int = 1 if blocked_result.blocked else 0
-	if blocked_result.blocked and feedback_enabled:
-		showcase._present_cover_impact(
-			blocked_result.impact_position, blocked_result.barrier_material
-		)
+	# Fire through the REAL player firing path (`TacticalShowcase.fire`), not by
+	# calling the presentation function directly. Calling the presentation
+	# function here would leave this check unable to notice if the gameplay
+	# connection in `fire` were removed, or if the material were dropped there,
+	# because the check would keep supplying both by hand.
+	#
+	# The second run disables ONLY the presentation, through the showcase's
+	# `cover_impact_feedback_enabled` kill-switch, so both runs resolve the same
+	# shot, count the same round against cover, and record the same log line.
+	showcase.cover_impact_feedback_enabled = feedback_enabled
+	var blocked_rounds: int = await _fire_blocked_shot_through_player(showcase, matix, vehicle, camera)
 	await get_tree().process_frame
 
 	var cues: int = _cue_log.size() - cue_count_before
+	var cue_names: Array[String] = _cue_log.slice(cue_count_before)
 	var snapshot: Dictionary = _snapshot(scenario_root)
 	var log_text: String = showcase.get_log_text()
 	scenario_root.queue_free()
@@ -452,31 +474,37 @@ func _run_tactical_scenario(world_root: Node3D, feedback_enabled: bool) -> Dicti
 		"snapshot": snapshot,
 		"log": log_text,
 		"feedback_cues": cues,
+		"cue_names": cue_names,
 		"blocked_rounds": blocked_rounds,
 	}
 
 
-## Fires a round that the real resolver blocks against the vehicle shell.
-## The weapon's penetration is deliberately below the modeled barrier density
-## so the shot stops at the barrier instead of passing through it.
-func _fire_blocked_shot(
-		scenario_root: Node3D,
+## Fires one player round through the real firing path and returns the number of
+## rounds the showcase counted against cover.
+##
+## No synthetic weapon is used. Matix holds his own documented S&W Model 3000
+## (#6 birdshot, penetration_power 14.0), and the camera is aimed at the
+## vehicle's STEEL band (LowerBodyCollision, modeled density 18.0), which
+## birdshot cannot defeat. The resolver therefore blocks the round at a real
+## barrier and reports that barrier's material, so the cover-impact slice is
+## exercised by the same code path a player would drive.
+##
+## The aim point sits just inside the steel band's entry face and well below the
+## glazing band, so the ray strikes LowerBodyCollision and not CabinCollision.
+func _fire_blocked_shot_through_player(
+		showcase: TacticalShowcase,
 		shooter: Actor,
-		vehicle: Node3D
-) -> LiveShotResult:
-	var weak_weapon: WeaponData = WeaponData.new()
-	weak_weapon.display_name = "Verifier weak round"
-	weak_weapon.weapon_class = WeaponData.WeaponClass.REVOLVER
-	weak_weapon.penetration_power = 10.0
-	weak_weapon.damage_base = 50.0
-	weak_weapon.magazine_size = 1
-	weak_weapon.rounds_per_minute = 120.0
-	var origin: Vector3 = shooter.global_position + Vector3.UP * shooter.get_eye_height()
-	var target_point: Vector3 = vehicle.global_position + Vector3.UP * 0.9
-	var direction: Vector3 = (target_point - origin).normalized()
-	return ShotResolver.resolve(
-		scenario_root.get_world_3d(), origin, direction, weak_weapon, [], ShotResolver.DEFAULT_RANGE
-	)
+		vehicle: Node3D,
+		camera: Camera3D
+	) -> int:
+	var aim_point: Vector3 = vehicle.global_position \
+		+ Vector3(-CrashVehicleFactory.DEFAULT_WIDTH * 0.5 + 0.05, 0.60, 0.0)
+	camera.global_position = shooter.global_position + Vector3(0.0, 1.62, 0.0)
+	camera.look_at(aim_point)
+	await get_tree().physics_frame
+	var rounds_before: int = showcase.player_rounds_on_cover
+	showcase.fire(camera)
+	return showcase.player_rounds_on_cover - rounds_before
 
 
 ## D) Determinism: two seeded idle historical runs must be byte-identical,

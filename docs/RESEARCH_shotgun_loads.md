@@ -100,7 +100,9 @@ ballistics, which stay on the resource.
 
 `14.0`/`42.0` are **MODELED approximations anchored to the birdshot designation**, not
 sourced measurements. Mireles's values are unchanged from the pre-load pass. No handgun
-or rifle profile was touched, and the vehicle shell density remains `18.0`.
+or rifle profile was touched. The vehicle BODY density remains `18.0`; the glazing
+shape later gained its own per-shape density of `11.0` (see "Current behavior"
+below).
 
 ### Geometry: option (i), origin unchanged
 
@@ -137,7 +139,14 @@ An aperture origin would therefore be a labeled reconstruction that changes noth
 while implying a muzzle position the sources do not establish. The origin is left
 unchanged and the aperture option is recorded as measured-and-rejected.
 
-### The finding: birdshot does not defeat the modeled shell
+### The finding at the time: birdshot does not defeat the modeled shell
+
+> **SUPERSEDED — these are PRE-GLAZING measurements, not current behavior.**
+> They were taken when the whole vehicle body carried the single composite
+> density `18.0`, before `CabinCollision` gained its own per-shape density of
+> `11.0`. Under the current tree the same shot penetrates the glazing band.
+> See "Current behavior" below; the pre-glazing numbers are kept because they
+> are the measurements that justified adding the per-shape band.
 
 With the differentiated load, Matix's shot is blocked by **Manauzzi's** car shell, not
 his own:
@@ -150,6 +159,36 @@ L:   hit_success=false blocked=true
 
 This is reported, not tuned. `penetration_power` was **not** inflated to make the shot
 land, and the shooter's vehicle shell was **not** excluded from the ray.
+
+### Current behavior: the glazing band is defeatable, the steel band is not
+
+The sourced outcome is that the blast *"penetrated the window of the Bureau car
+and struck SA Manauzzi"*, which the pre-glazing result above contradicted: glass is
+not steel, so a single composite density for the whole shell could not represent
+both bands. `CabinCollision` (y `0.97`-`1.59`) now carries
+`MODELED_VEHICLE_GLAZING_DENSITY = 11.0` while `LowerBodyCollision` (y `0.10`-`0.82`)
+keeps the steel density `18.0`. No collider was added, removed, or moved; the
+material stays a BODY property.
+
+`ShotResolver` reads the struck shape's density via `hit["shape"]` ->
+`shape_find_owner` -> `shape_owner_get_owner`, falling back to the body density for
+shapes that declare none. Against the current tree, measured by
+`res://scenes/glazing_band_checks.tscn`:
+
+```
+VERIFY: GLAZING BIRDSHOT - hit=true; blocked=false; damage=9.0000; pen_remaining=3.0000; reason=''
+VERIFY: STEEL BIRDSHOT - hit=false; blocked=true; damage=0.0000; reason='Blocked by modeled sheet-metal/glass vehicle shell composite (insufficient penetration).'
+VERIFY: MANAUZZI SHOT - hit=true; blocked=false; damage=9.0000; hit_location=TORSO; reason=''; damage_base=42.0
+VERIFY: MANAUZZI RESOLVER-ONLY WOUND - state=ACTIVE; bleed=0.0; motor=0.000
+```
+
+So the shot now penetrates and reaches Manauzzi at `9.0` damage against a
+`damage_base` of `42.0`, and it is still blocked by the steel band. That `9.0`
+is neither zero nor lethal, but it does not reach `WoundCalculator`'s TORSO
+wound threshold either, so the documented `WOUNDED` state still comes from the
+authored record rather than from the resolver's number. The constraint sweep
+behind that decision, and the pellet-model gap it belongs to, are recorded in
+`docs/KNOWN_FIDELITY_GAPS.md`.
 
 Manauzzi's wound is unaffected in the idle run because it is authored: the beat carries
 `authored_wounds = {"richard_manauzzi": {"state": "RECORDED"}}`, and the timeline's

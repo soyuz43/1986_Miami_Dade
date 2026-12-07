@@ -305,7 +305,14 @@ func _test_manauzzi_perturbations() -> void:
 		"perturbation (b): the lethal perturbation must actually reach DEAD, or it is not testing lethality (got %s)" % _wound_state_name(lethal_wound.new_state)
 	)
 	_check(
-		not _manauzzi_resolver_contract_holds(lethal_result, birdshot),
+		# The perturbation must be measured against the weapon that produced
+		# the shot, not the original birdshot. Compared against birdshot
+		# (damage_base 42.0) the lethal result's damage already exceeds that
+		# damage_base, so the helper would return false at the damage_base
+		# clause and never reach the DEAD check below it. That would let the
+		# control pass even if the DEAD check were deleted. Passing `lethal`
+		# means the ONLY clause that can reject it is the lethality check.
+		not _manauzzi_resolver_contract_holds(lethal_result, lethal),
 		"perturbation (b): forcing the resolver's damage lethal must break the Manauzzi resolver contract"
 	)
 

@@ -122,6 +122,24 @@ var _player_shots_reported: int = 0
 var _opponent_suppression_shots_fired: int = 0
 var _historical_director = null
 var historical_scenario_enabled: bool = false
+## The selected actor's roster crash-loss flag, resolved once in `start`.
+##
+## `CrashRoster.build_occupants()` allocates ten `SceneOccupant` resources and
+## their source notes on every call, and the HUD redraws every frame, so
+## reading this from the roster per redraw was allocating the whole roster just
+## to read one flag that cannot change during a run. `start` already performs
+## the same lookup for the loadout decision, so the result is kept here and
+## reused by the HUD and the firing-denial message.
+var _selected_disarmed_by_crash: bool = false
+## Presentation kill-switch for the cover-impact slice.
+##
+## Gameplay still resolves the shot, counts it against cover, and records it in
+## the intervention log; only the screen flash and the audible cue are
+## suppressed. This exists so the cover-impact verifier can run the SAME
+## scenario twice through the real firing path and prove that presentation
+## changes no simulation state. It must never gate damage, hit resolution,
+## actor state, or the simulation RNG.
+var cover_impact_feedback_enabled: bool = true
 
 
 func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_scenario: bool = false) -> bool:
@@ -165,6 +183,7 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_sce
 	)
 	var selected_actor_disarmed_by_crash: bool = selected_occupant != null \
 		and selected_occupant.disarmed_by_crash
+	_selected_disarmed_by_crash = selected_actor_disarmed_by_crash
 	if selected_actor_disarmed_by_crash and selected_actor.profile != null:
 		selected_actor.current_weapon = selected_actor.profile.backup_weapon
 		selected_actor.current_ammo = selected_actor.current_weapon.magazine_size \
@@ -223,6 +242,7 @@ func clear_scene_objects() -> void:
 	selected_actor = null
 	target_actor = null
 	tactical_run = null
+	_selected_disarmed_by_crash = false
 	after_action_report.clear()
 	_opponents.clear()
 	_objective_targets.clear()
@@ -584,13 +604,12 @@ func _is_unarmed() -> bool:
 ## without the record describing a crash weapon loss, and the player's
 ## feedback should say which case applies rather than asserting a sourced
 ## event the data does not represent.
+##
+## The flag itself is resolved once in `start`, which already reads the roster
+## for the loadout decision. This function is called on every HUD redraw and on
+## every denied shot, so it must not rebuild the roster to answer.
 func _is_disarmed_by_crash() -> bool:
-	if selected_actor == null or selected_actor.profile == null:
-		return false
-	var occupant: SceneOccupant = CrashRoster.find_occupant(
-		CrashRoster.build_occupants(), selected_actor.profile.actor_id
-	)
-	return occupant != null and occupant.disarmed_by_crash
+	return _selected_disarmed_by_crash
 
 
 func _prepare_companion_platt(actors: Array[Actor]) -> void:
@@ -992,6 +1011,8 @@ func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime, player_side: 
 ## visual is the more legible signal when a round lands close enough to read,
 ## so it must not be suppressed by the narrower audio radius.
 func _present_cover_impact(world_position: Vector3, material: String = "") -> void:
+	if not cover_impact_feedback_enabled:
+		return
 	if _screen_effects != null:
 		_screen_effects.trigger_cover_impact(world_position)
 	if selected_actor == null or _camera == null or not is_instance_valid(_camera):

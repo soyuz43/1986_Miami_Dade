@@ -42,6 +42,12 @@ static func resolve(
 		var target: Actor = _actor_from_collider(collider)
 		if target != null:
 			if expected_target != null and target != expected_target:
+				# The round reached a participant, not a barrier, so no
+				# barrier material belongs on this result. `impact_position`
+				# is the participant's own surface, and the presentation path
+				# would otherwise play the cue of a barrier the ray merely
+				# passed through earlier in the walk.
+				result.barrier_material = ""
 				result.blocked = true
 				result.reason = "A non-target participant intercepted the shot."
 				return result
@@ -59,8 +65,9 @@ static func resolve(
 			result.reason = "Blocked by %s." % _collider_name(collider)
 			return result
 		var material: String = str(barrier["material"])
-		result.barrier_material = material
 		if barrier_count >= MAX_BARRIER_COUNT:
+			# The barrier that actually stopped the round owns the material.
+			result.barrier_material = material
 			result.blocked = true
 			result.reason = "Blocked by %s: maximum penetrable barrier count reached." % material
 			return result
@@ -70,6 +77,8 @@ static func resolve(
 			penetration_remaining
 		)
 		if not barrier_result.hit_success:
+			# The barrier that actually stopped the round owns the material.
+			result.barrier_material = material
 			result.blocked = true
 			result.reason = "Blocked by %s (insufficient penetration)." % material
 			return result
@@ -77,6 +86,7 @@ static func resolve(
 		penetrating_damage = barrier_result.final_damage
 		var collision_object: CollisionObject3D = collider as CollisionObject3D
 		if collision_object == null:
+			result.barrier_material = material
 			result.blocked = true
 			result.reason = "Blocked by %s (barrier has no collision body)." % material
 			return result
