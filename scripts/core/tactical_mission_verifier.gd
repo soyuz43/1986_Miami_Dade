@@ -342,13 +342,77 @@ func _test_shot_barrier() -> void:
 	_check(weak_result.blocked and not weak_result.hit_success, "insufficient penetration remains blocked by a vehicle")
 	_check(weak_result.reason.contains("sheet-metal/glass"), "vehicle block reason identifies its modeled material")
 	_check(damage_reduced, "vehicle penetration reduces actor damage according to the ballistic solver")
-	print("VERIFY: PENETRATION GUARDS - wall_blocked=%s; tree_blocked=%s; weak_vehicle_blocked=%s; .357_hit=%s; .223_hit=%s; reduced_damage=%.3f/%.3f; weak_reason=%s" % [
+
+	# Two-band guard. The vehicle body carries TWO collision shapes with
+	# DIFFERENT modeled densities, so the reduced damage a round carries must
+	# depend on which band the ray struck. A single ray at one height would let
+	# a regression in either band pass unnoticed.
+	#
+	# The expected values below are HARD-CODED, not derived from the resolver's
+	# formula. Deriving them from the same ratio the solver uses would make the
+	# guard restate the implementation instead of pinning the behaviour.
+	#
+	# Band geometry (scripts/crash/vehicle_factory.gd):
+	#   LowerBodyCollision - steel band,  density 18.0, spans y 0.10 - 0.82
+	#   CabinCollision     - glazing band, density 11.0, spans y 0.97 - 1.59
+	var steel_origin: Vector3 = Vector3(5.0, 0.5, 5.0)
+	var glazing_origin: Vector3 = Vector3(5.0, 1.0, 5.0)
+	var steel_band_result: LiveShotResult = ShotResolver.resolve(
+		get_viewport().world_3d,
+		steel_origin,
+		Vector3.FORWARD,
+		revolver,
+		[],
+		ShotResolver.DEFAULT_RANGE,
+		penetration_target
+	)
+	var glazing_band_result: LiveShotResult = ShotResolver.resolve(
+		get_viewport().world_3d,
+		glazing_origin,
+		Vector3.FORWARD,
+		revolver,
+		[],
+		ShotResolver.DEFAULT_RANGE,
+		penetration_target
+	)
+	print("VERIFY: TWO-BAND GUARD - steel_y=0.5 hit=%s damage=%.4f; glazing_y=1.0 hit=%s damage=%.4f" % [
+		str(steel_band_result.hit_success),
+		steel_band_result.damage,
+		str(glazing_band_result.hit_success),
+		glazing_band_result.damage,
+	])
+	# Steel band, LowerBodyCollision, modeled density 18.0.
+	_check(
+		steel_band_result.hit_success and not steel_band_result.blocked,
+		"two-band guard: the .357 must defeat the steel band (LowerBodyCollision, density 18.0)"
+	)
+	_check(
+		is_equal_approx(steel_band_result.damage, 47.0909),
+		"two-band guard: the .357 through the STEEL band (LowerBodyCollision, density 18.0) must carry 47.0909 reduced damage (got %.4f)" % steel_band_result.damage
+	)
+	# Glazing band, CabinCollision, modeled density 11.0.
+	_check(
+		glazing_band_result.hit_success and not glazing_band_result.blocked,
+		"two-band guard: the .357 must defeat the glazing band (CabinCollision, density 11.0)"
+	)
+	_check(
+		is_equal_approx(glazing_band_result.damage, 56.0),
+		"two-band guard: the .357 through the GLAZING band (CabinCollision, density 11.0) must carry 56.0000 reduced damage (got %.4f)" % glazing_band_result.damage
+	)
+	# The two bands must actually differ, or the guard is measuring one band twice.
+	_check(
+		not is_equal_approx(steel_band_result.damage, glazing_band_result.damage),
+		"two-band guard: the steel and glazing bands must produce DIFFERENT reduced damage"
+	)
+	print("VERIFY: PENETRATION GUARDS - wall_blocked=%s; tree_blocked=%s; weak_vehicle_blocked=%s; .357_hit=%s; .223_hit=%s; reduced_damage_357_steel=%.4f/%.3f; reduced_damage_357_glazing=%.4f/%.3f; weak_reason=%s" % [
 		str(wall_result.blocked),
 		str(tree_result.blocked),
 		str(weak_result.blocked),
 		str(revolver_result.hit_success),
 		str(rifle_result.hit_success),
-		revolver_result.damage,
+		steel_band_result.damage,
+		revolver.damage_base,
+		glazing_band_result.damage,
 		revolver.damage_base,
 		weak_result.reason,
 	])

@@ -53,10 +53,10 @@ actor_id = "william_matix"
 event_type = 4
 event_id = "phase_1_matix_shotgun"
 sequence = 4
-description = "Matix transitions to and fires the Smith & Wesson Model 3000 shotgun at Manauzzi. One modeled discharge precedes Manauzzi's authored wound event; the source does not establish an exact timestamp or shot count. T:10 is an ordering estimate within Phase I."
+description = "Matix transitions to and fires the Smith & Wesson Model 3000 shotgun at Manauzzi. Two modeled discharges precede Manauzzi's authored wound event; the source does not establish an exact timestamp. T:10 is an ordering estimate within Phase I."
 source_account = "FBI incident report; LMGFL (Mireles interview); W. French Anderson chronology"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative; https://lmgfl.com/300-seconds-of-hell/; W. French Anderson chronology, Phase I"
-source_note = "SOURCED: Matix fired shotgun pellets that wounded Manauzzi. MODELED: one representative discharge at T:10; the FBI report describes two and possibly three #6-shot loads, and no source supplies individual shot times."
+source_note = "SOURCED: Matix fired shotgun pellets that wounded Manauzzi. The FBI primary describes his load as \"#6 shot\" / \"12-gauge #6 shot\" / \"#6 shotgun pellets\" and never as buckshot; the Police1/Law Dogs excerpt's \"#6 buckshot\" is a secondary contradiction, and one FBI exhibit line attributes a \"Pellet Consistent with 00 Buck\" to Matix, so both readings are recorded. MODELED: two discharges at T:10, the lower bound of the FBI ballistics section's \"Two and possibly three rounds of 12-gauge #6 shot\"; the FBI Part 1 summary instead says \"one and possibly two loads of #6 shot\" and Anderson's weapons table says \"(1 round #6 shot fired)\". No source supplies individual shot times. See docs/RESEARCH_shotgun_loads.md."
 timestamp_confidence = 2
 parameters = {"weapon_slot": "starting"}
 

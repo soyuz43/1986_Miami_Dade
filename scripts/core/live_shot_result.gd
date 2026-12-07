@@ -9,3 +9,4 @@ var damage: float = 0.0
 var penetration_remaining: float = 0.0
 var reason: String = ""
 var impact_position: Vector3 = Vector3.ZERO
+var barrier_material: String = ""

@@ -74,6 +74,10 @@ const COMPANION_ROUTE_ID: String = "tactical_companion_platt_traversal"
 const COMPANION_ROUTE_DESCRIPTION: String = "CORROBORATED passenger-side window exit (Firearms News); MODELED climb onto the Cutlass roof and across its hood."
 const DRIVER_SEAT_LOCAL_POSITION: Vector3 = Vector3(-0.42, 0.62, -0.35)
 const PASSENGER_SEAT_LOCAL_POSITION: Vector3 = Vector3(0.42, 0.62, -0.35)
+## Distance from the player camera beyond which a blocked shot's audible cue
+## is suppressed. This governs sound only. The visual cover flash is gated
+## separately by ScreenEffects.COVER_FLASH_MAX_DISTANCE, which is wider.
+const COVER_IMPACT_AUDIO_RADIUS: float = 18.0
 
 var selected_actor: Actor = null
 var target_actor: Actor = null
@@ -99,6 +103,7 @@ var _objective_targets: Array[Actor] = []
 var _objective_subjects: Array[Actor] = []
 var _player_controller: FirstPersonController = null
 var _screen_effects: ScreenEffectsScript = null
+var _camera: Camera3D = null
 var _vaulting: bool = false
 var _exiting_window: bool = false
 var _active_tween: Tween = null
@@ -117,6 +122,24 @@ var _player_shots_reported: int = 0
 var _opponent_suppression_shots_fired: int = 0
 var _historical_director = null
 var historical_scenario_enabled: bool = false
+## The selected actor's roster crash-loss flag, resolved once in `start`.
+##
+## `CrashRoster.build_occupants()` allocates ten `SceneOccupant` resources and
+## their source notes on every call, and the HUD redraws every frame, so
+## reading this from the roster per redraw was allocating the whole roster just
+## to read one flag that cannot change during a run. `start` already performs
+## the same lookup for the loadout decision, so the result is kept here and
+## reused by the HUD and the firing-denial message.
+var _selected_disarmed_by_crash: bool = false
+## Presentation kill-switch for the cover-impact slice.
+##
+## Gameplay still resolves the shot, counts it against cover, and records it in
+## the intervention log; only the screen flash and the audible cue are
+## suppressed. This exists so the cover-impact verifier can run the SAME
+## scenario twice through the real firing path and prove that presentation
+## changes no simulation state. It must never gate damage, hit resolution,
+## actor state, or the simulation RNG.
+var cover_impact_feedback_enabled: bool = true
 
 
 func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_scenario: bool = false) -> bool:
@@ -160,6 +183,7 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_sce
 	)
 	var selected_actor_disarmed_by_crash: bool = selected_occupant != null \
 		and selected_occupant.disarmed_by_crash
+	_selected_disarmed_by_crash = selected_actor_disarmed_by_crash
 	if selected_actor_disarmed_by_crash and selected_actor.profile != null:
 		selected_actor.current_weapon = selected_actor.profile.backup_weapon
 		selected_actor.current_ammo = selected_actor.current_weapon.magazine_size \
@@ -206,6 +230,10 @@ func configure_screen_effects(effects: ScreenEffectsScript) -> void:
 	_screen_effects = effects
 
 
+func configure_camera(camera: Camera3D) -> void:
+	_camera = camera
+
+
 func clear_scene_objects() -> void:
 	_cancel_player_traversal()
 	_cancel_companion_traversal()
@@ -214,6 +242,7 @@ func clear_scene_objects() -> void:
 	selected_actor = null
 	target_actor = null
 	tactical_run = null
+	_selected_disarmed_by_crash = false
 	after_action_report.clear()
 	_opponents.clear()
 	_objective_targets.clear()
@@ -299,7 +328,10 @@ func fire(camera: Camera3D) -> void:
 	if selected_actor == null or camera == null or is_complete:
 		return
 	if _weapon.weapon == null:
-		_record("SHOT DENIED: no weapon equipped.")
+		if _is_unarmed() and _is_disarmed_by_crash():
+			_record("SHOT DENIED: no weapon equipped. Your gun was lost in the crash (FBI-1); you are unarmed.")
+		else:
+			_record("SHOT DENIED: no weapon equipped.")
 		return
 	if _weapon.ammo <= 0:
 		_record("SHOT DENIED: empty; press R to reload.")
@@ -325,7 +357,7 @@ func fire(camera: Camera3D) -> void:
 		return
 	if result.blocked:
 		player_rounds_on_cover += 1
-		_present_cover_impact(result.impact_position)
+		_present_cover_impact(result.impact_position, result.barrier_material)
 		_record("SHOT: %s Ammo %d." % [result.reason, _weapon.ammo])
 	else:
 		_record("SHOT: MISS; ammo %d." % _weapon.ammo)
@@ -420,9 +452,14 @@ func get_status_text() -> String:
 		if opponent.current_state != Actor.ActorState.DEAD:
 			living_opponents += 1
 	var mode_label: String = "HISTORICAL SCENARIO" if historical_scenario_enabled else "MODELED TACTICAL RUN"
+	var loadout_label: String = _weapon.get_ammo_text() if _weapon != null else "Unarmed"
+	if _is_unarmed() and _is_disarmed_by_crash():
+		loadout_label = "UNARMED - gun lost in the crash (FBI-1)"
+	elif _is_unarmed():
+		loadout_label = "UNARMED"
 	return "%s  |  %s  |  %s  |  Ammo %s  |  Opponents %d  |  Player %d/%d  |  Opponents %d/%d" % [
 		mode_label,
-		_objective_phase_name(), objective_message, _weapon.get_ammo_text(), living_opponents,
+		_objective_phase_name(), objective_message, loadout_label, living_opponents,
 		player_shots_fired, player_hits_landed, _opponent_shots_total(), _opponent_hits_total()
 	]
 
@@ -511,7 +548,7 @@ func _prepare_opponents(actors: Array[Actor]) -> void:
 			continue
 		var ai: TacticalAIController = TacticalAIController.new()
 		ai.configure(opponent, selected_actor, 1986 + _opponents.size())
-		ai.cover_impact.connect(_present_cover_impact)
+		ai.cover_impact.connect(func(pos: Vector3, mat: String = ""): _present_cover_impact(pos, mat))
 		_ai_controllers.append(ai)
 
 
@@ -547,6 +584,32 @@ func _prepare_mission() -> void:
 	objective_phase = ObjectivePhase.EXIT
 	objective_message = "Exit via the passenger-side window [CORROBORATED], then climb onto the Cutlass roof and cross its hood [MODELED]."
 	_record("MODELED SEAT ASSIGNMENT: Matix drives the Monte Carlo; Platt occupies the front passenger seat.")
+
+
+## Whether the selected actor currently has no usable weapon.
+##
+## This is the runtime's view of the loadout, not the roster's. An actor can
+## be flagged as crash-disarmed and still be armed, because the spawn system
+## hands them a backup weapon when their profile supplies one.
+func _is_unarmed() -> bool:
+	if _weapon == null or _weapon.weapon == null:
+		return true
+	return selected_actor != null and selected_actor.current_weapon == null
+
+
+## Whether the selected actor is unarmed because the crash took their gun.
+##
+## This reads the roster's crash-loss flag, not the absence of a weapon. The
+## distinction matters: a character can be unarmed for a modeled reason
+## without the record describing a crash weapon loss, and the player's
+## feedback should say which case applies rather than asserting a sourced
+## event the data does not represent.
+##
+## The flag itself is resolved once in `start`, which already reads the roster
+## for the loadout decision. This function is called on every HUD redraw and on
+## every denied shot, so it must not rebuild the roster to answer.
+func _is_disarmed_by_crash() -> bool:
+	return _selected_disarmed_by_crash
 
 
 func _prepare_companion_platt(actors: Array[Actor]) -> void:
@@ -808,7 +871,7 @@ func _finish_companion_traversal(platt: Actor) -> void:
 		_opponents.append(platt)
 		var ai: TacticalAIController = TacticalAIController.new()
 		ai.configure(platt, selected_actor, 1986 + _opponents.size())
-		ai.cover_impact.connect(_present_cover_impact)
+		ai.cover_impact.connect(func(pos: Vector3, mat: String = ""): _present_cover_impact(pos, mat))
 		_ai_controllers.append(ai)
 		_check_objective_progress()
 
@@ -937,10 +1000,26 @@ func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime, player_side: 
 	_play_suppression_flash(actor)
 
 
-func _present_cover_impact(world_position: Vector3) -> void:
-	SoundEffects.play_sound("cover_impact", world_position, -9.0)
+## Surfaces a blocked shot's impact at its resolver hit position. PRESENTATION
+## ONLY: reads the resolver result, never writes damage, actor state, or the
+## simulation RNG.
+##
+## The two channels own separate distance gates. The audible cue uses
+## COVER_IMPACT_AUDIO_RADIUS so a distant blocked round cannot spam the
+## player's ears. The visual flash is left to ScreenEffects' own
+## COVER_FLASH_MAX_DISTANCE gate, which already existed and is wider; the
+## visual is the more legible signal when a round lands close enough to read,
+## so it must not be suppressed by the narrower audio radius.
+func _present_cover_impact(world_position: Vector3, material: String = "") -> void:
+	if not cover_impact_feedback_enabled:
+		return
 	if _screen_effects != null:
 		_screen_effects.trigger_cover_impact(world_position)
+	if selected_actor == null or _camera == null or not is_instance_valid(_camera):
+		return
+	if _camera.global_position.distance_to(world_position) > COVER_IMPACT_AUDIO_RADIUS:
+		return
+	SoundEffects.play_cover_impact(world_position, material)
 
 
 func _play_suppression_flash(actor: Actor) -> void:

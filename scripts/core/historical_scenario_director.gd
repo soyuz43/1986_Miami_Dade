@@ -29,8 +29,8 @@ const FIRE_BEATS: Dictionary = {
 	"phase_1_matix_shotgun": {
 		"shooter": "william_matix",
 		"targets": ["richard_manauzzi"],
-		"rounds": 1,
-		"detail": "One modeled shotgun discharge at Manauzzi. The FBI report attributes two and possibly three #6-shot loads to Matix; this beat is a representative model shot, not that historical total.",
+		"rounds": 2,
+		"detail": "Two modeled shotgun discharges at Manauzzi, the lower bound of the FBI ballistics section's \"Two and possibly three rounds of 12-gauge #6 shot were discharged by Matix\". COUNT CONFLICT: the FBI Part 1 summary says \"one and possibly two loads of #6 shot\", Anderson's weapons table says \"(1 round #6 shot fired)\", and LMGFL says \"once and possibly twice\". Officer.com says Matix struck Manauzzi \"twice\" and FBI Part 3a says Manauzzi \"was hit by two separate shotgun blasts as he exited\". POSSIBLE RECONCILIATION: the Law Dogs excerpt's single shot \"hitting Grogan's car\" and the Manauzzi pellet wounds are SEPARATE discharges, not contradictory accounts of one shot; the FBI independently documents a #6 shot pattern \"on the driver's side of Grogan's vehicle\". No source supplies individual shot times, so both rounds are modeled within this beat.",
 		"authored_wounds": {
 			"richard_manauzzi": {"state": "RECORDED"},
 		},

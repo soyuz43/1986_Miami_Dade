@@ -22,6 +22,9 @@ $godot = 'E:\Video_Games\Godot_4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . res://scenes/tactical_mission_verifier.tscn
 & $godot --headless --path . res://scenes/debrief_screen_verifier.tscn
 & $godot --headless --path . --script res://scripts/core/citation_verifier.gd
+& $godot --headless --path . res://scenes/manauzzi_impact_checks.tscn
+& $godot --headless --path . res://scenes/glazing_band_checks.tscn
+& $godot --headless --path . res://scenes/authored_manauzzi_wound_checks.tscn
 ```
 
 The citation verifier is a required guard, not an optional extra. It asserts that every
@@ -29,6 +32,23 @@ citation added or corrected in a pass was actually retrieved, and that the quote
 appears in the retrieved text. It fails if its evidence store under `verification/citations/`
 is missing, which is intended: the retrieved sources are local and gitignored, so they must be
 re-retrieved before the claims can be checked. It is a script, not a scene.
+
+The Manauzzi impact verifier is also required. It asserts that the cover-impact feedback
+slice stays presentation-only, that its distance gates behave, that its material cue
+selection matches what the scene actually emits, and that the checks themselves can
+fail. It is a scene, not a script.
+
+The glazing band verifier is also required. It asserts that the vehicle's per-shape
+barrier metadata resolves per struck shape, that birdshot penetrates the glazing band
+and is blocked by the steel band, that the Manauzzi shot's post-barrier damage is
+non-zero, barrier-reduced and non-lethal, and that its own assertions can fail. It is a
+scene, not a script.
+
+The authored Manauzzi wound verifier is also required. It asserts that Manauzzi's
+documented WOUNDED state is supplied by the authored timeline record rather than by a
+damage threshold. It is a scene, not a script. It MUST run as its own process: freed
+crash scenes contaminate later tests in the same process, so it cannot be folded into a
+multi-scene verifier. See gap 9 in `docs/KNOWN_FIDELITY_GAPS.md`.
 
 For verification, capture output under the gitignored `verification/` directory,
 for example `... | Tee-Object -FilePath verification/<name>.log`. Keep ad hoc local
@@ -99,6 +119,28 @@ The citation verifier is also a script, and is required:
 ```bash
 "$godot" --headless --path . --script res://scripts/core/citation_verifier.gd > verification/citation.log 2>&1
 echo "citation EXIT=$?"
+```
+
+The Manauzzi impact verifier is a scene, and is required:
+
+```bash
+"$godot" --headless --path . res://scenes/manauzzi_impact_checks.tscn > verification/manauzzi_impact.log 2>&1
+echo "manauzzi_impact EXIT=$?"
+```
+
+The glazing band verifier is a scene, and is required:
+
+```bash
+"$godot" --headless --path . res://scenes/glazing_band_checks.tscn > verification/glazing_band_checks.log 2>&1
+echo "glazing_band_checks EXIT=$?"
+```
+
+The authored Manauzzi wound verifier is a scene, and is required. Run it as its own
+process; it must not share a process with any other scene-based verifier:
+
+```bash
+"$godot" --headless --path . res://scenes/authored_manauzzi_wound_checks.tscn > verification/authored_manauzzi_wound_checks.log 2>&1
+echo "authored_manauzzi_wound_checks EXIT=$?"
 ```
 
 If you need live output, use a pipe and read `PIPESTATUS`, not `$?` — after a pipeline `$?` is

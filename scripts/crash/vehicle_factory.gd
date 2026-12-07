@@ -14,6 +14,18 @@ const DEFAULT_WHEEL_RADIUS: float = 0.35
 const MODELED_VEHICLE_SHELL_DENSITY: float = 18.0
 const MODELED_VEHICLE_SHELL_MATERIAL: String = "modeled sheet-metal/glass vehicle shell composite"
 
+## MODELED glazing density, anchored to the sourced penetration outcome.
+##
+## The FBI primary states that Matix's "#6 shot" blast "penetrated the window of
+## the Bureau car and struck SA Manauzzi", so the glazing band must be
+## defeatable by birdshot while the steel band is not. Glass is not steel, so
+## the glazing carries a lower modeled density than the body shell.
+##
+## The value is a gameplay approximation, not a sourced material measurement.
+## It is chosen so that #6 birdshot (penetration_power 14.0) passes the glazing
+## with reduced energy while a round weaker than birdshot still stops there.
+const MODELED_VEHICLE_GLAZING_DENSITY: float = 11.0
+
 const CABIN_COLOR: Color = Color(0.10, 0.11, 0.12)
 const SEAT_COLOR: Color = Color(0.16, 0.17, 0.18)
 const SEAT_BOLSTER_COLOR: Color = Color(0.22, 0.23, 0.25)
@@ -142,6 +154,10 @@ static func _add_collision_body(parent: Node3D, width: float, length: float) -> 
 	cabin_box.size = Vector3(width * 0.87, 0.62, length * 0.40)
 	cabin_shape.shape = cabin_box
 	cabin_shape.position.y = 1.28
+	# Per-SHAPE density so the glazing band and the steel body band resolve
+	# differently without adding, removing, or moving any collider. The body
+	# keeps its composite density as the default for shapes that declare none.
+	cabin_shape.set_meta("barrier_density", MODELED_VEHICLE_GLAZING_DENSITY)
 	body.add_child(cabin_shape)
 
 

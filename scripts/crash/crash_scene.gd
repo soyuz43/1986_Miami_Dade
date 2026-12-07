@@ -372,6 +372,7 @@ func _start_tactical_run() -> void:
 		return
 	_first_person.configure(_selected_actor, camera, _get_selected_camera_height())
 	_tactical_showcase.configure_player(_first_person)
+	_tactical_showcase.configure_camera(camera)
 	_first_person.set_active(true)
 	_first_person.look_at_world_position(_tactical_showcase.target_actor.global_position + Vector3.UP * 0.85)
 	_first_person.set_mouse_captured(true)
@@ -408,6 +409,7 @@ func _start_historical_scenario() -> void:
 		return
 	_first_person.configure(_selected_actor, camera, _get_selected_camera_height())
 	_tactical_showcase.configure_player(_first_person)
+	_tactical_showcase.configure_camera(camera)
 	_first_person.set_active(true)
 	_first_person.look_at_world_position(_tactical_showcase.target_actor.global_position + Vector3.UP * 0.85)
 	_first_person.set_mouse_captured(true)
