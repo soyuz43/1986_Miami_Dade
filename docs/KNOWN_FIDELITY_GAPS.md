@@ -568,25 +568,53 @@ while the record still documents him as a live participant.
 **Location:** `scripts/core/first_person_controller.gd` (`move_actor` / `_can_occupy`),
 with `set_seated` in `scripts/actors/actor.gd`.
 
-**Defect:** `set_seated(false)` changes posture and body height only. Movement still runs
-through `move_actor` -> `_can_occupy`, a shape query against collision mask 1. A seated
-actor starts inside its own vehicle's collision volume, so walking out of a seat is
+**Defect (now fixed):** `set_seated(false)` changed posture and body height only. Movement
+still ran through `move_actor` -> `_can_occupy`, a shape query against collision mask 1. A
+seated actor starts inside its own vehicle's collision volume, so walking out of a seat was
 blocked on BOTH sides by geometry. Measured in a headless probe: a seated subject at the
-driver seat took zero successful steps toward the driver side and zero toward the
-passenger side.
+driver seat took zero successful steps toward the driver side, the passenger side, the
+front and the rear.
 
-**Why it matters:** this is broader than Matix's pinned driver door. The record documents
-the driver door as pinned by the adjacent vehicle, and the blockout does model that -- the
-gap between the subject vehicle and Manauzzi's Buick is 0.05 m against a 0.30 m agent
-capsule radius, and the driver-side standing point falls inside Manauzzi's footprint. But
-the current seat-walk is blocked by the actor's own vehicle, not by the pinned door, so
-the documented constraint is not what stops the player. Egress is therefore an
-unimplemented slice for every seated role, not only Matix.
+**What changed:** a seated actor's movement input is now routed to an authored egress
+transition (`scripts/core/seated_egress_transition.gd`) instead of an un-seat followed by a
+refused walk. The routes are authored data (`scripts/data/egress_route_registry.gd`,
+`scripts/data/egress_anchor.gd`) carrying an explicit evidence tier and a per-route
+availability flag.
 
-**Why deferred:** egress modeling is a separate slice. This slice deliberately does not
-change collision, posture, or traversal. Note that a seated actor reaching
-`ESCAPE_POSITION` is impossible without an authored egress route, so a subject role's
-escape objective is not completable on foot from a seat.
+The transition is not a teleport and does not bypass collision. The actor is advanced
+along the authored waypoints in bounded steps and every step is validated with the same
+shape query the walking controller uses; a step that would place the capsule inside solid
+geometry is refused and the transition fails. The actor's own vehicle is deliberately NOT
+excluded from those queries, so the route cannot pass through the body it leaves.
+
+**What the record constrains, and how it is encoded:**
+
+- Matix's driver door is documented as PINNED. The route is authored and marked
+  unavailable, so the constraint is visible in data. Pushing toward the driver side
+  selects that route and is refused with the pinned reason; the actor does not move and
+  stays seated. This is a refusal by the record, not a collision accident.
+- Matix's exit route is DISPUTED. Source D (Firearms News) says he "bailed out of the
+  Monte Carlo on the passenger side"; the timeline's existing Anderson-based crawl uses
+  the driver-side window. The usable route is labelled DISPUTED and its note names both
+  accounts. Driver-side is NOT asserted as sourced.
+- Platt's exit is CORROBORATED as the passenger window. His existing authored flow uses a
+  scripted egress and is unchanged by this slice.
+- Every other occupied seat is MODELED: the record names the occupants and their
+  vehicles, not the side they exited.
+
+**Why the route crosses the vehicle's own roof:** the blockout vehicles are solid collision
+boxes with no door or window apertures, so there is no opening to walk through and the
+0.05 m subject/Cutlass gap cannot physically accommodate a person. The authored waypoints
+travel above the body's top face and set the actor down on ground measured to be free. For
+the subject vehicle that ground is BEHIND the car: the bottlebrush tree stands directly
+ahead of the nose, with its trunk front face flush with the front bumper, so the forward
+ground is occupied. The route shape is MODELED and labelled as such.
+
+**What remains:** the vehicles still have no modeled door or window geometry, so an egress
+route is an authored transition through an absent aperture rather than a walk through a
+modeled opening. The exterior anchor for the subject driver is the open ground behind the
+vehicle rather than the side the record names, because the blockout cannot represent the
+passenger-side gap at a walkable width. Both are blockout limitations, not record claims.
 
 ---
 

@@ -260,6 +260,45 @@ func configure_player(controller: FirstPersonController) -> void:
 	_player_controller = controller
 	if _player_controller != null:
 		_player_controller.set_movement_locked(false)
+		_player_controller.egress_context_provider = _resolve_egress_context
+
+
+## Resolves the vehicle, seat and authored egress route for an actor.
+##
+## The controller cannot answer this itself: only the run knows which vehicle
+## node the selected actor is sitting in, and the roster is the authority on
+## which seat that actor occupies. Returns an empty route when no authored
+## route exists or when every authored route is blocked by the record, which
+## is what makes a pinned door refuse the player rather than let them walk
+## through their own car.
+func _resolve_egress_context(actor: Actor, local_direction: Vector3 = Vector3.ZERO) -> Dictionary:
+	var context: Dictionary = {"route": null, "spec": null, "vehicle": null, "world": null}
+	if actor == null or actor.profile == null:
+		return context
+	var occupant: SceneOccupant = CrashRoster.find_occupant(
+		CrashRoster.build_occupants(), actor.profile.actor_id
+	)
+	if occupant == null:
+		return context
+	var route: EgressAnchor = EgressRouteRegistry.select_route_for_direction(
+		occupant.vehicle_id, occupant.seat_id, local_direction
+	)
+	if route == null:
+		return context
+	var vehicle: Node3D = actor.get_parent().find_child(
+		occupant.vehicle_id, true, false
+	) as Node3D
+	if vehicle == null:
+		return context
+	var specs: Dictionary = CrashLayout.build_vehicle_specs()
+	var spec: CrashVehicleSpec = specs.get(occupant.vehicle_id) as CrashVehicleSpec
+	if spec == null:
+		return context
+	context["route"] = route
+	context["spec"] = spec
+	context["vehicle"] = vehicle
+	context["world"] = actor.get_world_3d()
+	return context
 
 
 func configure_screen_effects(effects: ScreenEffectsScript) -> void:

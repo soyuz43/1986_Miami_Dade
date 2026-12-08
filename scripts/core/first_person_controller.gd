@@ -5,6 +5,13 @@ const ScreenEffectsScript = preload("res://scripts/effects/screen_effects.gd")
 
 signal fire_requested
 signal actor_moved(position: Vector3)
+## Emitted when a seated actor's movement input is routed to an authored
+## egress transition instead of a walking step.
+signal egress_requested(actor: Actor)
+## Emitted once a seated actor has actually reached its exterior anchor.
+signal egress_completed(actor: Actor, route: EgressAnchor)
+## Emitted when an egress attempt is refused, with the reason.
+signal egress_refused(actor: Actor, reason: String)
 
 ## Minimal first-person possession controller for the selected actor.
 ## It intentionally uses physical key polling so the prototype does not need
@@ -25,6 +32,16 @@ var active: bool = false
 var eye_height: float = 1.62
 var movement_locked: bool = false
 var _screen_effects: ScreenEffectsScript = null
+## Resolves the vehicle, seat and authored route for the controlled actor.
+##
+## Supplied by the run that owns the scene, because only that run knows which
+## vehicle the selected actor is sitting in. When unset, a seated actor's
+## movement input is refused rather than silently walking through its own
+## vehicle.
+var egress_context_provider: Callable = Callable()
+## The last egress outcome, for HUD and verifier reporting.
+var last_egress_failure_reason: String = ""
+var _egress_transition: SeatedEgressTransition = SeatedEgressTransition.new()
 
 var _yaw: float = 0.0
 var _pitch: float = 0.0
@@ -90,8 +107,16 @@ func _process(delta: float) -> void:
 	_crouching = Input.is_physical_key_pressed(KEY_CTRL)
 	var sprinting: bool = Input.is_physical_key_pressed(KEY_SHIFT) and not _crouching
 	if not is_zero_approx(forward_amount) or not is_zero_approx(strafe_amount):
-		if actor is Actor:
-			(actor as Actor).set_seated(false, 0.0)
+		var input_forward: Vector3 = Vector3(-sin(_yaw), 0.0, -cos(_yaw))
+		var input_right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
+		var input_direction: Vector3 = (
+			input_forward * forward_amount + input_right * strafe_amount
+		).normalized()
+		if _try_seated_egress(input_direction):
+			_update_crouch_state()
+			actor.rotation.y = _yaw
+			_update_camera()
+			return
 		var forward: Vector3 = Vector3(-sin(_yaw), 0.0, -cos(_yaw))
 		var right: Vector3 = Vector3(cos(_yaw), 0.0, -sin(_yaw))
 		var movement: Vector3 = forward * forward_amount + right * strafe_amount
@@ -108,6 +133,68 @@ func _process(delta: float) -> void:
 	if not actor.global_position.is_equal_approx(position_before):
 		actor_moved.emit(actor.global_position)
 	_update_camera()
+
+
+## Routes a seated actor's movement input into an authored egress transition.
+##
+## A seated actor begins inside its own vehicle's collision volume, so a
+## walking step from a seat is refused by the shape query on every side. This
+## replaces the previous behaviour, which merely un-seated the actor and then
+## let `move_actor` refuse every step: the actor left the seat in posture but
+## could never reach the ground. Movement input from a seat now attempts the
+## authored route, and is refused when the record blocks it.
+##
+## Returns true when the input was consumed by an egress attempt, whether or not
+## that attempt succeeded.
+func _try_seated_egress(input_direction: Vector3 = Vector3.ZERO) -> bool:
+	if not (actor is Actor):
+		return false
+	var controlled: Actor = actor as Actor
+	if controlled.posture != Actor.Posture.SEATED:
+		return false
+	if not egress_context_provider.is_valid():
+		last_egress_failure_reason = "No egress context is available for this actor."
+		egress_refused.emit(controlled, last_egress_failure_reason)
+		return true
+	# Resolve the vehicle first so the input direction can be expressed in the
+	# seat's own frame. Route selection is per-vehicle-side, so it must not
+	# depend on how the vehicle is rotated in the world.
+	var vehicle_context: Dictionary = egress_context_provider.call(
+		controlled, Vector3.ZERO
+	) as Dictionary
+	var seat_vehicle: Node3D = vehicle_context.get("vehicle") as Node3D
+	var local_direction: Vector3 = input_direction
+	if seat_vehicle != null and input_direction != Vector3.ZERO:
+		local_direction = seat_vehicle.global_transform.basis.inverse() * input_direction
+	var context: Dictionary = egress_context_provider.call(
+		controlled, local_direction
+	) as Dictionary
+	var route: EgressAnchor = context.get("route") as EgressAnchor
+	var spec: CrashVehicleSpec = context.get("spec") as CrashVehicleSpec
+	var vehicle: Node3D = context.get("vehicle") as Node3D
+	var world: World3D = context.get("world") as World3D
+	if route == null:
+		last_egress_failure_reason = (
+			"No authored egress route exists for this seat, or every authored "
+			+ "route is blocked by the record."
+		)
+		egress_refused.emit(controlled, last_egress_failure_reason)
+		return true
+	var succeeded: bool = _egress_transition.execute(
+		controlled, route, spec, vehicle, world
+	)
+	last_egress_failure_reason = _egress_transition.failure_reason
+	if succeeded:
+		egress_completed.emit(controlled, route)
+		actor_moved.emit(controlled.global_position)
+	else:
+		egress_refused.emit(controlled, last_egress_failure_reason)
+	return true
+
+
+## The waypoints the last egress attempt traversed, for verification.
+func get_last_egress_path() -> Array[Vector3]:
+	return _egress_transition.traversed_points
 
 
 func _unhandled_input(event: InputEvent) -> void:

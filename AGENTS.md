@@ -27,6 +27,18 @@ $godot = 'E:\Video_Games\Godot_4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . res://scenes/authored_manauzzi_wound_checks.tscn
 ```
 
+The seated egress verifier is also required. It asserts that the pinned driver
+door is refused, that Matix egresses through occupancy-validated steps without
+clipping and reaches `ESCAPE_POSITION`, that Platt's authored flow is unchanged,
+that walking out of a seat remains impossible, and that removing the egress
+transition makes Matix unable to escape. It builds the real crash blockout and
+spawn layout, so it MUST run as its own process for the same reason as the
+authored Manauzzi wound verifier. It is a scene, not a script:
+
+```powershell
+& $godot --headless --path . res://scenes/seated_egress_verifier.tscn
+```
+
 The projectile ballistics verifier is also required. It asserts the time-of-flight
 exterior ballistics slice: that flight takes positive time and is consistent with
 muzzle velocity, that gravity drop stays within per-class CQB bounds, that drag
