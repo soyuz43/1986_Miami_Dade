@@ -12,7 +12,7 @@
 
 Use the console executable for automated checks. Run all applicable headless verifiers before finalizing changes:
 
-There are **16 required verifiers**. Every one of them must exit 0 before a change
+There are **17 required verifiers**. Every one of them must exit 0 before a change
 is finalized. They are listed below and in the per-verifier sections that follow.
 
 ```powershell
@@ -28,6 +28,7 @@ $godot = 'E:\Video_Games\Godot_4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . res://scenes/manauzzi_impact_checks.tscn
 & $godot --headless --path . res://scenes/glazing_band_checks.tscn
 & $godot --headless --path . res://scenes/authored_manauzzi_wound_checks.tscn
+& $godot --headless --path . res://scenes/manauzzi_vertical_slice_verifier.tscn
 ```
 
 The seated egress verifier is also required. It asserts that the pinned driver
@@ -123,6 +124,25 @@ process because it builds and frees real actors and a real tactical showcase:
 
 ```powershell
 & $godot --headless --path . res://scenes/playback_rate_verifier.tscn
+```
+
+The Manauzzi vertical slice verifier is also required. It asserts that the slice is
+playable end to end: that Manauzzi selected through `TacticalShowcase.start()` begins
+unarmed with firing denied and no weapon pickup, that the documented authored wound is
+applied at its documented time from the authored timeline record, that a
+collision-validated route driven through `FirstPersonController.move_actor` reaches the
+west-wall cover zone and finalizes `SUCCEEDED`, that the debrief receives the report and
+compares the player's outcome against the sourced survival, that no Platt-flow label is
+presented for this role, that the duck prompt is presentation only and never forces
+input, that another role's seeded idle payload is untouched, and that two identical
+driven runs are byte-identical. Every behavioural guard carries a NON-VACUITY control
+that removes the thing being guarded and requires the same predicate to fail. It is a
+scene, not a script, and it needs its own process because it builds and frees the real
+crash blockout and spawn layout, and because it measures the authored wound on an
+uncontaminated physics space:
+
+```powershell
+& $godot --headless --path . res://scenes/manauzzi_vertical_slice_verifier.tscn
 ```
 
 For verification, capture output under the gitignored `verification/` directory,
@@ -267,6 +287,14 @@ because it builds and frees real actors and a real tactical showcase:
 ```bash
 "$godot" --headless --path . res://scenes/playback_rate_verifier.tscn > verification/playback_rate.log 2>&1
 echo "playback_rate EXIT=$?"
+```
+
+The Manauzzi vertical slice verifier is required, and is a scene. It needs its own
+process because it builds and frees the real crash blockout and spawn layout:
+
+```bash
+"$godot" --headless --path . res://scenes/manauzzi_vertical_slice_verifier.tscn > verification/manauzzi_vertical_slice.log 2>&1
+echo "manauzzi_vertical_slice EXIT=$?"
 ```
 
 If you need live output, use a pipe and read `PIPESTATUS`, not `$?` — after a pipeline `$?` is
