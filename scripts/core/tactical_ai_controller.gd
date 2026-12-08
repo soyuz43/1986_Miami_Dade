@@ -109,7 +109,7 @@ func tick(delta: float) -> bool:
 	)
 	if result.hit_success:
 		hits_landed += 1
-		result.target_actor.take_damage(result.damage, result.hit_location)
+		result.target_actor.take_damage(result.damage, result.hit_location, {}, direction)
 	elif result.blocked:
 		rounds_blocked += 1
 		cover_impact.emit(result.impact_position, result.barrier_material)

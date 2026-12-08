@@ -638,3 +638,45 @@ created it: per-shot final sequence, paralysis as a distinct state, bullet fragm
 delayed death, the tangential forehead wound, crash head trauma, and Orrantia's
 dashboard-fragment anatomy. Several are named in the "Limits" bullet of
 `docs/RESEARCH_timeline.md`.
+
+---
+
+## 19. Animation layer: what the procedural pose slice deferred
+
+The character animation layer (`scripts/actors/character_visual.gd`,
+`docs/RESEARCH_animation_layers.md`) is presentation only. It replaced an
+overwrite-style poser with an ordered additive layer stack. The following were
+deliberately NOT done, and each is recorded here rather than silently dropped.
+
+**Vehicle entry/exit animation — BLOCKED ON GEOMETRY.** The blockout vehicles are
+solid collision boxes with no door or window apertures, and the egress route crosses
+the vehicle's own roof through an absent opening. There is no aperture to animate an
+actor passing through, so any entry/exit motion would be a pose with no geometry
+behind it.
+
+**Two movement systems remain divergent — DEBT.** Platt's scripted movement is a
+`Tween` on `global_position` (`scripts/core/tactical_showcase.gd`), which is
+frame-timing dependent and bypasses `Actor.move_along` entirely. Matix's egress is
+`scripts/core/seated_egress_transition.gd`, which validates every 0.20 m step with
+the walking controller's own shape query and is deterministic. Every other actor uses
+a third mechanism, `Actor.move_along`/`_step_move`. Platt's Tween was explicitly out
+of scope and is untouched; reconciling the three would change his movement.
+
+**No first-person viewmodel — DEFERRED.** The first-person path renders a camera and
+nothing else: `FirstPersonController._update_camera` positions the camera from the
+actor's position and eye height and never references a mesh. `_recoil_impulse` lives
+entirely inside `CharacterVisual` and never reaches the camera; the only camera shake
+is impact-proximity driven. So in first person the player sees none of the pose
+system, including the recoil layer added here.
+
+**`motor_degradation` is presentation-only here — DEFERRED SIMULATION EFFECT.** It
+now drives visible asymmetry (limp, arm drop, weapon sway, reduced stride symmetry)
+in the `wound` layer. It deliberately does NOT affect accuracy, movement speed,
+reload, or any simulation value. A wounded actor still moves and shoots exactly as
+before. Whether degradation should affect simulation is a separate decision.
+
+**Aim yaw is owned by the actor root — NOT CHANGED.** The upper body receives aim
+pitch and a spine aim offset, but horizontal aim yaw rotates the whole actor
+(`FirstPersonController` sets `actor.rotation.y`, and `Actor._step_move` sets
+`global_rotation.y` when facing travel). Decoupling lower-body yaw from aim would
+change actor rotation, which is simulation-adjacent.

@@ -76,6 +76,11 @@ var _sim_velocity: Vector3 = Vector3.ZERO
 var _visual_stepped_in_sim: bool = false
 var _reloading_visual: bool = false
 
+## Direction of the most recent damaging hit, in WORLD space. Presentation
+## only: it selects the direction-aware death fall and is never read back by
+## any simulation value.
+var _last_hit_direction: Vector3 = Vector3.ZERO
+
 func _ready() -> void:
 	if profile == null:
 		push_error("Actor requires an ActorProfile resource.")
@@ -456,9 +461,21 @@ func reset_runtime_state() -> void:
 ##   damage and no state change are applied.
 ## - `"RECORDED"`: the record documents an injury, whose state and bleed
 ##   duration are applied by its timeline event rather than a damage roll.
-func take_damage(damage: float, hit_location: String, authored_wound: Dictionary = {}) -> void:
+##
+## `impulse_direction` is the WORLD-space direction the round was travelling.
+## It is PRESENTATION ONLY: it selects the direction-aware death fall and is
+## never read by any simulation value. Omitting it leaves the fall neutral, so
+## every existing call site is unaffected.
+func take_damage(
+	damage: float,
+	hit_location: String,
+	authored_wound: Dictionary = {},
+	impulse_direction: Vector3 = Vector3.ZERO
+) -> void:
 	var actor_name: String = _get_display_name()
 	var health_before: float = current_health
+	if impulse_direction != Vector3.ZERO:
+		_last_hit_direction = impulse_direction
 	var wound_state: int = WoundCalculator.ActorState.ACTIVE
 	match current_state:
 		ActorState.WOUNDED, ActorState.INCAPACITATED:
@@ -574,6 +591,10 @@ func move_along(
 		if stand_after_waypoint_index >= 0 and stand_after_waypoint_index < intermediate_points.size() else -1.0
 	if move_stand_distance < 0.0 or is_zero_approx(move_stand_distance):
 		set_seated(false)
+	# Push the style to the presentation layer without touching speed or timing.
+	var style_visual: CharacterVisual = get_node_or_null("VisualPivot") as CharacterVisual
+	if style_visual != null:
+		style_visual.set_movement_style(move_footstep_style)
 	current_state = ActorState.MOVING
 	print("[T:%.2f] %s follows a %.2f m route to %s over %.2f s." % [
 		_get_simulation_time(),
@@ -686,6 +707,10 @@ func sync_visual_state() -> void:
 	visual.set_climb_style(_climb_style)
 	visual.set_climb_progress(_climb_progress)
 	visual.set_reloading(_reloading_visual)
+	# Presentation only: the movement style selects the back-crawl layer and
+	# never touches speed, duration, or any simulation value.
+	visual.set_movement_style(move_footstep_style)
+	visual.set_death_impulse(_last_hit_direction)
 
 
 func _advance_visual_presentation(delta: float) -> void:

@@ -51,6 +51,21 @@ miss while a zero-damage hit is still a hit. It is a scene, not a script:
 & $godot --headless --path . res://scenes/projectile_ballistics_verifier.tscn
 ```
 
+The animation layer verifier is also required. It asserts the NO-SIMULATION-EFFECT
+proof (the seeded idle scenario run with the animation layer enabled and disabled must
+produce byte-identical actor states, health, beat log and outcome), that two seeded runs
+are byte-identical, that removing any one layer leaves every other layer's contribution
+unchanged, that every posture transition is non-instantaneous, that feet contact the
+ground within 0.035 m, that `motor_degradation` drives visible asymmetry without
+touching simulation values, that the death fall responds to impulse direction, and that
+Mireles's documented back-crawl is reachable from the crawl movement style. It is a
+scene, not a script, and it needs its own process because it builds and frees real
+character visuals:
+
+```powershell
+& $godot --headless --path . res://scenes/animation_layer_verifier.tscn
+```
+
 The citation verifier is a required guard, not an optional extra. It asserts that every
 citation added or corrected in a pass was actually retrieved, and that the quoted passage
 appears in the retrieved text. It fails if its evidence store under `verification/citations/`
@@ -192,6 +207,14 @@ The projectile ballistics verifier is required, and is a scene:
 ```bash
 "$godot" --headless --path . res://scenes/projectile_ballistics_verifier.tscn > verification/projectile_ballistics.log 2>&1
 echo "projectile_ballistics EXIT=$?"
+```
+
+The animation layer verifier is required, and is a scene. It needs its own process
+because it builds and frees real character visuals:
+
+```bash
+"$godot" --headless --path . res://scenes/animation_layer_verifier.tscn > verification/animation_layer.log 2>&1
+echo "animation_layer EXIT=$?"
 ```
 
 If you need live output, use a pipe and read `PIPESTATUS`, not `$?` — after a pipeline `$?` is

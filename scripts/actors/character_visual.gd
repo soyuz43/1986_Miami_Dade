@@ -11,6 +11,102 @@ extends Node3D
 
 const MeshBuilder = preload("res://scripts/actors/character_mesh_builder.gd")
 
+## Additive accumulator shared by every layer. A layer writes only the channels
+## it owns and never reads another layer's output, which is what makes the
+## stack order-independent per channel and the layers mutually independent.
+class PoseDelta:
+	## Pelvis translation and Euler rotation, in the visual's local frame.
+	var pelvis_position: Vector3 = Vector3.ZERO
+	var pelvis_euler: Vector3 = Vector3.ZERO
+	## Spine Euler rotation, relative to the pelvis.
+	var spine_euler: Vector3 = Vector3.ZERO
+	## Head Euler rotation, relative to the body.
+	var head_euler: Vector3 = Vector3.ZERO
+	## Per-leg and per-arm joint Euler rotations. Index 0 is left, 1 is right.
+	var thigh_euler: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var knee_euler: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var foot_euler: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var arm_euler: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var forearm_euler: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var hand_euler: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	## Per-foot ankle target offset from the planted ground point, local frame.
+	var foot_target_offset: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	## Weapon offset and Euler, relative to the body.
+	var weapon_offset: Vector3 = Vector3.ZERO
+	var weapon_euler: Vector3 = Vector3.ZERO
+	## How strongly the weapon is held in the aimed configuration, 0..1.
+	var weapon_aim_weight: float = 0.0
+	## How strongly the left hand joins the weapon grip, 0..1.
+	var support_grip_weight: float = 0.0
+	## Blend toward a steering-wheel grip for a seated driver, 0..1.
+	var wheel_grip_weight: float = 0.0
+	## Blend toward an unsupported relaxed arm for the left side, 0..1.
+	var left_relaxed_weight: float = 0.0
+	## How strongly the legs are solved by planted-foot IK rather than by the
+	## accumulated joint angles. Base is 1.0 (planted); seated, climbing, crawl,
+	## incapacitated and dead postures each pull it toward 0.0.
+	var leg_ik_weight: float = 1.0
+	## How strongly the arms are posed from the accumulated joint angles rather
+	## than from weapon IK. Climb, incapacitated and dead postures raise it.
+	var arm_fk_weight: float = 0.0
+
+	## Adds another delta, scaled by `weight`. Channels absent from `other`
+	## are untouched, so a layer that does not drive a channel cannot disturb it.
+	##
+	## The blend channels are accumulated WITHOUT clamping. Clamping them here
+	## would make one layer's contribution depend on the running total from the
+	## layers before it, which is exactly the coupling the stack exists to
+	## remove. The final value is clamped once, at apply time.
+	func accumulate(other: PoseDelta, weight: float) -> void:
+		if weight <= 0.0:
+			return
+		pelvis_position += other.pelvis_position * weight
+		pelvis_euler += other.pelvis_euler * weight
+		spine_euler += other.spine_euler * weight
+		head_euler += other.head_euler * weight
+		weapon_offset += other.weapon_offset * weight
+		weapon_euler += other.weapon_euler * weight
+		weapon_aim_weight += other.weapon_aim_weight * weight
+		support_grip_weight += other.support_grip_weight * weight
+		wheel_grip_weight += other.wheel_grip_weight * weight
+		left_relaxed_weight += other.left_relaxed_weight * weight
+		leg_ik_weight += other.leg_ik_weight * weight
+		arm_fk_weight += other.arm_fk_weight * weight
+		for side: int in [0, 1]:
+			thigh_euler[side] += other.thigh_euler[side] * weight
+			knee_euler[side] += other.knee_euler[side] * weight
+			foot_euler[side] += other.foot_euler[side] * weight
+			arm_euler[side] += other.arm_euler[side] * weight
+			forearm_euler[side] += other.forearm_euler[side] * weight
+			hand_euler[side] += other.hand_euler[side] * weight
+			foot_target_offset[side] += other.foot_target_offset[side] * weight
+
+	## Subtracts another delta. Used only by the verifier to measure a layer's
+	## contribution as (total with it) minus (total without it). Unlike
+	## `accumulate` this does not clamp the blend channels, because a difference
+	## of two clamped values is legitimately negative.
+	func subtract(other: PoseDelta) -> void:
+		pelvis_position -= other.pelvis_position
+		pelvis_euler -= other.pelvis_euler
+		spine_euler -= other.spine_euler
+		head_euler -= other.head_euler
+		weapon_offset -= other.weapon_offset
+		weapon_euler -= other.weapon_euler
+		weapon_aim_weight -= other.weapon_aim_weight
+		support_grip_weight -= other.support_grip_weight
+		wheel_grip_weight -= other.wheel_grip_weight
+		left_relaxed_weight -= other.left_relaxed_weight
+		leg_ik_weight -= other.leg_ik_weight
+		arm_fk_weight -= other.arm_fk_weight
+		for side: int in [0, 1]:
+			thigh_euler[side] -= other.thigh_euler[side]
+			knee_euler[side] -= other.knee_euler[side]
+			foot_euler[side] -= other.foot_euler[side]
+			arm_euler[side] -= other.arm_euler[side]
+			forearm_euler[side] -= other.forearm_euler[side]
+			hand_euler[side] -= other.hand_euler[side]
+			foot_target_offset[side] -= other.foot_target_offset[side]
+
 const STANDING_BODY_HEIGHT: float = 1.70
 const SEATED_BODY_HEIGHT: float = 0.86
 const CROUCHED_BODY_HEIGHT: float = 1.18
@@ -29,6 +125,55 @@ const NECK_TO_HEAD_Y: float = 0.155
 const HEAD_TOP_EXTENT: float = 0.115
 const GROUND_LOCAL_Y: float = -VISUAL_PIVOT_HEIGHT
 const ANKLE_GROUND_Y: float = GROUND_LOCAL_Y + 0.082
+
+## --- Layered pose composition ----------------------------------------------
+##
+## The pose is an ordered additive stack, not a sequence of overwrites. Each
+## layer contributes a weighted delta to a shared accumulator, in the order
+## named by LAYER_ORDER, and the accumulated result is applied once. See
+## docs/RESEARCH_animation_layers.md for why this order.
+##
+## Every layer is a pure function of simulation state plus presentation time,
+## writes no simulation state, and consumes no simulation RNG.
+const LAYER_BASE: String = "base"
+const LAYER_LOCOMOTION: String = "locomotion"
+const LAYER_POSTURE: String = "posture"
+const LAYER_AIM: String = "aim"
+const LAYER_WOUND: String = "wound"
+const LAYER_BREATH: String = "breath"
+const LAYER_RECOIL: String = "recoil"
+const LAYER_IMPACT: String = "impact"
+
+## The documented evaluation order. Later layers are corrections applied on top
+## of a coherent body; no layer replaces another.
+const LAYER_ORDER: Array[String] = [
+	LAYER_BASE,
+	LAYER_LOCOMOTION,
+	LAYER_POSTURE,
+	LAYER_AIM,
+	LAYER_WOUND,
+	LAYER_BREATH,
+	LAYER_RECOIL,
+	LAYER_IMPACT,
+]
+
+## Blend time for every presentation-side posture transition. No posture
+## change snaps; the blend eases toward its target.
+const POSTURE_BLEND_SECONDS: float = 0.30
+
+## Distance one full gait cycle covers, in metres. Cadence is derived from
+## measured speed divided by this, so foot travel matches ground covered.
+const STRIDE_LENGTH: float = 1.40
+
+## Raycast foot-planting probe. Presentation only: it reads the world through
+## the visual's own World3D and never alters the actor's collision or movement.
+const FOOT_PROBE_UP: float = 0.60
+const FOOT_PROBE_DOWN: float = 0.80
+const FOOT_PROBE_COLLISION_MASK: int = 1
+
+## Back-crawl cycle. Mireles's account describes the motion; every period and
+## angle here is MODELED. See docs/RESEARCH_animation_layers.md.
+const CRAWL_CYCLE_HZ: float = 0.55
 
 const HAIR_COLOR_DARK: Color = Color(0.08, 0.06, 0.05)
 const HAIR_COLOR_BROWN: Color = Color(0.18, 0.12, 0.08)
@@ -149,6 +294,36 @@ var _motor_degradation: float = 0.0
 var _climb_progress: float = 0.0
 var _climb_style: String = "climb"
 var _death_progress: float = 0.0
+
+## --- Layer weights and presentation-only inputs ---------------------------
+##
+## Each weight is in [0, 1] and multiplies that layer's own delta. Zeroing one
+## weight leaves every other layer's contribution bit-identical.
+var _layer_weights: Dictionary = {}
+
+## Presentation-side posture blend, eased toward its target so no posture snaps.
+var _seated_blend: float = 0.0
+var _crouch_blend: float = 0.0
+var _crawl_blend: float = 0.0
+var _incap_blend: float = 0.0
+
+## The presentation movement style pushed in by Actor.set_movement_style.
+var _movement_style: String = "walk"
+
+## Impulse direction at the moment of death, in the visual's local frame.
+var _death_impulse_local: Vector3 = Vector3.ZERO
+var _has_death_impulse: bool = false
+
+## Flinch decay, driven only by presentation time.
+var _impact_flinch: float = 0.0
+var _impact_flinch_local: Vector3 = Vector3.BACK
+
+## Ground height under each foot from the last probe, and whether it resolved.
+var _foot_ground_y: Array[float] = [GROUND_LOCAL_Y, GROUND_LOCAL_Y]
+var _foot_ground_found: Array[bool] = [false, false]
+
+## Measured horizontal speed, used for cadence and stride length.
+var _measured_speed: float = 0.0
 
 var _walk_speed: float = 0.0
 var _walk_blend: float = 0.0
@@ -365,6 +540,122 @@ func set_death_progress(value: float) -> void:
 	_apply_pose()
 
 
+## Sets the presentation movement style. Presentation only: it selects the
+## back-crawl layer and never touches speed, duration, or any simulation value.
+func set_movement_style(style: String) -> void:
+	ensure_built()
+	_movement_style = style if not style.is_empty() else "walk"
+	_apply_pose()
+
+
+func get_movement_style() -> String:
+	return _movement_style
+
+
+## Records the impulse direction that caused death, in WORLD space, so the fall
+## can lean away from it. Presentation only: no simulation value is read back.
+func set_death_impulse(world_direction: Vector3) -> void:
+	ensure_built()
+	var horizontal: Vector3 = Vector3(world_direction.x, 0.0, world_direction.z)
+	if horizontal.length_squared() <= 0.0001:
+		_has_death_impulse = false
+		_death_impulse_local = Vector3.ZERO
+		_apply_pose()
+		return
+	var local_direction: Vector3 = horizontal.normalized()
+	if is_inside_tree():
+		local_direction = (global_transform.basis.inverse() * horizontal).normalized()
+	_has_death_impulse = true
+	_death_impulse_local = local_direction
+	_apply_pose()
+
+
+func has_death_impulse() -> bool:
+	return _has_death_impulse
+
+
+## Triggers a presentation-only flinch. The direction is WORLD space and is
+## converted to the visual's local frame.
+func trigger_impact_flinch(world_direction: Vector3 = Vector3.ZERO, strength: float = 1.0) -> void:
+	ensure_built()
+	var horizontal: Vector3 = Vector3(world_direction.x, 0.0, world_direction.z)
+	if horizontal.length_squared() <= 0.0001:
+		_impact_flinch_local = Vector3.BACK
+	elif is_inside_tree():
+		_impact_flinch_local = (global_transform.basis.inverse() * horizontal).normalized()
+	else:
+		_impact_flinch_local = horizontal.normalized()
+	_impact_flinch = clampf(strength, 0.0, 1.0)
+	_apply_pose()
+
+
+## Sets one layer's weight. Zeroing a layer leaves every other layer's
+## contribution bit-identical, which the verifier asserts.
+func set_layer_weight(layer_name: String, weight: float) -> void:
+	ensure_built()
+	if not LAYER_ORDER.has(layer_name):
+		push_error("Unknown animation layer '%s'." % layer_name)
+		return
+	_layer_weights[layer_name] = clampf(weight, 0.0, 1.0)
+	_apply_pose()
+
+
+func get_layer_weight(layer_name: String) -> float:
+	return float(_layer_weights.get(layer_name, 0.0))
+
+
+## Evaluates the stack and returns each layer's own delta and weight, without
+## applying anything. Used by the verifier to prove layer independence.
+func debug_evaluate_layers() -> Dictionary:
+	ensure_built()
+	var layers: Dictionary = {}
+	for layer_name: String in LAYER_ORDER:
+		var delta: PoseDelta = PoseDelta.new()
+		layers[layer_name] = {
+			"delta": delta,
+			"weight": _weight_for_layer(layer_name),
+		}
+	_populate_layers(layers)
+	return layers
+
+
+## Evaluates and accumulates the whole stack, omitting the named layers.
+##
+## Layer independence is a statement about CONTRIBUTIONS, not about raw deltas:
+## a layer's contribution is the difference the layer makes to the accumulated
+## pose. Comparing raw deltas cannot detect coupling, because every delta is
+## recomputed from state regardless of weights. The verifier therefore measures
+## each layer's contribution with and without a second layer present.
+func debug_evaluate_total_excluding(excluded: Array[String]) -> PoseDelta:
+	ensure_built()
+	_init_default_weights()
+	var layers: Dictionary = {}
+	for layer_name: String in LAYER_ORDER:
+		layers[layer_name] = {
+			"delta": PoseDelta.new(),
+			"weight": 0.0 if excluded.has(layer_name) else _weight_for_layer(layer_name),
+			"present": not excluded.has(layer_name),
+		}
+	_populate_layers(layers)
+	var total: PoseDelta = PoseDelta.new()
+	for layer_name: String in LAYER_ORDER:
+		var entry: Dictionary = layers[layer_name] as Dictionary
+		if not bool(entry["present"]):
+			continue
+		total.accumulate(entry["delta"] as PoseDelta, float(entry["weight"]))
+	return total
+
+
+## The ground height the last foot probe resolved under a foot, in the visual's
+## local frame. Returns GROUND_LOCAL_Y when no ground was found.
+func get_foot_ground_y(side_index: int) -> float:
+	return _foot_ground_y[clampi(side_index, 0, 1)]
+
+
+func did_foot_probe_resolve(side_index: int) -> bool:
+	return _foot_ground_found[clampi(side_index, 0, 1)]
+
+
 func set_reloading(active: bool) -> void:
 	ensure_built()
 	if _reloading != active:
@@ -412,8 +703,11 @@ func advance_animation(
 		return
 
 	var horizontal_speed: float = Vector2(world_velocity.x, world_velocity.z).length()
-	var moving_flag: bool = _actor_state == 1 and horizontal_speed < 0.05
-	var effective_speed: float = 2.4 if moving_flag else horizontal_speed
+	# Measured speed only. The previous code substituted a fabricated 2.4 m/s
+	# whenever the state was MOVING and the measured speed was near zero, so a
+	# blocked or tween-held actor played a full walk cycle without moving.
+	var effective_speed: float = horizontal_speed
+	_measured_speed = horizontal_speed
 
 	if advance_phase:
 		_idle_time += dt
@@ -423,10 +717,14 @@ func advance_animation(
 		_walk_speed = lerpf(_walk_speed, effective_speed, minf(dt * 12.0, 1.0))
 		_walk_blend = lerpf(_walk_blend, target_walk_blend, minf(dt * 10.0, 1.0))
 		if _walk_blend > 0.02:
-			var stride_hz: float = clampf(_walk_speed * 0.62, 0.85, 2.25)
-			if _actor_state == 4: # WOUNDED limp cadence
-				stride_hz *= 0.78
+			# Cadence is derived from measured speed and a fixed stride length, so
+			# the foot travel per cycle matches the ground actually covered and
+			# the feet do not slide. The previous version clamped cadence to a
+			# 0.85 Hz floor, which made every speed below ~1.37 m/s identical.
+			var stride_hz: float = maxf(_walk_speed / STRIDE_LENGTH, 0.0)
 			_walk_phase = wrapf(_walk_phase + dt * TAU * stride_hz, 0.0, TAU)
+		_advance_posture_blends(dt)
+		_probe_foot_ground()
 
 	if _aim_timer > 0.0:
 		_aim_timer = maxf(_aim_timer - dt, 0.0)
@@ -436,6 +734,7 @@ func advance_animation(
 	_aim_blend = lerpf(_aim_blend, target_aim, minf(dt * 11.0, 1.0))
 	_recoil_impulse = maxf(_recoil_impulse - dt / 0.14, 0.0)
 	_muzzle_flash_timer = maxf(_muzzle_flash_timer - dt, 0.0)
+	_impact_flinch = maxf(_impact_flinch - dt / 0.22, 0.0)
 
 	if _reloading or _actor_state == 3:
 		_reload_phase = wrapf(_reload_phase + dt * 1.1, 0.0, 1.0)
@@ -443,6 +742,74 @@ func advance_animation(
 		_reload_phase = 0.0
 
 	_apply_pose()
+
+
+## Eases each posture blend toward its target. Every posture transition is
+## smoothed with an explicit blend time; none snaps.
+func _advance_posture_blends(dt: float) -> void:
+	var blend_rate: float = dt / POSTURE_BLEND_SECONDS
+	_seated_blend = move_toward(_seated_blend, _seated_target(), blend_rate)
+	_crouch_blend = move_toward(_crouch_blend, _crouch_target(), blend_rate)
+	_crawl_blend = move_toward(_crawl_blend, _crawl_target(), blend_rate)
+	_incap_blend = move_toward(_incap_blend, _incap_target(), blend_rate)
+
+
+func _seated_target() -> float:
+	if _is_seated or _posture_mode == 0:
+		return 1.0
+	return 0.0
+
+
+func _crouch_target() -> float:
+	if _seated_target() > 0.5:
+		return 0.0
+	return clampf(
+		inverse_lerp(STANDING_BODY_HEIGHT, CROUCHED_BODY_HEIGHT, _body_height), 0.0, 1.0
+	)
+
+
+func _crawl_target() -> float:
+	if _movement_style == "crawl" and _actor_state not in [5, 6]:
+		return 1.0
+	return 0.0
+
+
+func _incap_target() -> float:
+	return 1.0 if _actor_state == 5 else 0.0
+
+
+## Probes the ground under each foot with a downward raycast so feet neither
+## float nor sink. Presentation only: it reads the world and never alters the
+## actor's collision, capsule, or movement.
+func _probe_foot_ground() -> void:
+	for side_index: int in [0, 1]:
+		_foot_ground_found[side_index] = false
+		_foot_ground_y[side_index] = GROUND_LOCAL_Y
+		if not is_inside_tree():
+			continue
+		var world: World3D = get_world_3d()
+		if world == null or world.direct_space_state == null:
+			continue
+		var side_sign: float = -1.0 if side_index == 0 else 1.0
+		var local_origin: Vector3 = Vector3(side_sign * HIP_SIDE_OFFSET, FOOT_PROBE_UP, 0.0)
+		var from_world: Vector3 = global_transform * local_origin
+		var to_world: Vector3 = global_transform * (local_origin + Vector3(0.0, -(FOOT_PROBE_UP + FOOT_PROBE_DOWN), 0.0))
+		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			from_world, to_world, FOOT_PROBE_COLLISION_MASK
+		)
+		query.collide_with_areas = false
+		query.collide_with_bodies = true
+		var exclusions: Array[RID] = []
+		var own_collider: CollisionObject3D = get_node_or_null("AgentCollider") as CollisionObject3D
+		if own_collider != null:
+			exclusions.append(own_collider.get_rid())
+		query.exclude = exclusions
+		var hit: Dictionary = world.direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			continue
+		var hit_position: Vector3 = hit["position"] as Vector3
+		_foot_ground_y[side_index] = to_local(hit_position).y
+		_foot_ground_found[side_index] = true
 
 
 func is_seat_belt_visible() -> bool:
@@ -758,124 +1125,412 @@ func _build_weapon() -> void:
 func _apply_pose() -> void:
 	if _body == null:
 		return
+	_init_default_weights()
+	var layers: Dictionary = {}
+	for layer_name: String in LAYER_ORDER:
+		layers[layer_name] = {
+			"delta": PoseDelta.new(),
+			"weight": _weight_for_layer(layer_name),
+		}
+	_populate_layers(layers)
+	var total: PoseDelta = PoseDelta.new()
+	for layer_name: String in LAYER_ORDER:
+		var entry: Dictionary = layers[layer_name] as Dictionary
+		total.accumulate(entry["delta"] as PoseDelta, float(entry["weight"]))
+	_apply_accumulated_pose(total)
 
-	var climb: float = _climb_progress
-	var seated_w: float = (1.0 if (_is_seated or _posture_mode == 0) else 0.0) * (1.0 - climb)
-	var crouch_w: float = clampf(
-		inverse_lerp(STANDING_BODY_HEIGHT, CROUCHED_BODY_HEIGHT, _body_height), 0.0, 1.0
-	) * (1.0 - seated_w) * (1.0 - climb)
-	if _posture_mode == 2:
-		crouch_w = maxf(crouch_w, 0.0)
-	var is_wounded: bool = _actor_state == 4 or _motor_degradation > 0.15
-	var is_incap: bool = _actor_state == 5
-	var is_dead: bool = _actor_state == 6
-	var dead_w: float = _death_progress if is_dead else 0.0
-	var stand_w: float = clampf(1.0 - seated_w - crouch_w, 0.0, 1.0)
-	var walk_w: float = _walk_blend * (1.0 - seated_w) * (1.0 - climb) * (1.0 - dead_w) * (0.0 if is_incap else 1.0)
-	var aim_w: float = _aim_blend * (1.0 - climb) * (1.0 - dead_w) * (0.0 if is_incap else 1.0)
 
-	# --- 1. Pelvis & Spine Kinematics ---
-	var hip_y_stand: float = 0.59 # 0.89m above ground (-0.30)
-	var hip_y_crouch: float = 0.20 # 0.50m above ground
-	var hip_y_seat: float = -0.23 # 0.07m above seat cushion
-	var pelvis_y: float = hip_y_stand * stand_w + hip_y_crouch * crouch_w + hip_y_seat * seated_w
-	var pelvis_z: float = 0.06 * seated_w + 0.04 * crouch_w
-	var pelvis_x: float = 0.0
+func _init_default_weights() -> void:
+	for layer_name: String in LAYER_ORDER:
+		if not _layer_weights.has(layer_name):
+			_layer_weights[layer_name] = 1.0
 
-	var breath: float = sin(_idle_time * 1.9) * (1.0 - dead_w) * (0.35 if is_incap else 1.0)
+
+## The weight each layer is evaluated at. The computed weight is multiplied by
+## the layer's explicit override, so `set_layer_weight` genuinely disables a
+## layer; without this the override was stored and ignored, which made the
+## independence and no-simulation-effect checks vacuous.
+func _weight_for_layer(layer_name: String) -> float:
+	var override: float = float(_layer_weights.get(layer_name, 1.0))
+	if override <= 0.0:
+		return 0.0
+	match layer_name:
+		LAYER_BASE:
+			return override
+		LAYER_LOCOMOTION:
+			return override * _walk_blend * (1.0 - _seated_blend) * (1.0 - _climb_progress) \
+					* (1.0 - _crawl_blend) * (1.0 - _incap_blend) * (1.0 - _death_progress)
+		LAYER_POSTURE:
+			return override
+		LAYER_AIM:
+			return override * _aim_blend * (1.0 - _climb_progress) * (1.0 - _death_progress) \
+					* (1.0 - _incap_blend)
+		LAYER_WOUND:
+			return override * clampf(_motor_degradation, 0.0, 1.0) * (1.0 - _death_progress)
+		LAYER_BREATH:
+			return override * (1.0 - _death_progress)
+		LAYER_RECOIL:
+			return override * _recoil_impulse
+		LAYER_IMPACT:
+			return override * _impact_flinch
+	return 0.0
+
+
+## Populates each layer's own delta. A layer reads only presentation state and
+## writes only its own PoseDelta, so no layer can clobber another.
+func _populate_layers(layers: Dictionary) -> void:
+	_layer_base(layers[LAYER_BASE]["delta"] as PoseDelta)
+	_layer_locomotion(layers[LAYER_LOCOMOTION]["delta"] as PoseDelta)
+	_layer_posture(layers[LAYER_POSTURE]["delta"] as PoseDelta)
+	_layer_aim(layers[LAYER_AIM]["delta"] as PoseDelta)
+	_layer_wound(layers[LAYER_WOUND]["delta"] as PoseDelta)
+	_layer_breath(layers[LAYER_BREATH]["delta"] as PoseDelta)
+	_layer_recoil(layers[LAYER_RECOIL]["delta"] as PoseDelta)
+	_layer_impact(layers[LAYER_IMPACT]["delta"] as PoseDelta)
+
+
+## Layer 1: the neutral anatomical rest pose every other layer adds to.
+func _layer_base(delta: PoseDelta) -> void:
+	delta.pelvis_position = Vector3(0.0, 0.59, 0.0)
+	delta.thigh_euler[0] = Vector3(0.0, 0.0, -0.03)
+	delta.thigh_euler[1] = Vector3(0.0, 0.0, 0.03)
+	delta.knee_euler[0] = Vector3(-0.04, 0.0, 0.0)
+	delta.knee_euler[1] = Vector3(-0.065, 0.0, 0.0)
+	delta.foot_euler[0] = Vector3(0.045, 0.0, 0.0)
+	delta.foot_euler[1] = Vector3(0.055, 0.0, 0.0)
+	delta.arm_euler[0] = Vector3(0.04, 0.0, -0.09)
+	delta.arm_euler[1] = Vector3(0.04, 0.0, 0.09)
+	delta.forearm_euler[0] = Vector3(0.22, 0.0, 0.0)
+	delta.forearm_euler[1] = Vector3(0.22, 0.0, 0.0)
+	delta.left_relaxed_weight = 1.0
+	# A standing actor's feet are planted on the probed ground, so the legs are
+	# solved by IK at full strength here.
+	delta.leg_ik_weight = 1.0
+
+
+## Layer 2: the gait cycle, driven by measured speed.
+func _layer_locomotion(delta: PoseDelta) -> void:
 	var walk_sin: float = sin(_walk_phase)
 	var walk_cos: float = cos(_walk_phase)
-	var stride_scale: float = clampf(_walk_speed / 2.6, 0.55, 1.35) if walk_w > 0.0 else 0.0
-	if is_wounded:
-		stride_scale *= 0.72
-
-	if walk_w > 0.01:
-		var bob: float = -absf(walk_sin) * 0.030 * stride_scale + 0.014 * stride_scale
-		if is_wounded:
-			bob -= maxf(walk_sin, 0.0) * 0.042
-		pelvis_y += (bob - 0.025 * crouch_w) * walk_w
-
-	if is_incap and not _is_seated:
-		pelvis_y = lerpf(pelvis_y, -0.02, 1.0)
-		pelvis_z += 0.05
-
-	if climb > 0.0:
-		pelvis_y += 0.07 * sin(climb * PI)
-
-	if dead_w > 0.0:
-		pelvis_x -= 0.13 * dead_w
-		pelvis_y -= 0.10 * dead_w
-
-	var pelvis_euler: Vector3 = Vector3.ZERO
-	pelvis_euler.x = 0.14 * seated_w - 0.12 * crouch_w
-	pelvis_euler.y = (0.14 if (_weapon_visible and stand_w > 0.5 and walk_w < 0.3) else 0.0)
-	pelvis_euler.y += walk_cos * 0.08 * stride_scale * walk_w
-	pelvis_euler.z = walk_sin * 0.045 * stride_scale * walk_w
-	if is_wounded and not _is_seated:
-		pelvis_euler.z += 0.07
-
-	var spine_euler: Vector3 = Vector3(
-		0.10 * seated_w - 0.24 * crouch_w - (0.06 + 0.11 * clampf(_walk_speed / 4.5, 0.0, 1.0)) * walk_w,
-		-walk_cos * 0.10 * stride_scale * walk_w,
+	var stride_scale: float = clampf(_walk_speed / 2.6, 0.55, 1.35)
+	# Pelvis bob and lean. The previous version added the bob to pelvis_y
+	# without moving the feet, so the feet sank into the ground on every step.
+	delta.pelvis_position = Vector3(
+		0.0,
+		-absf(walk_sin) * 0.030 * stride_scale + 0.014 * stride_scale,
 		0.0
 	)
-	if _weapon_visible and aim_w > 0.05:
-		if seated_w > 0.4:
-			# Seated firing (e.g., Platt leaning across Matix toward driver-side window)
-			var lean_sign: float = _seated_aim_side_sign()
-			spine_euler.x = lerpf(spine_euler.x, -0.22, aim_w)
-			spine_euler.y += lean_sign * 0.34 * aim_w
-			spine_euler.z += lean_sign * -0.20 * aim_w
-		else:
-			spine_euler.x = lerpf(spine_euler.x, -0.10 - 0.14 * crouch_w, aim_w)
-			spine_euler.y += -0.12 * aim_w
-	elif is_wounded:
-		spine_euler.x -= 0.22
-		spine_euler.z -= 0.08
+	delta.pelvis_euler = Vector3(
+		0.0,
+		walk_cos * 0.08 * stride_scale,
+		walk_sin * 0.045 * stride_scale
+	)
+	delta.spine_euler = Vector3(
+		-(0.06 + 0.11 * clampf(_walk_speed / 4.5, 0.0, 1.0)),
+		-walk_cos * 0.10 * stride_scale,
+		0.0
+	)
+	for side_index: int in [0, 1]:
+		var phase: float = _walk_phase + (0.0 if side_index == 0 else PI)
+		var leg_sin: float = sin(phase)
+		var leg_cos: float = cos(phase)
+		delta.thigh_euler[side_index] = Vector3(
+			(0.48 if leg_sin > 0.0 else 0.38) * leg_sin * stride_scale, 0.0, 0.0
+		)
+		delta.knee_euler[side_index] = Vector3(
+			-(maxf(0.0, leg_cos) * 0.85 + 0.10) * stride_scale, 0.0, 0.0
+		)
+		delta.foot_euler[side_index] = Vector3(leg_cos * 0.16, 0.0, 0.0)
+		# Foot travel per cycle is tied to the measured stride, so the planted
+		# foot target sweeps the same distance the body covers.
+		delta.foot_target_offset[side_index] = Vector3(
+			0.0, maxf(0.0, leg_cos) * 0.07 * stride_scale, leg_sin * 0.19 * stride_scale
+		)
+		# Arms counter-swing opposite the legs.
+		var arm_swing: float = -leg_sin
+		delta.arm_euler[side_index] = Vector3(arm_swing * 0.46 * stride_scale, 0.0, 0.0)
+		delta.forearm_euler[side_index] = Vector3(
+			0.02 + maxf(0.0, arm_swing) * 0.42 * stride_scale, 0.0, 0.0
+		)
+	delta.weapon_offset = Vector3(
+		cos(_walk_phase) * 0.016 * stride_scale,
+		sin(_walk_phase * 2.0) * 0.014 * stride_scale,
+		0.0
+	)
 
-	if is_incap:
-		spine_euler.x = -0.46 if _is_seated else -0.58
-		spine_euler.z = 0.14 if _is_seated else 0.18
-	elif climb > 0.0:
+
+## Layer 3: body configuration for seated, crouch, crawl, incapacitated and
+## dead postures. Each is a weighted contribution, so they blend rather than
+## overwrite.
+func _layer_posture(delta: PoseDelta) -> void:
+	var seated_w: float = _seated_blend * (1.0 - _climb_progress)
+	var crouch_w: float = _crouch_blend * (1.0 - seated_w) * (1.0 - _climb_progress)
+	var crawl_w: float = _crawl_blend * (1.0 - seated_w)
+	var incap_w: float = _incap_blend * (1.0 - seated_w)
+	var dead_w: float = _death_progress
+	var climb: float = _climb_progress
+
+	# Pelvis placement per posture, relative to the standing base (0.59).
+	delta.pelvis_position = Vector3(
+		-0.13 * dead_w,
+		(0.20 - 0.59) * crouch_w + (-0.23 - 0.59) * seated_w
+			+ (-0.24 - 0.59) * crawl_w + (-0.61) * incap_w - 0.10 * dead_w,
+		0.06 * seated_w + 0.04 * crouch_w + 0.05 * incap_w
+	)
+	delta.pelvis_euler = Vector3(
+		0.14 * seated_w - 0.12 * crouch_w,
+		0.14 * seated_w * (1.0 if _weapon_visible else 0.0),
+		0.07 * incap_w
+	)
+	delta.spine_euler = Vector3(
+		0.10 * seated_w - 0.24 * crouch_w - 0.58 * incap_w - 0.10 * dead_w,
+		0.0,
+		0.18 * incap_w
+	)
+	delta.head_euler = Vector3(
+		-0.16 * seated_w + 0.20 * crouch_w - 0.55 * incap_w - 0.22 * dead_w,
+		0.12 * incap_w + 0.15 * dead_w,
+		0.18 * incap_w - 0.24 * dead_w
+	)
+
+	for side_index: int in [0, 1]:
+		var side_sign: float = -1.0 if side_index == 0 else 1.0
+		# Seated: thighs forward, knees bent, feet off the ground plane.
+		delta.thigh_euler[side_index] += Vector3(1.44 * seated_w, 0.0, side_sign * 0.04 * seated_w)
+		delta.knee_euler[side_index] += Vector3(-1.42 * seated_w, 0.0, 0.0)
+		delta.foot_euler[side_index] += Vector3(0.12 * seated_w, 0.0, 0.0)
+		# Incapacitated: the collapsed leg configuration.
+		var incap_thigh: float = 0.95 if side_index == 0 else 0.72
+		var incap_knee: float = -1.95 if side_index == 0 else -1.85
+		delta.thigh_euler[side_index] += Vector3(incap_thigh * incap_w, 0.0, 0.0)
+		delta.knee_euler[side_index] += Vector3(incap_knee * incap_w, 0.0, 0.0)
+		delta.foot_euler[side_index] += Vector3(0.85 * incap_w, 0.0, 0.0)
+		# Dead: one canned splay, replaced by the direction-aware response in
+		# _layer_death_direction below.
+		delta.thigh_euler[side_index] += Vector3(
+			(0.35 if side_index == 0 else 0.10) * dead_w, 0.0, side_sign * 0.09 * dead_w
+		)
+		delta.knee_euler[side_index] += Vector3(
+			(-0.58 if side_index == 0 else -0.26) * dead_w, 0.0, 0.0
+		)
+		delta.foot_euler[side_index] += Vector3(-0.55 * incap_w, 0.0, 0.0)
+		# Relaxed arms fold forward when seated.
+		delta.arm_euler[side_index] += Vector3(0.52 * seated_w, 0.0, side_sign * -0.15 * seated_w)
+		delta.forearm_euler[side_index] += Vector3(0.70 * seated_w, 0.0, 0.0)
+
+	# Climb: brace onto the sill/hood.
+	if climb > 0.0:
+		delta.pelvis_position += Vector3(0.0, 0.07 * sin(climb * PI), 0.0)
 		if _climb_style == "hood_vault":
-			spine_euler.x = -0.50 * climb
-			spine_euler.y = 0.24 * climb
-			spine_euler.z = -0.22 * climb
+			delta.spine_euler += Vector3(-0.50, 0.24, -0.22) * climb
+			delta.thigh_euler[0] += Vector3(0.72, 0.0, 0.0) * climb
+			delta.thigh_euler[1] += Vector3(1.05, 0.0, 0.0) * climb
+			delta.knee_euler[0] += Vector3(-1.35, 0.0, 0.0) * climb
+			delta.knee_euler[1] += Vector3(-1.45, 0.0, 0.0) * climb
+			delta.arm_euler[0] += Vector3(0.90, 0.0, -0.22) * climb
+			delta.arm_euler[1] += Vector3(0.60, 0.0, 0.22) * climb
+			delta.forearm_euler[0] += Vector3(0.25, 0.0, 0.0) * climb
+			delta.forearm_euler[1] += Vector3(0.85, 0.0, 0.0) * climb
 		else:
-			spine_euler.x = -0.56 * climb
-			spine_euler.y = 0.20 * sin(climb * PI)
-			spine_euler.z = 0.08 * sin(climb * PI)
+			delta.spine_euler += Vector3(-0.56, 0.20 * sin(climb * PI), 0.08 * sin(climb * PI)) * climb
+			delta.thigh_euler[0] += Vector3(0.45, 0.0, 0.0) * climb
+			delta.thigh_euler[1] += Vector3(0.92, 0.0, 0.0) * climb
+			delta.knee_euler[0] += Vector3(-1.05, 0.0, 0.0) * climb
+			delta.knee_euler[1] += Vector3(-1.35, 0.0, 0.0) * climb
+			delta.arm_euler[0] += Vector3(1.07, 0.0, -0.22) * climb
+			delta.arm_euler[1] += Vector3(0.93, 0.0, 0.22) * climb
+			delta.forearm_euler[0] += Vector3(0.62, 0.0, 0.0) * climb
+			delta.forearm_euler[1] += Vector3(0.70, 0.0, 0.0) * climb
+		delta.foot_euler[0] += Vector3(-0.35, 0.0, 0.0) * climb
+		delta.foot_euler[1] += Vector3(-0.35, 0.0, 0.0) * climb
+		delta.head_euler += Vector3(0.34, 0.0, 0.0) * climb
+		delta.arm_fk_weight = climb
 
-	if dead_w > 0.0:
-		spine_euler.x = lerpf(spine_euler.x, -0.10, dead_w)
+	# The posture layer pulls the legs off planted IK and the arms off weapon IK.
+	# These are deltas from the base's 1.0 / 0.0, so they accumulate rather than
+	# assign.
+	delta.leg_ik_weight = -(seated_w + crawl_w + incap_w + dead_w + climb)
+	delta.left_relaxed_weight = -(seated_w * (1.0 - climb))
+	delta.wheel_grip_weight = seated_w * (1.0 - climb) * (1.0 if _is_driver else 0.0)
+	# Additive, not maxf: reading back a value this layer already wrote makes its
+	# output depend on the order of its own internal branches, which the
+	# independence check correctly rejected.
+	delta.arm_fk_weight += incap_w + dead_w
 
-	var chest_breath_pitch: float = breath * 0.015 - _recoil_impulse * 0.055 * aim_w
-	var pelvis_xf: Transform3D = Transform3D(Basis.from_euler(pelvis_euler), Vector3(pelvis_x, pelvis_y, pelvis_z))
-	var spine_basis: Basis = pelvis_xf.basis * Basis.from_euler(spine_euler + Vector3(chest_breath_pitch, 0.0, 0.0))
+	_layer_crawl(delta, crawl_w)
+	_layer_death_direction(delta, dead_w)
+
+
+## Mireles's documented back-crawl. SOURCED: the motion. MODELED: every joint
+## angle, the alternation period, and the travel per cycle.
+##
+## The account describes alternating shoulders and heels while lying on his
+## back, dragging the shattered left arm. This drives exactly that: the pelvis
+## and spine rotate onto the back, the shoulders alternate, the heels push, and
+## the left arm trails behind the body on the ground.
+func _layer_crawl(delta: PoseDelta, crawl_w: float) -> void:
+	if crawl_w <= 0.0:
+		return
+	var crawl_phase: float = _idle_time * TAU * CRAWL_CYCLE_HZ
+	# Alternating shoulders: "I would stretch one shoulder up and then the other."
+	var shoulder_alternation: float = sin(crawl_phase)
+	# Heel push: "I also used my heels to push myself up in the direction that I
+	# wanted to move."
+	var heel_push: float = maxf(0.0, sin(crawl_phase + PI * 0.5))
+	delta.pelvis_euler += Vector3(-1.25, 0.0, shoulder_alternation * 0.12) * crawl_w
+	delta.spine_euler += Vector3(0.22, shoulder_alternation * 0.26, -shoulder_alternation * 0.10) * crawl_w
+	delta.head_euler += Vector3(0.30, 0.0, 0.0) * crawl_w
+	# Both knees drawn up so the heels can reach the ground.
+	delta.thigh_euler[0] += Vector3(0.55 + heel_push * 0.42, 0.0, -0.10) * crawl_w
+	delta.thigh_euler[1] += Vector3(0.55 + (1.0 - heel_push) * 0.42, 0.0, 0.10) * crawl_w
+	delta.knee_euler[0] += Vector3(-1.15 - heel_push * 0.30, 0.0, 0.0) * crawl_w
+	delta.knee_euler[1] += Vector3(-1.15 - (1.0 - heel_push) * 0.30, 0.0, 0.0) * crawl_w
+	# The shattered LEFT arm is dragged: it trails on the ground behind the body
+	# rather than assisting. The right arm is free.
+	delta.arm_euler[0] += Vector3(-0.35, 0.0, -0.72) * crawl_w
+	delta.forearm_euler[0] += Vector3(0.18, 0.0, 0.0) * crawl_w
+	delta.arm_euler[1] += Vector3(0.30, 0.0, 0.20) * crawl_w
+	delta.forearm_euler[1] += Vector3(0.55, 0.0, 0.0) * crawl_w
+	delta.arm_fk_weight += crawl_w
+
+
+## Death fall that responds to the recorded impulse direction. The body leans
+## away from the impulse and the limbs splay along it. An actor with no
+## recorded impulse keeps the neutral fall.
+func _layer_death_direction(delta: PoseDelta, dead_w: float) -> void:
+	if dead_w <= 0.0 or not _has_death_impulse:
+		return
+	var impulse: Vector3 = _death_impulse_local
+	var lateral: float = clampf(impulse.x, -1.0, 1.0)
+	var forward: float = clampf(-impulse.z, -1.0, 1.0)
+	# Lean away from the impulse: a round from the front drives the torso back,
+	# a round from the left drives it right.
+	delta.pelvis_euler += Vector3(-forward * 0.34, 0.0, -lateral * 0.42) * dead_w
+	delta.spine_euler += Vector3(-forward * 0.28, 0.0, -lateral * 0.30) * dead_w
+	delta.head_euler += Vector3(-forward * 0.24, 0.0, -lateral * 0.32) * dead_w
+	# Limbs splay along the impulse direction.
+	delta.arm_euler[0] += Vector3(-0.30 * forward, 0.0, -0.50 * absf(lateral) - 0.18) * dead_w
+	delta.arm_euler[1] += Vector3(-0.30 * forward, 0.0, 0.50 * absf(lateral) + 0.18) * dead_w
+	delta.thigh_euler[0] += Vector3(-0.20 * forward, 0.0, -0.16 * lateral) * dead_w
+	delta.thigh_euler[1] += Vector3(-0.20 * forward, 0.0, -0.16 * lateral) * dead_w
+
+
+## Layer 4: weapon aim. Adds to the postured spine rather than replacing it, so
+## aiming no longer damps the locomotion lean.
+func _layer_aim(delta: PoseDelta) -> void:
+	var long_gun: bool = _is_long_gun()
+	var seated_w: float = _seated_blend * (1.0 - _climb_progress)
+	var crouch_w: float = _crouch_blend
+	if not _weapon_visible or _reloading or _actor_state == 3:
+		return
+	if seated_w > 0.4:
+		var lean_sign: float = _seated_aim_side_sign()
+		delta.spine_euler += Vector3(-0.22, lean_sign * 0.34, lean_sign * -0.20)
+		delta.weapon_offset = Vector3(0.08 + lean_sign * 0.06, 0.27, -0.32) \
+				- (Vector3(0.07, 0.14, -0.24) if long_gun else Vector3(0.14, 0.10, -0.24))
+		delta.weapon_euler = Vector3(0.0, lean_sign * 0.48, 0.0) \
+				- (Vector3(0.35, 0.25, 0.0) if long_gun else Vector3(-0.20, 0.12, 0.0))
+	else:
+		delta.spine_euler += Vector3(-0.10 - 0.14 * crouch_w, -0.12, 0.0)
+		var aim_offset: Vector3 = Vector3(0.115, 0.285, -0.275) if long_gun else Vector3(0.045, 0.275, -0.44)
+		var ready_offset: Vector3 = Vector3(0.09, 0.14, -0.23) if long_gun else Vector3(0.18, 0.10, -0.23)
+		delta.weapon_offset = aim_offset - ready_offset
+		var aim_euler: Vector3 = Vector3(0.0, 0.02, 0.0) if long_gun else Vector3(0.0, 0.0, 0.0)
+		var ready_euler: Vector3 = Vector3(-0.34, 0.58, 0.08) if long_gun else Vector3(-0.55, 0.08, 0.0)
+		delta.weapon_euler = aim_euler - ready_euler
+	delta.head_euler += Vector3(0.06, -0.06, 0.0)
+	delta.weapon_aim_weight = 1.0
+	delta.support_grip_weight = 1.0
+	delta.left_relaxed_weight = -1.0
+
+
+## Layer 5: wound expression. Presentation only. `motor_degradation` drives
+## visible asymmetry: limp, arm drop, weapon sway, reduced stride symmetry.
+## It does NOT affect accuracy, movement speed, reload, or any simulation value.
+func _layer_wound(delta: PoseDelta) -> void:
+	var wound: float = clampf(_motor_degradation, 0.0, 1.0)
+	if wound <= 0.0:
+		return
+	# Limp: the LEFT leg's swing is shortened and the pelvis drops on that side,
+	# so the gait is visibly asymmetric rather than merely shorter.
+	delta.thigh_euler[0] += Vector3(-0.38 * wound, 0.0, 0.0)
+	delta.knee_euler[0] += Vector3(-0.22 * wound, 0.0, 0.0)
+	delta.pelvis_euler += Vector3(0.0, 0.0, 0.07 * wound)
+	delta.pelvis_position += Vector3(0.0, -0.035 * wound, 0.0)
+	# Reduced stride symmetry: the left foot plants closer to the body.
+	delta.foot_target_offset[0] += Vector3(0.0, 0.0, 0.11 * wound)
+	# Arm drop: the left arm hangs and does not counter-swing.
+	delta.arm_euler[0] += Vector3(0.38 * wound, 0.0, -0.25 * wound)
+	delta.forearm_euler[0] += Vector3(1.03 * wound, 0.0, 0.0)
+	# Guarded posture: the spine curls toward the wound.
+	delta.spine_euler += Vector3(-0.22 * wound, 0.0, -0.08 * wound)
+	# Weapon sway: a slow tremor on the aimed weapon, driven by presentation
+	# time. This is why wound sits above aim in the stack.
+	var sway_phase: float = _idle_time * TAU * 1.35
+	delta.weapon_euler += Vector3(
+		sin(sway_phase) * 0.055 * wound,
+		cos(sway_phase * 0.83) * 0.045 * wound,
+		sin(sway_phase * 1.21) * 0.040 * wound
+	)
+	delta.weapon_offset += Vector3(
+		cos(sway_phase * 0.67) * 0.014 * wound,
+		sin(sway_phase * 1.13) * 0.012 * wound,
+		0.0
+	)
+
+
+## Layer 6: breathing, driven by presentation time. Ambient, so it sits below
+## recoil and impact and remains visible on a wounded body.
+func _layer_breath(delta: PoseDelta) -> void:
+	var breath: float = sin(_idle_time * 1.9)
+	delta.spine_euler += Vector3(breath * 0.015, 0.0, 0.0)
+	delta.head_euler += Vector3(breath * 0.015, 0.0, 0.0)
+
+
+## Layer 7: recoil. Applied to the weapon, chest and head, and NOT gated on
+## aim: the previous code gated the chest kick on aim_w but left the weapon
+## kick ungated, so the two disagreed.
+func _layer_recoil(delta: PoseDelta) -> void:
+	if _recoil_impulse <= 0.0:
+		return
+	var long_gun: bool = _is_long_gun()
+	delta.weapon_euler += Vector3(0.14 if long_gun else 0.22, 0.0, 0.0) * _recoil_impulse
+	delta.weapon_offset += Vector3(0.0, 0.0, 0.035) * _recoil_impulse
+	delta.spine_euler += Vector3(-0.055, 0.0, 0.0) * _recoil_impulse
+	delta.head_euler += Vector3(-0.04, 0.0, 0.0) * _recoil_impulse
+
+
+## Layer 8: impact flinch. The last word on the frame: the body recoils away
+## from the direction it was struck from, regardless of what it was doing.
+func _layer_impact(delta: PoseDelta) -> void:
+	if _impact_flinch <= 0.0:
+		return
+	var direction: Vector3 = _impact_flinch_local
+	var lateral: float = clampf(direction.x, -1.0, 1.0)
+	var forward: float = clampf(-direction.z, -1.0, 1.0)
+	delta.spine_euler += Vector3(-forward * 0.30, 0.0, -lateral * 0.26)
+	delta.head_euler += Vector3(-forward * 0.22, 0.0, -lateral * 0.20)
+	delta.pelvis_position += Vector3(lateral * 0.035, -0.02, -forward * 0.035)
+	delta.arm_euler[0] += Vector3(-0.18 * forward, 0.0, -0.14 * lateral)
+	delta.arm_euler[1] += Vector3(-0.18 * forward, 0.0, -0.14 * lateral)
+
+
+## Applies the accumulated pose to the node tree. This is the only place that
+## writes a pivot transform, so the layer order is honoured by construction.
+func _apply_accumulated_pose(total: PoseDelta) -> void:
+	var pelvis_xf: Transform3D = Transform3D(
+		Basis.from_euler(total.pelvis_euler), total.pelvis_position
+	)
+	var spine_basis: Basis = pelvis_xf.basis * Basis.from_euler(total.spine_euler)
 	var body_origin: Vector3 = pelvis_xf * Vector3(0.0, SPINE_OFFSET_Y, 0.0)
 	var body_xf: Transform3D = Transform3D(spine_basis, body_origin)
-
 	_pelvis.transform = pelvis_xf
 	_body.transform = body_xf
 
-	# --- 2. Neck & Head ---
-	var head_euler: Vector3 = Vector3(
-		-0.16 * seated_w + 0.20 * crouch_w + breath * 0.015,
-		0.0,
-		0.0
-	)
-	if is_incap:
-		head_euler = Vector3(-0.55, 0.12, 0.18)
-	elif climb > 0.0:
-		head_euler.x = 0.34 * climb
-	elif dead_w > 0.0:
-		head_euler = Vector3(-0.22 * dead_w, 0.15 * dead_w, -0.24 * dead_w)
-	elif aim_w > 0.1:
-		head_euler.x += 0.06 * aim_w - _recoil_impulse * 0.04
-		head_euler.y -= 0.06 * aim_w
-
 	var head_pos: Vector3 = body_xf * Vector3(0.0, TORSO_TO_NECK_Y + NECK_TO_HEAD_Y, -0.004)
-	var head_xf: Transform3D = Transform3D(body_xf.basis * Basis.from_euler(head_euler), head_pos)
+	var head_xf: Transform3D = Transform3D(
+		body_xf.basis * Basis.from_euler(total.head_euler), head_pos
+	)
 	_head.transform = head_xf
 	_face.transform = head_xf
 
@@ -883,143 +1538,78 @@ func _apply_pose() -> void:
 	if label != null:
 		label.position = head_pos + Vector3(0.0, HEAD_TOP_EXTENT + 0.24, 0.0)
 
-	# --- 3. Seat Belt ---
+	var climb: float = _climb_progress
 	if _seat_belt != null:
-		_seat_belt.visible = _is_seated and climb < 0.15 and not is_dead
+		_seat_belt.visible = _is_seated and climb < 0.15 and not (_actor_state == 6)
 		if _seat_belt.visible:
 			_seat_belt.transform = body_xf
 			_shoulder_belt.rotation.z = -0.52 if _is_driver else 0.52
-			_lap_belt.transform = Transform3D(Basis.IDENTITY, body_xf.affine_inverse() * (pelvis_xf * Vector3(0.0, 0.08, -0.122)))
-
-	# --- 4. Legs ---
-	_apply_leg_poses(pelvis_xf, seated_w, crouch_w, walk_w, stride_scale, is_wounded, is_incap, climb, dead_w)
-
-	# --- 5. Weapon & Arms ---
-	_apply_weapon_and_arm_poses(body_xf, seated_w, crouch_w, walk_w, stride_scale, is_wounded, is_incap, aim_w, climb, dead_w)
-
-
-func _apply_leg_poses(
-		pelvis_xf: Transform3D,
-		seated_w: float,
-		crouch_w: float,
-		walk_w: float,
-		stride_scale: float,
-		is_wounded: bool,
-		is_incap: bool,
-		climb: float,
-		dead_w: float
-) -> void:
-	# If crouched (and not seated/climbing/dead/incap), use exact 2-bone leg IK to keep shoes on ground.
-	if crouch_w > 0.25 and seated_w < 0.2 and climb < 0.1 and not is_incap and dead_w < 0.2:
-		for side: int in [-1, 1]:
-			var leg_pivot: Node3D = _left_leg_pivot if side < 0 else _right_leg_pivot
-			var knee_pivot: Node3D = _left_knee_pivot if side < 0 else _right_knee_pivot
-			var foot_pivot: Node3D = _left_foot_pivot if side < 0 else _right_foot_pivot
-			var hip_pos: Vector3 = pelvis_xf * Vector3(side * HIP_SIDE_OFFSET, 0.0, 0.0)
-			var step_z: float = -0.19 if side < 0 else 0.16
-			var walk_foot_offset: float = 0.0
-			if walk_w > 0.01:
-				var phase_s: float = _walk_phase + (0.0 if side < 0 else PI)
-				step_z += sin(phase_s) * 0.14 * walk_w
-				walk_foot_offset = maxf(0.0, cos(phase_s)) * 0.07 * walk_w
-			var foot_target: Vector3 = Vector3(side * 0.125, ANKLE_GROUND_Y + walk_foot_offset, step_z)
-			var pole_hint: Vector3 = Vector3(side * 0.25, 0.15, -1.0)
-			_solve_two_bone_limb(
-				leg_pivot, knee_pivot, hip_pos, foot_target,
-				THIGH_LENGTH, SHIN_LENGTH, pole_hint, true
+			_lap_belt.transform = Transform3D(
+				Basis.IDENTITY,
+				body_xf.affine_inverse() * (pelvis_xf * Vector3(0.0, 0.08, -0.122))
 			)
-			# Keep shoe sole parallel to ground
-			var shin_world_basis: Basis = leg_pivot.basis * knee_pivot.basis
-			var desired_foot_basis: Basis = Basis.IDENTITY
-			foot_pivot.basis = shin_world_basis.inverse() * desired_foot_basis
-		return
 
-	var l_thigh_x: float = 0.0
-	var r_thigh_x: float = 0.0
-	var l_knee_x: float = -0.04
-	var r_knee_x: float = -0.065
-	var l_foot_x: float = 0.045
-	var r_foot_x: float = 0.055
-	var hip_splay_z: float = 0.03
-
-	if walk_w > 0.01:
-		var l_sin: float = sin(_walk_phase)
-		var l_cos: float = cos(_walk_phase)
-		var r_sin: float = sin(_walk_phase + PI)
-		var r_cos: float = cos(_walk_phase + PI)
-		var l_amp: float = stride_scale * (0.62 if is_wounded else 1.0)
-		var r_amp: float = stride_scale
-		l_thigh_x = lerpf(l_thigh_x, (0.48 if l_sin > 0.0 else 0.38) * l_sin * l_amp, walk_w)
-		r_thigh_x = lerpf(r_thigh_x, (0.48 if r_sin > 0.0 else 0.38) * r_sin * r_amp, walk_w)
-		l_knee_x = lerpf(l_knee_x, -(maxf(0.0, l_cos) * 0.85 + 0.10) * l_amp, walk_w)
-		r_knee_x = lerpf(r_knee_x, -(maxf(0.0, r_cos) * 0.85 + 0.10) * r_amp, walk_w)
-		l_foot_x = -(l_thigh_x + l_knee_x) * 0.72 + l_cos * 0.16 * walk_w
-		r_foot_x = -(r_thigh_x + r_knee_x) * 0.72 + r_cos * 0.16 * walk_w
-
-	if seated_w > 0.01:
-		l_thigh_x = lerpf(l_thigh_x, 1.44, seated_w)
-		r_thigh_x = lerpf(r_thigh_x, 1.44, seated_w)
-		l_knee_x = lerpf(l_knee_x, -1.42, seated_w)
-		r_knee_x = lerpf(r_knee_x, -1.42, seated_w)
-		l_foot_x = lerpf(l_foot_x, 0.12, seated_w)
-		r_foot_x = lerpf(r_foot_x, 0.12, seated_w)
-		hip_splay_z = lerpf(hip_splay_z, 0.07, seated_w)
-
-	if is_incap and not _is_seated:
-		l_thigh_x = 0.95
-		r_thigh_x = 0.72
-		l_knee_x = -1.95
-		r_knee_x = -1.85
-		l_foot_x = 0.85
-		r_foot_x = 0.85
-
-	if climb > 0.0:
-		if _climb_style == "hood_vault":
-			l_thigh_x = lerpf(l_thigh_x, 0.72, climb)
-			r_thigh_x = lerpf(r_thigh_x, 1.05, climb)
-			l_knee_x = lerpf(l_knee_x, -1.35, climb)
-			r_knee_x = lerpf(r_knee_x, -1.45, climb)
-		else:
-			l_thigh_x = lerpf(l_thigh_x, 0.45, climb)
-			r_thigh_x = lerpf(r_thigh_x, 0.92, climb)
-			l_knee_x = lerpf(l_knee_x, -1.05, climb)
-			r_knee_x = lerpf(r_knee_x, -1.35, climb)
-		l_foot_x = -0.35 * climb
-		r_foot_x = -0.35 * climb
-
-	if dead_w > 0.0:
-		l_thigh_x = lerpf(l_thigh_x, 0.35, dead_w)
-		r_thigh_x = lerpf(r_thigh_x, 0.10, dead_w)
-		l_knee_x = lerpf(l_knee_x, -0.58, dead_w)
-		r_knee_x = lerpf(r_knee_x, -0.26, dead_w)
-		hip_splay_z = lerpf(hip_splay_z, 0.12, dead_w)
-
-	for side: int in [-1, 1]:
-		var leg_pivot: Node3D = _left_leg_pivot if side < 0 else _right_leg_pivot
-		var knee_pivot: Node3D = _left_knee_pivot if side < 0 else _right_knee_pivot
-		var foot_pivot: Node3D = _left_foot_pivot if side < 0 else _right_foot_pivot
-		var thigh_x: float = l_thigh_x if side < 0 else r_thigh_x
-		var knee_x: float = l_knee_x if side < 0 else r_knee_x
-		var foot_x: float = l_foot_x if side < 0 else r_foot_x
-		var hip_pos: Vector3 = pelvis_xf * Vector3(side * HIP_SIDE_OFFSET, 0.0, 0.0)
-		var leg_basis: Basis = Basis.from_euler(Vector3(thigh_x, 0.0, side * hip_splay_z))
-		leg_pivot.transform = Transform3D(leg_basis, hip_pos)
-		knee_pivot.rotation = Vector3(knee_x, 0.0, 0.0)
-		foot_pivot.rotation = Vector3(foot_x, 0.0, 0.0)
+	_apply_accumulated_legs(total, pelvis_xf)
+	_apply_accumulated_arms(total, body_xf)
 
 
-func _apply_weapon_and_arm_poses(
-		body_xf: Transform3D,
-		seated_w: float,
-		crouch_w: float,
-		walk_w: float,
-		stride_scale: float,
-		is_wounded: bool,
-		is_incap: bool,
-		aim_w: float,
-		climb: float,
-		dead_w: float
-) -> void:
+## Writes the leg pivots. The planted-foot IK solution is blended with the
+## accumulated joint angles by `leg_ik_weight`, so seated, crawl, incapacitated,
+## dead and climbing postures are not dragged back to the ground.
+func _apply_accumulated_legs(total: PoseDelta, pelvis_xf: Transform3D) -> void:
+	var ik_weight: float = clampf(total.leg_ik_weight, 0.0, 1.0)
+	for side_index: int in [0, 1]:
+		var side_sign: float = -1.0 if side_index == 0 else 1.0
+		var leg_pivot: Node3D = _left_leg_pivot if side_index == 0 else _right_leg_pivot
+		var knee_pivot: Node3D = _left_knee_pivot if side_index == 0 else _right_knee_pivot
+		var foot_pivot: Node3D = _left_foot_pivot if side_index == 0 else _right_foot_pivot
+		var hip_pos: Vector3 = pelvis_xf * Vector3(side_sign * HIP_SIDE_OFFSET, 0.0, 0.0)
+
+		# Forward-kinematic solution from the accumulated joint angles.
+		var fk_leg_basis: Basis = Basis.from_euler(total.thigh_euler[side_index])
+		var fk_knee: Vector3 = total.knee_euler[side_index]
+		var fk_foot: Vector3 = total.foot_euler[side_index]
+
+		if ik_weight <= 0.001:
+			leg_pivot.transform = Transform3D(fk_leg_basis, hip_pos)
+			knee_pivot.rotation = fk_knee
+			foot_pivot.rotation = fk_foot
+			continue
+
+		# Planted-foot IK against the probed ground height.
+		var ground_y: float = _foot_ground_y[side_index]
+		var ankle_target: Vector3 = Vector3(
+			side_sign * 0.125,
+			ground_y + 0.082,
+			total.foot_target_offset[side_index].z
+		) + Vector3(0.0, total.foot_target_offset[side_index].y, 0.0)
+		var pole_hint: Vector3 = Vector3(side_sign * 0.25, 0.15, -1.0)
+		_solve_two_bone_limb(
+			leg_pivot, knee_pivot, hip_pos, ankle_target,
+			THIGH_LENGTH, SHIN_LENGTH, pole_hint, true
+		)
+		var ik_leg_basis: Basis = leg_pivot.basis
+		var ik_knee: Vector3 = knee_pivot.rotation
+		# Keep the shoe sole parallel to the ground.
+		var shin_world_basis: Basis = leg_pivot.basis * knee_pivot.basis
+		var ik_foot_basis: Basis = shin_world_basis.inverse() * Basis.IDENTITY
+		var ik_foot: Vector3 = ik_foot_basis.get_euler()
+
+		if ik_weight >= 0.999:
+			continue
+
+		# Blend the IK solution with the FK solution by weight.
+		var blended_leg_basis: Basis = fk_leg_basis.slerp(ik_leg_basis, ik_weight)
+		var blended_knee: Vector3 = fk_knee.lerp(ik_knee, ik_weight)
+		var blended_foot: Vector3 = fk_foot.lerp(ik_foot, ik_weight)
+		leg_pivot.transform = Transform3D(blended_leg_basis, hip_pos)
+		knee_pivot.rotation = blended_knee
+		foot_pivot.rotation = blended_foot
+
+
+## Writes the arm pivots and the weapon. Weapon IK is blended with the
+## accumulated joint angles by `arm_fk_weight`.
+func _apply_accumulated_arms(total: PoseDelta, body_xf: Transform3D) -> void:
 	var left_shoulder: Vector3 = body_xf * Vector3(-SHOULDER_SIDE_OFFSET, TORSO_TO_SHOULDER_Y, 0.0)
 	var right_shoulder: Vector3 = body_xf * Vector3(SHOULDER_SIDE_OFFSET, TORSO_TO_SHOULDER_Y, 0.0)
 	var left_pole: Vector3 = body_xf.basis * Vector3(-0.65, -0.35, 0.72)
@@ -1030,207 +1620,100 @@ func _apply_weapon_and_arm_poses(
 		if _muzzle_flash.visible:
 			_muzzle_flash.position = Vector3(0.0, 0.048, -0.68 if _is_long_gun() else -0.22)
 
-	# 1) Special states without weapon aiming (climbing, incapacitated, dead, seated driving)
-	if climb > 0.0:
-		_apply_climb_arm_poses(body_xf, left_shoulder, right_shoulder, climb)
-		return
-	if is_incap or dead_w > 0.0:
-		_apply_collapsed_arm_poses(body_xf, left_shoulder, right_shoulder, is_incap, dead_w)
-		return
-
-	# 2) Active armed pose with 2-bone IK holding the weapon
-	if _weapon_visible and _weapon != null:
-		var weapon_xf: Transform3D = _compute_weapon_transform(
-			body_xf, seated_w, crouch_w, walk_w, stride_scale, aim_w
-		)
-		_weapon.transform = weapon_xf
-		var right_hand_target: Vector3 = weapon_xf.origin
-		_solve_two_bone_limb(
-			_right_arm_pivot, _right_forearm_pivot,
-			right_shoulder, right_hand_target,
-			UPPER_ARM_LENGTH, FOREARM_LENGTH, right_pole, false
-		)
-		_align_hand_to_weapon(_right_arm_pivot, _right_forearm_pivot, _right_hand_pivot, weapon_xf)
-
-		if _is_long_gun() or aim_w > 0.35 or _reloading:
-			var support_local: Vector3 = _compute_support_hand_local_offset()
-			var left_hand_target: Vector3 = weapon_xf * support_local
-			_solve_two_bone_limb(
-				_left_arm_pivot, _left_forearm_pivot,
-				left_shoulder, left_hand_target,
-				UPPER_ARM_LENGTH, FOREARM_LENGTH, left_pole, false
-			)
-			_align_hand_to_weapon(_left_arm_pivot, _left_forearm_pivot, _left_hand_pivot, weapon_xf)
-		elif _is_driver and seated_w > 0.5:
-			var wheel_left: Vector3 = Vector3(-0.17, 0.19, -0.40)
-			_solve_two_bone_limb(
-				_left_arm_pivot, _left_forearm_pivot,
-				left_shoulder, wheel_left,
-				UPPER_ARM_LENGTH, FOREARM_LENGTH, left_pole, false
-			)
-			_left_hand_pivot.rotation = Vector3.ZERO
-		else:
-			_apply_single_relaxed_arm(_left_arm_pivot, _left_forearm_pivot, _left_hand_pivot, body_xf, left_shoulder, -1, walk_w, stride_scale, seated_w, is_wounded)
-		return
-
-	# 3) Unarmed driver gripping the steering wheel
-	if _is_driver and seated_w > 0.5:
-		var wheel_left: Vector3 = Vector3(-0.17, 0.19, -0.40)
-		var wheel_right: Vector3 = Vector3(0.17, 0.19, -0.40)
-		_solve_two_bone_limb(
-			_left_arm_pivot, _left_forearm_pivot, left_shoulder, wheel_left,
-			UPPER_ARM_LENGTH, FOREARM_LENGTH, left_pole, false
-		)
-		_solve_two_bone_limb(
-			_right_arm_pivot, _right_forearm_pivot, right_shoulder, wheel_right,
-			UPPER_ARM_LENGTH, FOREARM_LENGTH, right_pole, false
-		)
-		_left_hand_pivot.rotation = Vector3.ZERO
-		_right_hand_pivot.rotation = Vector3.ZERO
-		return
-
-	# 4) Unarmed standing / walking / seated passenger / wounded
-	_apply_single_relaxed_arm(_left_arm_pivot, _left_forearm_pivot, _left_hand_pivot, body_xf, left_shoulder, -1, walk_w, stride_scale, seated_w, is_wounded)
-	_apply_single_relaxed_arm(_right_arm_pivot, _right_forearm_pivot, _right_hand_pivot, body_xf, right_shoulder, 1, walk_w, stride_scale, seated_w, is_wounded)
-
-
-func _apply_climb_arm_poses(
-		body_xf: Transform3D,
-		left_shoulder: Vector3,
-		right_shoulder: Vector3,
-		climb: float
-) -> void:
-	# Explicit positive X upper-arm pitch (> 0.5 rad) to brace forward onto sill/hood.
-	var l_arm_x: float = lerpf(0.25, 1.32 if _climb_style != "hood_vault" else 1.15, climb)
-	var r_arm_x: float = lerpf(0.25, 1.18 if _climb_style != "hood_vault" else 0.85, climb)
-	var l_elbow_x: float = lerpf(0.20, 0.82 if _climb_style != "hood_vault" else 0.45, climb)
-	var r_elbow_x: float = lerpf(0.20, 0.90 if _climb_style != "hood_vault" else 1.05, climb)
-
-	_left_arm_pivot.transform = Transform3D(Basis.from_euler(Vector3(l_arm_x, 0.0, -0.22 * climb)), left_shoulder)
-	_left_forearm_pivot.rotation = Vector3(l_elbow_x, 0.0, 0.0)
-	_left_hand_pivot.rotation = Vector3.ZERO
-
-	_right_arm_pivot.transform = Transform3D(Basis.from_euler(Vector3(r_arm_x, 0.0, 0.22 * climb)), right_shoulder)
-	_right_forearm_pivot.rotation = Vector3(r_elbow_x, 0.0, 0.0)
-	_right_hand_pivot.rotation = Vector3.ZERO
-
-	if _weapon_visible and _weapon != null:
-		var right_hand_pos: Vector3 = _right_arm_pivot.transform * (_right_forearm_pivot.transform * _right_hand_pivot.position)
-		_weapon.transform = Transform3D(body_xf.basis * Basis.from_euler(Vector3(-0.35, 0.45, 0.15)), right_hand_pos)
-
-
-func _apply_collapsed_arm_poses(
-		body_xf: Transform3D,
-		left_shoulder: Vector3,
-		right_shoulder: Vector3,
-		is_incap: bool,
-		dead_w: float
-) -> void:
-	var l_euler: Vector3 = Vector3(0.45, 0.0, 0.14) if is_incap else Vector3(0.55 * dead_w, 0.0, -0.45 * dead_w)
-	var r_euler: Vector3 = Vector3(0.38, 0.0, -0.14) if is_incap else Vector3(0.22 * dead_w, 0.0, 0.38 * dead_w)
-	var l_elbow: float = 0.55 if is_incap else 0.42 * dead_w
-	var r_elbow: float = 0.65 if is_incap else 0.35 * dead_w
-
-	_left_arm_pivot.transform = Transform3D(body_xf.basis * Basis.from_euler(l_euler), left_shoulder)
-	_left_forearm_pivot.rotation = Vector3(l_elbow, 0.0, 0.0)
-	_left_hand_pivot.rotation = Vector3.ZERO
-
-	_right_arm_pivot.transform = Transform3D(body_xf.basis * Basis.from_euler(r_euler), right_shoulder)
-	_right_forearm_pivot.rotation = Vector3(r_elbow, 0.0, 0.0)
-	_right_hand_pivot.rotation = Vector3.ZERO
-
-	if _weapon_visible and _weapon != null:
-		var hand_local: Vector3 = _right_arm_pivot.transform * (_right_forearm_pivot.transform * _right_hand_pivot.position)
-		_weapon.transform = Transform3D(body_xf.basis * Basis.from_euler(Vector3(-0.55, 0.35, 0.25)), hand_local)
-
-
-func _apply_single_relaxed_arm(
-		arm_pivot: Node3D,
-		forearm_pivot: Node3D,
-		hand_pivot: Node3D,
-		body_xf: Transform3D,
-		shoulder_pos: Vector3,
-		side: int,
-		walk_w: float,
-		stride_scale: float,
-		seated_w: float,
-		is_wounded: bool
-) -> void:
-	var arm_x: float = 0.04
-	var arm_z: float = side * 0.09
-	var elbow_x: float = 0.22
-	if walk_w > 0.01:
-		var phase_offset: float = 0.0 if side < 0 else PI
-		# Arms counter-swing opposite the legs
-		var swing: float = -sin(_walk_phase + phase_offset)
-		arm_x = lerpf(arm_x, swing * 0.46 * stride_scale, walk_w)
-		elbow_x = lerpf(elbow_x, 0.24 + maxf(0.0, swing) * 0.42 * stride_scale, walk_w)
-	if seated_w > 0.01:
-		arm_x = lerpf(arm_x, 0.56, seated_w)
-		arm_z = lerpf(arm_z, side * -0.06, seated_w)
-		elbow_x = lerpf(elbow_x, 0.92, seated_w)
-	if is_wounded and side < 0 and seated_w < 0.3:
-		arm_x = 0.42
-		arm_z = 0.34
-		elbow_x = 1.25
-
-	arm_pivot.transform = Transform3D(body_xf.basis * Basis.from_euler(Vector3(arm_x, 0.0, arm_z)), shoulder_pos)
-	forearm_pivot.rotation = Vector3(elbow_x, 0.0, 0.0)
-	hand_pivot.rotation = Vector3.ZERO
-
-
-func _compute_weapon_transform(
-		body_xf: Transform3D,
-		seated_w: float,
-		_crouch_w: float,
-		walk_w: float,
-		stride_scale: float,
-		aim_w: float
-) -> Transform3D:
+	var fk_weight: float = clampf(total.arm_fk_weight, 0.0, 1.0)
 	var long_gun: bool = _is_long_gun()
-	var walk_bob_y: float = sin(_walk_phase * 2.0) * 0.014 * stride_scale * walk_w
-	var walk_sway_x: float = cos(_walk_phase) * 0.016 * stride_scale * walk_w
 
-	# Ready pose (chest carry for long gun, low-ready right hand for handgun)
-	var ready_offset: Vector3 = Vector3(0.09 + walk_sway_x, 0.14 + walk_bob_y, -0.23) if long_gun \
-		else Vector3(0.18 + walk_sway_x, 0.10 + walk_bob_y, -0.23)
+	# The ready (non-aimed) weapon placement, which the aim layer's delta is
+	# added to.
+	var ready_offset: Vector3 = Vector3(0.09, 0.14, -0.23) if long_gun else Vector3(0.18, 0.10, -0.23)
 	var ready_euler: Vector3 = Vector3(-0.34, 0.58, 0.08) if long_gun else Vector3(-0.55, 0.08, 0.0)
-
-	if seated_w > 0.4:
+	if _seated_blend > 0.4:
 		ready_offset = Vector3(0.07, 0.14, -0.24) if long_gun else Vector3(0.14, 0.10, -0.24)
 		ready_euler = Vector3(0.35, 0.25, 0.0) if long_gun else Vector3(-0.20, 0.12, 0.0)
-
-	# Aim pose
-	var aim_offset: Vector3 = Vector3(0.115, 0.285, -0.275) if long_gun else Vector3(0.045, 0.275, -0.44)
-	var aim_euler: Vector3 = Vector3(_recoil_impulse * 0.14, 0.02, 0.0) if long_gun \
-		else Vector3(_recoil_impulse * 0.22, 0.0, 0.0)
-	aim_offset.z += _recoil_impulse * 0.035
-
-	if seated_w > 0.4 and aim_w > 0.05:
-		var lean_sign: float = _seated_aim_side_sign()
-		aim_offset = Vector3(0.08 + lean_sign * 0.06, 0.27, -0.32)
-		aim_euler = Vector3(_recoil_impulse * 0.14, lean_sign * 0.48, 0.0)
-
 	if _reloading or _actor_state == 3:
 		var reload_cycle: float = sin(_reload_phase * TAU)
 		ready_offset = Vector3(0.05, 0.17, -0.26)
 		ready_euler = Vector3(-0.22, 0.72, -0.35 + reload_cycle * 0.08)
-		aim_w = 0.0
 
-	var local_offset: Vector3 = ready_offset.lerp(aim_offset, aim_w)
-	var local_euler: Vector3 = ready_euler.lerp(aim_euler, aim_w)
-
+	var local_offset: Vector3 = ready_offset + total.weapon_offset
+	var local_euler: Vector3 = ready_euler + total.weapon_euler
 	var weapon_pos: Vector3 = body_xf * local_offset
 	var weapon_basis: Basis = body_xf.basis * Basis.from_euler(local_euler)
-	if aim_w > 0.25 and _has_aim_target and seated_w < 0.4 and is_inside_tree():
+
+	# Aim pitch toward the recorded target. Only the pitch is solved; the yaw is
+	# owned by the actor's root, which is reported as a measurement.
+	if total.weapon_aim_weight > 0.25 and _has_aim_target and _seated_blend < 0.4 and is_inside_tree():
 		var target_local: Vector3 = to_local(_aim_world_position)
 		var aim_vec: Vector3 = target_local - weapon_pos
 		if aim_vec.length_squared() > 0.04:
 			var horiz: float = Vector2(aim_vec.x, aim_vec.z).length()
 			var pitch: float = clampf(atan2(aim_vec.y, horiz), -0.65, 0.65)
-			weapon_basis = body_xf.basis * Basis.from_euler(Vector3(pitch + _recoil_impulse * 0.14, 0.02, 0.0))
+			weapon_basis = body_xf.basis * Basis.from_euler(
+				Vector3(pitch, 0.02, 0.0) + Vector3(total.weapon_euler.x, 0.0, 0.0)
+			)
 
-	return Transform3D(weapon_basis, weapon_pos)
+	var weapon_xf: Transform3D = Transform3D(weapon_basis, weapon_pos)
+
+	# --- Right arm ---
+	var right_ik_active: bool = _weapon_visible and _weapon != null and fk_weight < 0.999
+	if right_ik_active:
+		_solve_two_bone_limb(
+			_right_arm_pivot, _right_forearm_pivot,
+			right_shoulder, weapon_xf.origin,
+			UPPER_ARM_LENGTH, FOREARM_LENGTH, right_pole, false
+		)
+		_align_hand_to_weapon(_right_arm_pivot, _right_forearm_pivot, _right_hand_pivot, weapon_xf)
+	else:
+		_right_arm_pivot.transform = Transform3D(
+			body_xf.basis * Basis.from_euler(total.arm_euler[1]), right_shoulder
+		)
+		_right_forearm_pivot.rotation = total.forearm_euler[1]
+		_right_hand_pivot.rotation = total.hand_euler[1]
+
+	# --- Left arm ---
+	var support_weight: float = clampf(total.support_grip_weight, 0.0, 1.0)
+	var wheel_weight: float = clampf(total.wheel_grip_weight, 0.0, 1.0)
+	var relaxed_weight: float = clampf(total.left_relaxed_weight, 0.0, 1.0)
+
+	var left_target: Vector3 = left_shoulder + body_xf.basis * Vector3(-0.05, -0.45, -0.08)
+	var use_ik: bool = false
+	if _weapon_visible and _weapon != null and (long_gun or support_weight > 0.35):
+		left_target = weapon_xf * _compute_support_hand_local_offset()
+		use_ik = true
+	elif wheel_weight > 0.5:
+		left_target = Vector3(-0.17, 0.19, -0.40)
+		use_ik = true
+
+	if use_ik and fk_weight < 0.999:
+		_solve_two_bone_limb(
+			_left_arm_pivot, _left_forearm_pivot,
+			left_shoulder, left_target,
+			UPPER_ARM_LENGTH, FOREARM_LENGTH, left_pole, false
+		)
+		if _weapon_visible and _weapon != null and (long_gun or support_weight > 0.35):
+			_align_hand_to_weapon(_left_arm_pivot, _left_forearm_pivot, _left_hand_pivot, weapon_xf)
+		else:
+			_left_hand_pivot.rotation = Vector3.ZERO
+	else:
+		_left_arm_pivot.transform = Transform3D(
+			body_xf.basis * Basis.from_euler(total.arm_euler[0]), left_shoulder
+		)
+		_left_forearm_pivot.rotation = total.forearm_euler[0]
+		_left_hand_pivot.rotation = total.hand_euler[0]
+
+	# --- Weapon ---
+	if _weapon != null and _weapon_visible:
+		if fk_weight > 0.5:
+			# Collapsed/climbing: the weapon follows the right hand rather than
+			# driving it.
+			var hand_local: Vector3 = _right_arm_pivot.transform * (
+				_right_forearm_pivot.transform * _right_hand_pivot.position
+			)
+			_weapon.transform = Transform3D(
+				body_xf.basis * Basis.from_euler(Vector3(-0.55, 0.35, 0.25)), hand_local
+			)
+		else:
+			_weapon.transform = weapon_xf
 
 
 func _compute_support_hand_local_offset() -> Vector3:

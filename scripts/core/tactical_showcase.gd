@@ -85,6 +85,9 @@ const DOWNED_MESSAGE: String = "You are unconscious. The record documents that y
 const RECOVERED_MESSAGE: String = "You regain consciousness, as the record documents. The encounter continues from the simulated state."
 
 var selected_actor: Actor = null
+## Direction of the player's most recent shot, in WORLD space. Presentation
+## only: it selects the direction-aware death fall of whatever it strikes.
+var _last_player_shot_direction: Vector3 = Vector3.ZERO
 var target_actor: Actor = null
 var tactical_run: TacticalRunState = null
 var after_action_report: Dictionary = {}
@@ -434,6 +437,7 @@ func fire(camera: Camera3D) -> void:
 	var origin: Vector3 = camera.global_position
 	SoundEffects.play_gunshot(origin, _weapon.weapon)
 	var direction: Vector3 = _weapon.apply_spread(-camera.global_transform.basis.z)
+	_last_player_shot_direction = direction
 	player_shots_fired += 1
 	var result: LiveShotResult = ShotResolver.resolve(
 		camera.get_world_3d(), origin, direction, _weapon.weapon, _player_exclusions()
@@ -459,7 +463,9 @@ func _apply_player_damage(actor: Actor, damage: float, hit_location: String) -> 
 		return
 	var actor_instance_id: int = actor.get_instance_id()
 	_pending_player_action_causes[actor_instance_id] = "player gunfire to %s" % hit_location
-	actor.take_damage(damage, hit_location)
+	# The impulse direction is presentation only: it selects the death fall's
+	# direction and is never read by any simulation value.
+	actor.take_damage(damage, hit_location, {}, _last_player_shot_direction)
 	_pending_player_action_causes.erase(actor_instance_id)
 
 

@@ -842,7 +842,8 @@ func _fire_modeled_round(
 		result.target_actor.take_damage(
 			result.damage * damage_scale,
 			result.hit_location,
-			_authored_wound_for(result.target_actor, authored_wounds)
+			_authored_wound_for(result.target_actor, authored_wounds),
+			direction
 		)
 	return {"fired": true, "hit": result.hit_success}
 
