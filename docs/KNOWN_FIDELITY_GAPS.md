@@ -136,10 +136,12 @@ already labelled an explicit persistence estimate on the affected events.
 **Location:** `data/timelines/miami_shootout_relative.tres:82`
 (`phase_1_matix_incapacitated`, T:61.0) and `:230`
 (`phase_2_matix_regains_consciousness`, T:70.0); playback scale at
-`scripts/core/historical_scenario_director.gd:15` (`DEFAULT_TIMELINE_SPEED = 6.0`).
+`scripts/core/historical_scenario_director.gd` (`DEFAULT_TIMELINE_SPEED`).
 
-**Defect:** the modelled unconscious window is 9 timeline seconds, which is **1.5 real
-seconds** at the director's default 6x playback. Matix is also `INCAPACITATED` rather
+**Defect:** the modelled unconscious window is 9 timeline seconds, which is now also
+**9 real seconds** at the director's default 1x playback. (Under the former 6x default
+this appeared as 1.5 real seconds; that figure was a playback-rate artifact and the
+historical schedule was not changed.) Matix is also `INCAPACITATED` rather
 than modelled with a graded impairment.
 
 **Contradicting source:** ANDERSON, on Matix's head wound F and neck/chest wound B:
@@ -626,7 +628,7 @@ confirms this directly: `health=100.0` at the forearm wound, at the incapacitati
 at the recovery. The gap 10 tripwire assertion is untouched.
 
 **Gap 5 (Matix's 9-second unconscious window):** unchanged. The window is still T:61 to
-T:70 on the timeline, which is 1.5 real seconds at the director's default 6x playback,
+T:70 on the timeline, which is 9 real seconds at the director's default 1x playback,
 against Anderson's "for the next minute". The recoverable-incapacitation slice makes the
 window survivable for a player actor; it does not lengthen it. The T:61 and T:70
 timestamps are deliberately unmodified.

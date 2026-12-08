@@ -211,7 +211,16 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_sce
 	if target_actor == null:
 		return false
 	tactical_run = TacticalRunState.new()
-	if not tactical_run.begin(selected_actor.profile):
+	## The run timeout is derived from the source timeline's own duration so it
+	## can never collide with the record's endpoint. At the 1x default playback
+	## rate the historical and real clocks coincide, so a flat timeout equal to
+	## `duration_seconds` would cross in the same tick as the endpoint and give
+	## a divergent post-record run no room at all. See
+	## `TacticalRunState.derive_timeout_seconds`.
+	if not tactical_run.begin(
+		selected_actor.profile,
+		TacticalRunState.derive_timeout_seconds(_load_source_timeline())
+	):
 		tactical_run = null
 		return false
 	_last_logged_position = selected_actor.global_position
@@ -257,6 +266,14 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_sce
 	if historical_scenario_enabled:
 		_record("MODE: evidence-guided historical scenario. Historical beats guide non-player actors; player actions can diverge from the record.")
 	return true
+
+
+## Loads the source-labeled timeline the run is bound by.
+##
+## Used only to derive the run timeout from the record's real duration. The
+## director loads the same resource for its beats, so this reads no new state.
+func _load_source_timeline() -> TimelineData:
+	return load(HistoricalScenarioDirectorScript.DEFAULT_TIMELINE_PATH) as TimelineData
 
 
 func configure_player(controller: FirstPersonController) -> void:

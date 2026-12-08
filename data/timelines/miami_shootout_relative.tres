@@ -15,7 +15,7 @@ source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), narrative and ballistics summary; W. French Anderson chronology, Phase I"
 timestamp_confidence = 0
 disputed = true
-source_note = "SOURCED: Anderson reconstructs 13 rounds from the car; the FBI ballistics account attributes 40 Mini-14 rounds to Platt overall. MODELED: seven shots, a 16.98-timeline-second pause, then six shots with uneven 2.88-5.76-timeline-second intervals. At the director's default 6x playback, that is 0.48-0.96 seconds between shots and a 2.83-second pause; no source provides individual shot timestamps."
+source_note = "SOURCED: Anderson reconstructs 13 rounds from the car; the FBI ballistics account attributes 40 Mini-14 rounds to Platt overall. MODELED: seven shots, a 16.98-timeline-second pause, then six shots with uneven 2.88-5.76-timeline-second intervals. At the director's default 1x playback, historical and real seconds coincide, so those intervals are also the real seconds between shots; no source provides individual shot timestamps."
 parameters = {"shot_offsets_seconds": [0.0, 2.88, 6.36, 10.32, 14.52, 19.26, 24.72, 41.7, 44.88, 48.72, 53.28, 58.32, 64.08]}
 
 [sub_resource type="Resource" id="TimelineEvent_ManauzziWounded"]
@@ -246,7 +246,7 @@ sequence = 16
 description = "Matix slowly crawls out through the modeled driver-side route, starting 10 timeline seconds after Platt's T:65 exit begins. The delay, route, and 0.55 movement-speed multiplier are modeled; Matix remains inactive until the later approach to Grogan and Dove's Buick."
 source_account = "Anderson chronology synthesis; FBI incident report; Firearms News"
 source_reference = "W. French Anderson chronology, Matix escape account; FBI Shooting Incident (June 5, 1986), escape narrative; docs/RESEARCH_provenance_addendum.md"
-source_note = "MODELED: Matix begins his exit 10 timeline seconds after Platt's T:65 exit event (about 1.67 seconds later at 6x playback) and moves at 0.55x actor speed. DISPUTED: this driver-side route conflicts with Firearms News' passenger-side account. No source provides Matix's exit timestamp."
+source_note = "MODELED: Matix begins his exit 10 timeline seconds after Platt's T:65 exit event (also 10 real seconds later at the default 1x playback) and moves at 0.55x actor speed. DISPUTED: this driver-side route conflicts with Firearms News' passenger-side account. No source provides Matix's exit timestamp."
 timestamp_confidence = 2
 disputed = true
 parameters = {"position": Vector3(8.3, 0, -25.3), "waypoints": [Vector3(9.18, 0, -22.45), Vector3(9.18, 2, -22.45), Vector3(8.3, 2, -22.65), Vector3(8.3, 2, -25.3), Vector3(8.3, 0, -25.3)], "face_travel_direction": true, "movement_style": "crawl", "movement_speed_multiplier": 0.55}

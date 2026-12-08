@@ -12,7 +12,20 @@ signal beat_resolved(event: TimelineEvent, result: String, detail: String)
 signal scenario_completed
 
 const DEFAULT_TIMELINE_PATH: String = "res://data/timelines/miami_shootout_relative.tres"
-const DEFAULT_TIMELINE_SPEED: float = 6.0
+## The default playback rate, in historical seconds per real second.
+##
+## 1x is the only default. Historical seconds and real seconds coincide, so
+## the player (moved by `FirstPersonController._process` on the real delta)
+## and the director (which advances the world in historical time) share one
+## clock. At the former 6x default the player was 6x too slow relative to the
+## world and NPCs appeared to cross ground at roughly 14 m/s; at 1x NPCs move
+## at their actual walking pace and the ~300 s run matches the Miami Herald's
+## account of a gunfight lasting more than five minutes.
+##
+## This is a playback-rate correction only. The historical schedule -- event
+## timestamps, shot offsets, route waypoints, bleed timers and ballistics -- is
+## unchanged; only the wall-clock duration of a run changes.
+const DEFAULT_TIMELINE_SPEED: float = 1.0
 const MODELED_PLAYER_DAMAGE_SCALE: float = 0.2
 const FIRE_BEATS: Dictionary = {
 	"phase_1_opening_fire": {

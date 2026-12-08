@@ -12,6 +12,9 @@
 
 Use the console executable for automated checks. Run all applicable headless verifiers before finalizing changes:
 
+There are **16 required verifiers**. Every one of them must exit 0 before a change
+is finalized. They are listed below and in the per-verifier sections that follow.
+
 ```powershell
 $godot = 'E:\Video_Games\Godot_4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . res://scenes/title_menu_verifier.tscn
@@ -104,6 +107,23 @@ documented WOUNDED state is supplied by the authored timeline record rather than
 damage threshold. It is a scene, not a script. It MUST run as its own process: freed
 crash scenes contaminate later tests in the same process, so it cannot be folded into a
 multi-scene verifier. See gap 9 in `docs/KNOWN_FIDELITY_GAPS.md`.
+
+The playback rate verifier is also required. It asserts that 1x is the only default
+playback rate: that the director's `DEFAULT_TIMELINE_SPEED` is 1.0, that a director
+started the way production starts it (with the rate argument omitted) carries 1.0, that
+the historical replay's `playback_speed` default and reset are 1.0, and that historical
+elapsed equals real elapsed within a stated tolerance over a driven run. It also asserts
+player/world parity -- that over one real interval an NPC on the director clock covers
+ground at its authored walking speed -- that the derived run timeout exceeds the
+timeline endpoint, that a normal idle run finalizes at the endpoint strictly before the
+timeout, and that a divergent post-record run still terminates within the derived bound.
+Every property carries a NON-VACUITY control that re-runs the same assertion with 6x
+restored and requires it to fail. It is a scene, not a script, and it needs its own
+process because it builds and frees real actors and a real tactical showcase:
+
+```powershell
+& $godot --headless --path . res://scenes/playback_rate_verifier.tscn
+```
 
 For verification, capture output under the gitignored `verification/` directory,
 for example `... | Tee-Object -FilePath verification/<name>.log`. Keep ad hoc local
@@ -239,6 +259,14 @@ because it builds and frees the real crash blockout:
 ```bash
 "$godot" --headless --path . res://scenes/first_person_presence_verifier.tscn > verification/first_person_presence.log 2>&1
 echo "first_person_presence EXIT=$?"
+```
+
+The playback rate verifier is required, and is a scene. It needs its own process
+because it builds and frees real actors and a real tactical showcase:
+
+```bash
+"$godot" --headless --path . res://scenes/playback_rate_verifier.tscn > verification/playback_rate.log 2>&1
+echo "playback_rate EXIT=$?"
 ```
 
 If you need live output, use a pipe and read `PIPESTATUS`, not `$?` — after a pipeline `$?` is

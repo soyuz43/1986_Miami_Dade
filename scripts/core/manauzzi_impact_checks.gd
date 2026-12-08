@@ -587,7 +587,13 @@ func _run_idle_scenario(world_root: Node3D) -> Dictionary:
 			selected = actor
 	var director := HistoricalScenarioDirector.new()
 	world_root.add_child(director)
-	director.start(actors, selected, null, 6.0)
+	## PLAYBACK-RATE CORRECTION, not a behaviour change.
+	##
+	## The director's default rate is now 1x, so this starts at the shipped
+	## rate instead of an explicit 6.0. The loop below advances a fixed 0.25
+	## REAL delta, so it now covers 500 historical seconds instead of 3000 --
+	## still well past the timeline's 300 s endpoint, so the same beats resolve.
+	director.start(actors, selected, null, 1.0)
 	var guard: int = 0
 	while director.is_running and guard < 2000:
 		director.advance(0.25)

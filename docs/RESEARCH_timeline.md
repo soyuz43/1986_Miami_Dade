@@ -115,15 +115,20 @@ and Mireles. The FBI ballistics account attributes 40 Mini-14 rounds to Platt
 over the full encounter; it does not supply a shot-by-shot timing breakdown.
 The playable historical scenario therefore models the 13-round sequence as
 seven shots, a pause, and six more shots with uneven intervals across 64.08
-timeline seconds. At the director's default 6x playback, this appears as
-0.48-0.96 seconds between shots, a 2.83-second pause, and a total volley lasting
-10.68 seconds. Those offsets are deterministic animation choices, not
-historical timestamps. The broader Phase I remains approximately one minute,
+timeline seconds. At the director's default **1x** playback, historical seconds
+and real seconds coincide, so this appears as 2.88-5.76 seconds between shots, a
+16.98-second pause, and a total volley lasting 64.08 seconds. Those offsets are
+deterministic animation choices, not historical timestamps. (The former 6x
+default compressed these to 0.48-0.96 s gaps, a 2.83 s pause and a 10.68 s
+volley; that was a playback-rate artifact, and the historical schedule itself
+was never changed.) The broader Phase I remains approximately one minute,
 with Platt's exit beginning at T:65 to represent the estimated several-second
 transition after it. The playable reconstruction has Matix recover at T:70 and
 begin a slower crawl-out at T:75, ten timeline seconds after Platt's exit starts.
 That delay and 0.55 movement-speed multiplier are modeled, not sourced; at the
-director's default 6x playback, the crawl-out begins about 1.67 seconds later.
+director's default **1x** playback, the crawl-out begins 10 seconds later. (Under
+the former 6x default this appeared as about 1.67 seconds; that figure was a
+playback-rate artifact, not a change to the historical schedule.)
 
 Source:
 `https://holtz.org/Library/Social%20Science/History/Atomic%20Age/FBI%20Miami%201986%20shootout.htm`
