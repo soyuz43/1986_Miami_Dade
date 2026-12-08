@@ -514,6 +514,97 @@ ballistic-test data that the retrieved sources do not contain.
 
 ---
 
+## 15. The PLAYER-CONTROLLED short-circuit skipped documented recovery events
+
+**Location:** `scripts/core/historical_scenario_director.gd:457` (the selected-actor
+short-circuit in `_resolve_event`).
+
+**Defect (now fixed for authored recovery):** `_resolve_event` reported every event
+addressed to the selected actor as `PLAYER-CONTROLLED` and returned. That is correct for
+a movement, reload, weapon-transition or firing beat the player is responsible for, but
+it also swallowed `phase_2_matix_regains_consciousness`, which the record documents as an
+outcome rather than an action. A selected actor was therefore knocked unconscious by an
+authored wound and then never recovered, because the recovery event was skipped as
+PLAYER-CONTROLLED while the run finalized at the incapacitation. This was invisible to
+every existing verifier because none selected a role that the timeline incapacitates.
+
+**What changed:** a documented recovery now carries its own `authored_recovery` flag in
+the timeline, and the incapacitation event names its recovery through
+`authored_recovery_event`. The director applies an authored recovery to the selected
+actor through `_resolve_authored_recovery`, which requires the actor to be in the
+documented `INCAPACITATED` state and not `DEAD`. An actor who was never incapacitated --
+because the player prevented the documented attack -- is reported as a `SKIPPED`
+divergence rather than forced into `IDLE`. `authored_wound` is deliberately NOT reused:
+that path only ever moves an actor into an injured or terminal state.
+
+**What remains:** the general short-circuit is unchanged. Every non-recovery event
+addressed to the selected actor is still `PLAYER-CONTROLLED`. Only an event carrying
+`authored_recovery` bypasses it. A future slice that needs another record-authored
+outcome applied to a player actor must add its own explicit flag rather than widening
+this one.
+
+---
+
+## 16. Temporary unconsciousness still counts as neutralized
+
+**Location:** `scripts/core/tactical_showcase.gd` (`_is_neutralized`).
+
+**Defect:** `_is_neutralized` treats `DEAD` or `INCAPACITATED` as neutralized. An actor
+in a documented temporary incapacitation -- one the record says later regains
+consciousness -- is therefore already counted as neutralized for objective resolution,
+even though the run now correctly keeps simulating through the window.
+
+**Why deferred:** changing `_is_neutralized` alters objective resolution for every
+existing role flow and every existing verifier assertion about subject states. It is out
+of scope for the recoverable-incapacitation slice, which deliberately leaves
+`_is_neutralized` and `terminal_state_entered` semantics untouched. The consequence is
+that a temporarily unconscious subject can satisfy an opponent's neutralize condition
+while the record still documents him as a live participant.
+
+---
+
+## 17. A seated actor begins inside its own vehicle's collision volume
+
+**Location:** `scripts/core/first_person_controller.gd` (`move_actor` / `_can_occupy`),
+with `set_seated` in `scripts/actors/actor.gd`.
+
+**Defect:** `set_seated(false)` changes posture and body height only. Movement still runs
+through `move_actor` -> `_can_occupy`, a shape query against collision mask 1. A seated
+actor starts inside its own vehicle's collision volume, so walking out of a seat is
+blocked on BOTH sides by geometry. Measured in a headless probe: a seated subject at the
+driver seat took zero successful steps toward the driver side and zero toward the
+passenger side.
+
+**Why it matters:** this is broader than Matix's pinned driver door. The record documents
+the driver door as pinned by the adjacent vehicle, and the blockout does model that -- the
+gap between the subject vehicle and Manauzzi's Buick is 0.05 m against a 0.30 m agent
+capsule radius, and the driver-side standing point falls inside Manauzzi's footprint. But
+the current seat-walk is blocked by the actor's own vehicle, not by the pinned door, so
+the documented constraint is not what stops the player. Egress is therefore an
+unimplemented slice for every seated role, not only Matix.
+
+**Why deferred:** egress modeling is a separate slice. This slice deliberately does not
+change collision, posture, or traversal. Note that a seated actor reaching
+`ESCAPE_POSITION` is impossible without an authored egress route, so a subject role's
+escape objective is not completable on foot from a seat.
+
+---
+
+## 18. Gaps 2 and 5 remain unchanged by the recoverable-incapacitation slice
+
+**Gap 2 (authored wounds do not decrement health):** unchanged. An authored wound still
+sets state and bleed timer without touching `current_health`. The Matix-as-player probe
+confirms this directly: `health=100.0` at the forearm wound, at the incapacitation, and
+at the recovery. The gap 10 tripwire assertion is untouched.
+
+**Gap 5 (Matix's 9-second unconscious window):** unchanged. The window is still T:61 to
+T:70 on the timeline, which is 1.5 real seconds at the director's default 6x playback,
+against Anderson's "for the next minute". The recoverable-incapacitation slice makes the
+window survivable for a player actor; it does not lengthen it. The T:61 and T:70
+timestamps are deliberately unmodified.
+
+---
+
 The following remain deferred and are not addressed by this document or by the pass that
 created it: per-shot final sequence, paralysis as a distinct state, bullet fragments,
 delayed death, the tangential forehead wound, crash head trauma, and Orrantia's

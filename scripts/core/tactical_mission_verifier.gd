@@ -56,6 +56,8 @@ func _run() -> void:
 	await _test_documented_wound_survives_to_final_beat()
 	await _test_player_intervention_prevents_documented_wound()
 	await _test_player_casualty_requires_actual_hit()
+	await _test_matix_authored_recovery_survives_incapacitation()
+	await _test_non_authored_incapacitation_still_fails()
 	if _failures.is_empty():
 		print("VERIFY: PASS - tactical weapons, barriers, traversal, and mission flow are valid.")
 		get_tree().quit(0)
@@ -2369,6 +2371,150 @@ func _create_vehicle_at(parent: Node3D, vehicle_id: String, position: Vector3) -
 func _check(condition: bool, description: String) -> void:
 	if not condition:
 		_failures.append(description)
+
+
+## Selects Matix through `TacticalShowcase.start()` with the full roster and
+## drives the real `_process`, asserting that his documented temporary
+## incapacitation is survivable and that the documented recovery is applied.
+##
+## The record documents that Matix was knocked unconscious and later regained
+## consciousness. A player-controlled run must therefore not finalize at the
+## incapacitation, and the recovery beat must be APPLIED rather than
+## PLAYER-CONTROLLED.
+func _test_matix_authored_recovery_survives_incapacitation() -> void:
+	seed(1986)
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -22.0), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var mcneill: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var mireles: Actor = _create_actor("edmundo_mireles", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var hanlon: Actor = _create_actor("john_hanlon", Vector3(-8.2, 0.0, -20.5), mission_root)
+	var orrantia: Actor = _create_actor("gilbert_orrantia", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var risner: Actor = _create_actor("ronald_risner", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var actors: Array[Actor] = [
+		platt, matix, manauzzi, mcneill, mireles, grogan, dove, hanlon, orrantia, risner,
+	]
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var camera: Camera3D = Camera3D.new()
+	mission_root.add_child(camera)
+	var controller: FirstPersonController = FirstPersonController.new()
+	mission_root.add_child(controller)
+	controller.configure(matix, camera, Actor.STANDING_EYE_HEIGHT)
+	controller.set_active(true)
+	showcase.configure_player(controller)
+	showcase.configure_camera(camera)
+	_check(
+		showcase.start(mission_root, actors, matix, true),
+		"Matix-selected historical scenario starts with the full roster"
+	)
+	_check(showcase.selected_actor == matix, "Matix is the selected actor")
+	showcase.set_process(false)
+
+	var incapacitated_tick: int = -1
+	var recovered_tick: int = -1
+	var not_complete_while_down: bool = false
+	var input_locked_while_down: bool = false
+	var input_restored_after: bool = false
+	var downed_message_shown: bool = false
+	var fire_refused_while_down: bool = false
+	var tick: int = 0
+	while tick < 4000:
+		showcase._process(0.1)
+		tick += 1
+		if incapacitated_tick < 0 and matix.current_state == Actor.ActorState.INCAPACITATED:
+			incapacitated_tick = tick
+			not_complete_while_down = not showcase.is_complete
+			input_locked_while_down = controller.movement_locked
+			downed_message_shown = showcase.objective_message == TacticalShowcase.DOWNED_MESSAGE
+			var ammo_before: int = showcase._weapon.ammo
+			showcase.fire(camera)
+			fire_refused_while_down = showcase._weapon.ammo == ammo_before
+		if incapacitated_tick > 0 and recovered_tick < 0 \
+				and matix.current_state != Actor.ActorState.INCAPACITATED:
+			recovered_tick = tick
+			input_restored_after = not controller.movement_locked
+		if showcase.is_complete:
+			break
+
+	_check(incapacitated_tick > 0, "Matix-selected run reaches the authored incapacitation")
+	_check(not_complete_while_down, "run is NOT complete at the authored incapacitation")
+	_check(input_locked_while_down, "player input is disabled while the actor is down")
+	_check(fire_refused_while_down, "fire is refused while the actor is down")
+	_check(downed_message_shown, "downed objective message is presented while the actor is down")
+	_check(recovered_tick > incapacitated_tick, "Matix leaves INCAPACITATED after the authored recovery")
+	_check(input_restored_after, "player input is re-enabled after the documented recovery")
+
+	var recovery_result: String = ""
+	var incapacitation_result: String = ""
+	for beat: Dictionary in showcase._historical_director.beat_log:
+		if str(beat.get("event_id", "")) == "phase_2_matix_regains_consciousness":
+			recovery_result = str(beat.get("result", ""))
+		if str(beat.get("event_id", "")) == "phase_1_matix_incapacitated":
+			incapacitation_result = str(beat.get("result", ""))
+	_check(
+		recovery_result == "APPLIED",
+		"documented recovery beat is APPLIED for the selected actor (got '%s')" % recovery_result
+	)
+	_check(
+		incapacitation_result == "APPLIED",
+		"documented incapacitation beat is still APPLIED, not suppressed (got '%s')" % incapacitation_result
+	)
+	_check(
+		showcase.tactical_run.is_ended,
+		"Matix-selected run reaches a terminal result after the recovery"
+	)
+	print("VERIFY: MATIX RECOVERY - incapacitated_tick=%d; recovered_tick=%d; notCompleteWhileDown=%s; inputLockedWhileDown=%s; fireRefused=%s; inputRestored=%s; recoveryBeat=%s; outcome=%s" % [
+		incapacitated_tick,
+		recovered_tick,
+		str(not_complete_while_down),
+		str(input_locked_while_down),
+		str(fire_refused_while_down),
+		str(input_restored_after),
+		recovery_result,
+		showcase.tactical_run.get_outcome_name(),
+	])
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+## An incapacitation with no documented recovery must still end the run.
+##
+## The downed window exists only for an incapacitation the record documents as
+## temporary. This guards against the exception being widened into a general
+## "incapacitation is survivable" rule.
+func _test_non_authored_incapacitation_still_fails() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	_check(
+		showcase.start(mission_root, [selected, platt, matix], selected, true),
+		"non-authored incapacitation guard mission starts"
+	)
+	showcase.set_process(false)
+	selected.set_actor_state(Actor.ActorState.INCAPACITATED)
+	showcase._process(0.0)
+	_check(
+		showcase.tactical_run.is_ended,
+		"non-authored incapacitation still ends the tactical run"
+	)
+	_check(
+		showcase.tactical_run.outcome == TacticalRunState.RunOutcome.INCAPACITATED,
+		"non-authored incapacitation still records the terminal INCAPACITATED outcome"
+	)
+	_check(not showcase.downed_phase, "no downed phase is entered without a documented recovery")
+	mission_root.queue_free()
+	await get_tree().process_frame
 
 
 func _find_log_index(log: Array[String], fragment: String) -> int:

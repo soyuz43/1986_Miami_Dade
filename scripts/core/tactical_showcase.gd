@@ -78,6 +78,11 @@ const PASSENGER_SEAT_LOCAL_POSITION: Vector3 = Vector3(0.42, 0.62, -0.35)
 ## is suppressed. This governs sound only. The visual cover flash is gated
 ## separately by ScreenEffects.COVER_FLASH_MAX_DISTANCE, which is wider.
 const COVER_IMPACT_AUDIO_RADIUS: float = 18.0
+## Objective text shown while the selected actor is in a documented
+## temporary incapacitation. The recovery is authored from the record, so the
+## message attributes it to the record rather than to player agency.
+const DOWNED_MESSAGE: String = "You are unconscious. The record documents that you regain consciousness; this recovery is authored from the record, not a player action."
+const RECOVERED_MESSAGE: String = "You regain consciousness, as the record documents. The encounter continues from the simulated state."
 
 var selected_actor: Actor = null
 var target_actor: Actor = null
@@ -129,6 +134,14 @@ var historical_scenario_enabled: bool = false
 ## this is set. The run itself keeps simulating under counterfactual rules and
 ## remains bound by its own timeout.
 var post_record_phase: bool = false
+## True while the selected actor is in a documented temporary incapacitation
+## whose recovery event has not yet resolved.
+##
+## The record documents actors who were knocked unconscious and later
+## regained consciousness. During that window the run is not over: the
+## director keeps running toward the documented recovery, player input is
+## disabled, and the run stays bound by its own timeout.
+var downed_phase: bool = false
 ## Every actor in the run, retained so the post-record phase can keep
 ## advancing non-player simulation after the director stops.
 ##
@@ -281,6 +294,7 @@ func clear_scene_objects() -> void:
 	_companion_platt = null
 	_suppression_target = null
 	post_record_phase = false
+	downed_phase = false
 	_run_actors.clear()
 	player_shots_fired = 0
 	player_hits_landed = 0
@@ -331,11 +345,19 @@ func _process(delta: float) -> void:
 		)
 	if selected_actor.current_state == Actor.ActorState.INCAPACITATED \
 			or selected_actor.current_state == Actor.ActorState.DEAD:
-		_fail(
-			"%s was incapacitated and the modeled tactical run ended." % _actor_name(selected_actor),
-			TacticalRunState.RunOutcome.INCAPACITATED
-		)
-		return
+		## Death is always terminal. A documented temporary incapacitation is
+		## not: if the record supplies a recovery event that has not yet
+		## resolved, the actor is downed rather than finished, and the run
+		## continues toward the documented return to consciousness.
+		if selected_actor.current_state == Actor.ActorState.DEAD \
+				or not _has_pending_authored_recovery():
+			_fail(
+				"%s was incapacitated and the modeled tactical run ended." % _actor_name(selected_actor),
+				TacticalRunState.RunOutcome.INCAPACITATED
+			)
+			return
+		if not downed_phase:
+			_enter_downed_phase()
 	if tactical_run != null and tactical_run.advance(delta):
 		_fail(
 			"The tactical run reached its %.0f-second timeout." % tactical_run.timeout_seconds,
@@ -354,6 +376,8 @@ func record_movement(position: Vector3) -> void:
 
 func fire(camera: Camera3D) -> void:
 	if selected_actor == null or camera == null or is_complete:
+		return
+	if downed_phase:
 		return
 	if _weapon.weapon == null:
 		if _is_unarmed() and _is_disarmed_by_crash():
@@ -404,6 +428,8 @@ func reload() -> void:
 	if selected_actor == null or _weapon.weapon == null:
 		_record("RELOAD DENIED: no weapon equipped.")
 		return
+	if downed_phase:
+		return
 	if _weapon.start_reload():
 		_record("RELOAD: %s (%.1fs)." % [_weapon_name(), _weapon.reload_remaining])
 	else:
@@ -411,6 +437,8 @@ func reload() -> void:
 
 
 func request_vault() -> bool:
+	if downed_phase:
+		return false
 	if _vaulting or selected_actor == null or objective_phase != ObjectivePhase.HOOD:
 		return false
 	if selected_actor.global_position.distance_to(VAULT_START_POSITION) > 2.6:
@@ -731,6 +759,14 @@ func _on_historical_beat_resolved(event: TimelineEvent, result: String, detail: 
 	var confidence_marker: String = " [ESTIMATED TIME]" if event.timestamp_confidence == TimelineEvent.TimestampConfidence.LOW else ""
 	var dispute_marker: String = " [DISPUTED]" if event.disputed else ""
 	var source_marker: String = event.source_account if not event.source_account.is_empty() else "source not recorded"
+	## Leave the downed window when the selected actor's documented recovery
+	## resolves. An APPLIED recovery restores input; a SKIPPED one means the
+	## documented return to consciousness cannot happen, so the run finalizes
+	## through the ordinary incapacitation path on the next tick.
+	if downed_phase and selected_actor != null \
+			and event.actor_id == selected_actor.profile.actor_id \
+			and bool(event.parameters.get("authored_recovery", false)):
+		_exit_downed_phase(result == "APPLIED")
 	if result in ["SKIPPED", "DIVERGED"]:
 		historical_divergence_detected.emit(
 			event.timestamp_seconds,
@@ -1290,11 +1326,13 @@ func _check_opponents_down() -> void:
 
 
 func _fail(
-		message: String,
-		outcome: TacticalRunState.RunOutcome = TacticalRunState.RunOutcome.FAILED
+	message: String,
+	outcome: TacticalRunState.RunOutcome = TacticalRunState.RunOutcome.FAILED
 ) -> void:
 	if is_complete or objective_phase == ObjectivePhase.FAILED:
 		return
+	if downed_phase:
+		_exit_downed_phase(false)
 	_cancel_player_traversal()
 	_cancel_companion_traversal()
 	if _historical_director != null:
@@ -1461,3 +1499,56 @@ func _actor_name(actor: Actor) -> String:
 	if actor.profile != null and not actor.profile.display_name.is_empty():
 		return actor.profile.display_name
 	return actor.name
+## Whether the record supplies a recovery for the selected actor's current
+## incapacitation.
+##
+## Only a documented recovery keeps a run alive through an incapacitation.
+## An incapacitation with no recovery in the record -- or one whose recovery
+## has already been skipped -- remains terminal, exactly as before.
+func _has_pending_authored_recovery() -> bool:
+	if _historical_director == null or selected_actor == null:
+		return false
+	return _historical_director.has_pending_authored_recovery(selected_actor)
+
+
+## Enter the documented-unconsciousness window.
+##
+## The actor is incapacitated, so player agency is suspended: movement, fire,
+## and reload are refused for as long as the actor is down. The outcome is
+## authored from the record rather than produced by the player, so the message
+## says so.
+func _enter_downed_phase() -> void:
+	downed_phase = true
+	_cancel_player_traversal()
+	_set_player_input_enabled(false)
+	objective_message = DOWNED_MESSAGE
+	_record("DOWNED: %s" % DOWNED_MESSAGE)
+
+
+## Leave the documented-unconsciousness window.
+##
+## Called when the documented recovery is applied, or when the actor dies
+## while down. Input is restored only for an actor who actually recovered.
+func _exit_downed_phase(restored: bool) -> void:
+	if not downed_phase:
+		return
+	downed_phase = false
+	_set_player_input_enabled(true)
+	if restored:
+		objective_message = RECOVERED_MESSAGE
+		_record("RECOVERED: %s" % RECOVERED_MESSAGE)
+
+
+## Enable or disable the player's ability to act.
+##
+## Measured, not assumed: `FirstPersonController.move_actor`, `fire`, and
+## `reload` all ran freely while the selected actor was INCAPACITATED, so the
+## downed window has to refuse them explicitly.
+func _set_player_input_enabled(enabled: bool) -> void:
+	if _player_controller != null:
+		_player_controller.set_movement_locked(not enabled)
+
+
+## Whether player input is currently refused because the actor is down.
+func is_player_input_locked() -> bool:
+	return downed_phase

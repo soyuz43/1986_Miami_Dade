@@ -86,7 +86,7 @@ source_account = "W. French Anderson chronology (analytical reconstruction); LMG
 source_reference = "W. French Anderson chronology, Phase I, Matix wounds F and B (analytical); https://holtz.org/Library/Social%20Science/History/Atomic%20Age/FBI%20Miami%201986%20shootout.htm; https://lmgfl.com/300-seconds-of-hell/"
 source_note = "ANALYTICAL, NOT PRIMARY: Anderson attributes Matix's head wound F and right neck/chest wound B to McNeill's revolver shots 5 and 6, and writes that the head hit 'most probably knocked Matix instantly unconscious'; his language is explicitly reconstructive ('is believed to have caused', 'Dr. Anderson believes it most probably', 'Dr. Anderson speculates'). LMGFL states without hedging that 'McNeill then shot Matix in the head and neck'. The FBI incident report (Parts 1-4 of 4) does NOT contain this statement: a search of all four parts for Matix head/neck/unconscious/incapacitated narrative returns no such passage, and the only 'unconscious' in Part 1 refers to Mireles. The FBI states only that the subjects 'were wounded while in the Monte Carlo'. The previous note cited the FBI incident report as the source for this attribution; that citation was wrong and is corrected here. MODELED: T:61 ordering offset. This authored state requires the McNeill firing beat."
 timestamp_confidence = 2
-parameters = {"state": "INCAPACITATED", "authored_wound": true, "requires_beat": "phase_1_mcneill_hood_fire"}
+parameters = {"state": "INCAPACITATED", "authored_wound": true, "requires_beat": "phase_1_mcneill_hood_fire", "authored_recovery_event": "phase_2_matix_regains_consciousness"}
 
 [sub_resource type="Resource" id="TimelineEvent_McNeighHoodFire"]
 script = ExtResource("2_timeline_event")
@@ -234,7 +234,7 @@ source_account = "FBI incident report; Anderson chronology synthesis"
 source_reference = "FBI Shooting Incident (June 5, 1986), escape narrative; W. French Anderson chronology, Matix escape account"
 timestamp_confidence = 2
 disputed = true
-parameters = {"state": "IDLE"}
+parameters = {"state": "IDLE", "authored_recovery": true}
 
 [sub_resource type="Resource" id="TimelineEvent_MatixExit"]
 script = ExtResource("2_timeline_event")
