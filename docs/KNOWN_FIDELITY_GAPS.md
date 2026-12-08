@@ -136,10 +136,12 @@ already labelled an explicit persistence estimate on the affected events.
 **Location:** `data/timelines/miami_shootout_relative.tres:82`
 (`phase_1_matix_incapacitated`, T:61.0) and `:230`
 (`phase_2_matix_regains_consciousness`, T:70.0); playback scale at
-`scripts/core/historical_scenario_director.gd:15` (`DEFAULT_TIMELINE_SPEED = 6.0`).
+`scripts/core/historical_scenario_director.gd` (`DEFAULT_TIMELINE_SPEED`).
 
-**Defect:** the modelled unconscious window is 9 timeline seconds, which is **1.5 real
-seconds** at the director's default 6x playback. Matix is also `INCAPACITATED` rather
+**Defect:** the modelled unconscious window is 9 timeline seconds, which is now also
+**9 real seconds** at the director's default 1x playback. (Under the former 6x default
+this appeared as 1.5 real seconds; that figure was a playback-rate artifact and the
+historical schedule was not changed.) Matix is also `INCAPACITATED` rather
 than modelled with a graded impairment.
 
 **Contradicting source:** ANDERSON, on Matix's head wound F and neck/chest wound B:
@@ -514,8 +516,180 @@ ballistic-test data that the retrieved sources do not contain.
 
 ---
 
+## 15. The PLAYER-CONTROLLED short-circuit skipped documented recovery events
+
+**Location:** `scripts/core/historical_scenario_director.gd:457` (the selected-actor
+short-circuit in `_resolve_event`).
+
+**Defect (now fixed for authored recovery):** `_resolve_event` reported every event
+addressed to the selected actor as `PLAYER-CONTROLLED` and returned. That is correct for
+a movement, reload, weapon-transition or firing beat the player is responsible for, but
+it also swallowed `phase_2_matix_regains_consciousness`, which the record documents as an
+outcome rather than an action. A selected actor was therefore knocked unconscious by an
+authored wound and then never recovered, because the recovery event was skipped as
+PLAYER-CONTROLLED while the run finalized at the incapacitation. This was invisible to
+every existing verifier because none selected a role that the timeline incapacitates.
+
+**What changed:** a documented recovery now carries its own `authored_recovery` flag in
+the timeline, and the incapacitation event names its recovery through
+`authored_recovery_event`. The director applies an authored recovery to the selected
+actor through `_resolve_authored_recovery`, which requires the actor to be in the
+documented `INCAPACITATED` state and not `DEAD`. An actor who was never incapacitated --
+because the player prevented the documented attack -- is reported as a `SKIPPED`
+divergence rather than forced into `IDLE`. `authored_wound` is deliberately NOT reused:
+that path only ever moves an actor into an injured or terminal state.
+
+**What remains:** the general short-circuit is unchanged. Every non-recovery event
+addressed to the selected actor is still `PLAYER-CONTROLLED`. Only an event carrying
+`authored_recovery` bypasses it. A future slice that needs another record-authored
+outcome applied to a player actor must add its own explicit flag rather than widening
+this one.
+
+---
+
+## 16. Temporary unconsciousness still counts as neutralized
+
+**Location:** `scripts/core/tactical_showcase.gd` (`_is_neutralized`).
+
+**Defect:** `_is_neutralized` treats `DEAD` or `INCAPACITATED` as neutralized. An actor
+in a documented temporary incapacitation -- one the record says later regains
+consciousness -- is therefore already counted as neutralized for objective resolution,
+even though the run now correctly keeps simulating through the window.
+
+**Why deferred:** changing `_is_neutralized` alters objective resolution for every
+existing role flow and every existing verifier assertion about subject states. It is out
+of scope for the recoverable-incapacitation slice, which deliberately leaves
+`_is_neutralized` and `terminal_state_entered` semantics untouched. The consequence is
+that a temporarily unconscious subject can satisfy an opponent's neutralize condition
+while the record still documents him as a live participant.
+
+---
+
+## 17. A seated actor begins inside its own vehicle's collision volume
+
+**Location:** `scripts/core/first_person_controller.gd` (`move_actor` / `_can_occupy`),
+with `set_seated` in `scripts/actors/actor.gd`.
+
+**Defect (now fixed):** `set_seated(false)` changed posture and body height only. Movement
+still ran through `move_actor` -> `_can_occupy`, a shape query against collision mask 1. A
+seated actor starts inside its own vehicle's collision volume, so walking out of a seat was
+blocked on BOTH sides by geometry. Measured in a headless probe: a seated subject at the
+driver seat took zero successful steps toward the driver side, the passenger side, the
+front and the rear.
+
+**What changed:** a seated actor's movement input is now routed to an authored egress
+transition (`scripts/core/seated_egress_transition.gd`) instead of an un-seat followed by a
+refused walk. The routes are authored data (`scripts/data/egress_route_registry.gd`,
+`scripts/data/egress_anchor.gd`) carrying an explicit evidence tier and a per-route
+availability flag.
+
+The transition is not a teleport and does not bypass collision. The actor is advanced
+along the authored waypoints in bounded steps and every step is validated with the same
+shape query the walking controller uses; a step that would place the capsule inside solid
+geometry is refused and the transition fails. The actor's own vehicle is deliberately NOT
+excluded from those queries, so the route cannot pass through the body it leaves.
+
+**What the record constrains, and how it is encoded:**
+
+- Matix's driver door is documented as PINNED. The route is authored and marked
+  unavailable, so the constraint is visible in data. Pushing toward the driver side
+  selects that route and is refused with the pinned reason; the actor does not move and
+  stays seated. This is a refusal by the record, not a collision accident.
+- Matix's exit route is DISPUTED. Source D (Firearms News) says he "bailed out of the
+  Monte Carlo on the passenger side"; the timeline's existing Anderson-based crawl uses
+  the driver-side window. The usable route is labelled DISPUTED and its note names both
+  accounts. Driver-side is NOT asserted as sourced.
+- Platt's exit is CORROBORATED as the passenger window. His existing authored flow uses a
+  scripted egress and is unchanged by this slice.
+- Every other occupied seat is MODELED: the record names the occupants and their
+  vehicles, not the side they exited.
+
+**Why the route crosses the vehicle's own roof:** the blockout vehicles are solid collision
+boxes with no door or window apertures, so there is no opening to walk through and the
+0.05 m subject/Cutlass gap cannot physically accommodate a person. The authored waypoints
+travel above the body's top face and set the actor down on ground measured to be free. For
+the subject vehicle that ground is BEHIND the car: the bottlebrush tree stands directly
+ahead of the nose, with its trunk front face flush with the front bumper, so the forward
+ground is occupied. The route shape is MODELED and labelled as such.
+
+**What remains:** the vehicles still have no modeled door or window geometry, so an egress
+route is an authored transition through an absent aperture rather than a walk through a
+modeled opening. The exterior anchor for the subject driver is the open ground behind the
+vehicle rather than the side the record names, because the blockout cannot represent the
+passenger-side gap at a walkable width. Both are blockout limitations, not record claims.
+
+---
+
+## 18. Gaps 2 and 5 remain unchanged by the recoverable-incapacitation slice
+
+**Gap 2 (authored wounds do not decrement health):** unchanged. An authored wound still
+sets state and bleed timer without touching `current_health`. The Matix-as-player probe
+confirms this directly: `health=100.0` at the forearm wound, at the incapacitation, and
+at the recovery. The gap 10 tripwire assertion is untouched.
+
+**Gap 5 (Matix's 9-second unconscious window):** unchanged. The window is still T:61 to
+T:70 on the timeline, which is 9 real seconds at the director's default 1x playback,
+against Anderson's "for the next minute". The recoverable-incapacitation slice makes the
+window survivable for a player actor; it does not lengthen it. The T:61 and T:70
+timestamps are deliberately unmodified.
+
+---
+
 The following remain deferred and are not addressed by this document or by the pass that
 created it: per-shot final sequence, paralysis as a distinct state, bullet fragments,
 delayed death, the tangential forehead wound, crash head trauma, and Orrantia's
 dashboard-fragment anatomy. Several are named in the "Limits" bullet of
 `docs/RESEARCH_timeline.md`.
+
+---
+
+## 19. Animation layer: what the procedural pose slice deferred
+
+The character animation layer (`scripts/actors/character_visual.gd`,
+`docs/RESEARCH_animation_layers.md`) is presentation only. It replaced an
+overwrite-style poser with an ordered additive layer stack. The following were
+deliberately NOT done, and each is recorded here rather than silently dropped.
+
+**Vehicle entry/exit animation — BLOCKED ON GEOMETRY.** The blockout vehicles are
+solid collision boxes with no door or window apertures, and the egress route crosses
+the vehicle's own roof through an absent opening. There is no aperture to animate an
+actor passing through, so any entry/exit motion would be a pose with no geometry
+behind it.
+
+**Two movement systems remain divergent — DEBT.** Platt's scripted movement is a
+`Tween` on `global_position` (`scripts/core/tactical_showcase.gd`), which is
+frame-timing dependent and bypasses `Actor.move_along` entirely. Matix's egress is
+`scripts/core/seated_egress_transition.gd`, which validates every 0.20 m step with
+the walking controller's own shape query and is deterministic. Every other actor uses
+a third mechanism, `Actor.move_along`/`_step_move`. Platt's Tween was explicitly out
+of scope and is untouched; reconciling the three would change his movement.
+
+**First-person viewmodel — IMPLEMENTED (presentation only).** Previously the
+first-person path rendered a camera and nothing else, so the player saw none of the
+pose system. `scripts/core/first_person_presence.gd` now builds a procedural viewmodel
+from the SAME graybox weapon/hand/limb meshes the third-person body uses (no new
+assets), hides the selected actor's third-person body while the first-person camera is
+live, and restores it for third-person replay and the overview camera.
+
+What remains true and deliberate:
+
+- The viewmodel is a static grip pose plus a recoverable kick. It is NOT driven by the
+  `CharacterVisual` pose stack, so a first-person player still does not see the
+  locomotion, wound, breath or impact-flinch layers. Those remain third-person only.
+- The body hide hides the visual MESH children of `VisualPivot` individually and never
+  the `AgentCollider` beneath it, so the actor keeps participating in shot resolution
+  and movement queries while its body is invisible.
+- The empty-handed presentation is explicit: both hands are drawn with no weapon mesh,
+  so an unarmed role is distinguishable from a missing viewmodel.
+
+**`motor_degradation` is presentation-only here — DEFERRED SIMULATION EFFECT.** It
+now drives visible asymmetry (limp, arm drop, weapon sway, reduced stride symmetry)
+in the `wound` layer. It deliberately does NOT affect accuracy, movement speed,
+reload, or any simulation value. A wounded actor still moves and shoots exactly as
+before. Whether degradation should affect simulation is a separate decision.
+
+**Aim yaw is owned by the actor root — NOT CHANGED.** The upper body receives aim
+pitch and a spine aim offset, but horizontal aim yaw rotates the whole actor
+(`FirstPersonController` sets `actor.rotation.y`, and `Actor._step_move` sets
+`global_rotation.y` when facing travel). Decoupling lower-body yaw from aim would
+change actor rotation, which is simulation-adjacent.

@@ -49,6 +49,15 @@ const MOVEMENT_LOG_INTERVAL: float = 0.75
 const OPPONENT_IDS: Array[String] = ["benjamin_grogan", "jerry_dove"]
 const SUBJECT_IDS: Array[String] = ["michael_platt", "william_matix"]
 const PLATT_ACTOR_ID: String = "michael_platt"
+## The role this slice's objective, marker and HUD are authored for.
+##
+## Scoped by actor id rather than by a new `ActorProfile.Objective` value. The
+## enum is faction-gated through `has_valid_objective`, which two required
+## verifiers assert for every roster profile, so widening it would have to move
+## those assertions to stay honest. This slice must not re-target an existing
+## assertion, so the role keeps its roster objective and the slice's own
+## objective is layered on top by id.
+const MANAUZZI_ACTOR_ID: String = "richard_manauzzi"
 const FIRST_SUPPRESSION_BURST_COUNT: int = 8
 const SECOND_SUPPRESSION_BURST_COUNT: int = 6
 const SUPPRESSION_ROUND_COUNT: int = FIRST_SUPPRESSION_BURST_COUNT + SECOND_SUPPRESSION_BURST_COUNT
@@ -78,8 +87,39 @@ const PASSENGER_SEAT_LOCAL_POSITION: Vector3 = Vector3(0.42, 0.62, -0.35)
 ## is suppressed. This governs sound only. The visual cover flash is gated
 ## separately by ScreenEffects.COVER_FLASH_MAX_DISTANCE, which is wider.
 const COVER_IMPACT_AUDIO_RADIUS: float = 18.0
+## Objective text shown while the selected actor is in a documented
+## temporary incapacitation. The recovery is authored from the record, so the
+## message attributes it to the record rather than to player agency.
+const DOWNED_MESSAGE: String = "You are unconscious. The record documents that you regain consciousness; this recovery is authored from the record, not a player action."
+const RECOVERED_MESSAGE: String = "You regain consciousness, as the record documents. The encounter continues from the simulated state."
+
+## The Manauzzi slice's cover target and completion zone.
+##
+## The position is the timeline's own authored cover endpoint
+## (`phase_1_manauzzi_cover`), so the objective points at the same place the
+## historical schedule sends him. Only the completion test is authored here.
+const MANAUZZI_COVER_POSITION: Vector3 = Vector3(-10.5, 0.0, -15.0)
+## Horizontal distance from the endpoint within which cover counts as reached.
+##
+## Deliberately smaller than the existing ESCAPE (1.8), COVER (2.0) and ENGAGE
+## (2.2) radii, and paired with the west-of-wall condition below. See
+## `is_in_manauzzi_cover_zone`.
+const MANAUZZI_COVER_RADIUS: float = 1.0
+const MANAUZZI_OBJECTIVE_LABEL: String = "SURVIVE AND REACH COVER"
+const MANAUZZI_OBJECTIVE_MESSAGE: String = "Survive the first exchange and get behind the west wall."
+const MANAUZZI_COVER_MARKER_TEXT: String = "REACH COVER: WEST WALL"
+const MANAUZZI_COMPLETE_MESSAGE: String = "You reached cover behind the west wall alive."
+## One sourced sentence setting the unarmed, under-fire situation. FBI
+## Shooting Incident (June 5, 1986), Part 1 of 4, narrative.
+const MANAUZZI_BRIEFING: String = "His revolver was knocked to the floor in the crash; he exited unarmed and was immediately taken under fire."
+## Prompt surfaced while incoming fire is being resolved at the player. It is a
+## prompt only: it never forces input and never gates a simulation value.
+const MANAUZZI_DUCK_PROMPT: String = "CTRL: DUCK"
 
 var selected_actor: Actor = null
+## Direction of the player's most recent shot, in WORLD space. Presentation
+## only: it selects the direction-aware death fall of whatever it strikes.
+var _last_player_shot_direction: Vector3 = Vector3.ZERO
 var target_actor: Actor = null
 var tactical_run: TacticalRunState = null
 var after_action_report: Dictionary = {}
@@ -129,6 +169,14 @@ var historical_scenario_enabled: bool = false
 ## this is set. The run itself keeps simulating under counterfactual rules and
 ## remains bound by its own timeout.
 var post_record_phase: bool = false
+## True while the selected actor is in a documented temporary incapacitation
+## whose recovery event has not yet resolved.
+##
+## The record documents actors who were knocked unconscious and later
+## regained consciousness. During that window the run is not over: the
+## director keeps running toward the documented recovery, player input is
+## disabled, and the run stays bound by its own timeout.
+var downed_phase: bool = false
 ## Every actor in the run, retained so the post-record phase can keep
 ## advancing non-player simulation after the director stops.
 ##
@@ -157,6 +205,31 @@ var _selected_disarmed_by_crash: bool = false
 ## changes no simulation state. It must never gate damage, hit resolution,
 ## actor state, or the simulation RNG.
 var cover_impact_feedback_enabled: bool = true
+## NON-VACUITY kill-switch for the Manauzzi slice's objective authoring.
+##
+## With this false the role falls through to the generic non-Platt objective,
+## so the slice verifier can prove its role-specific marker and message guards
+## can fail. Never set by production; the slice's default is true.
+var manauzzi_objective_authoring_enabled: bool = true
+## NON-VACUITY kill-switch for the Manauzzi slice's cover completion test.
+##
+## With this false the cover zone accepts nothing, so the slice verifier can
+## prove the completion guard can fail. Never set by production; the slice's
+## default is true.
+var manauzzi_cover_zone_enabled: bool = true
+## True while the Manauzzi slice's duck prompt should be shown.
+##
+## Set when a round is resolved at the player and cleared when the fire stops.
+## Presentation only: no reader of this flag feeds a simulation value, and it
+## is never used to gate, delay, or alter a shot, a beat, or an actor state.
+var manauzzi_duck_prompt_visible: bool = false
+## How long after the last resolved round the duck prompt stays up, in seconds.
+##
+## The opening volley is unevenly spaced, so a prompt that vanished the instant a
+## gap began would flicker. This is a presentation hold, not a timer that any
+## gameplay value reads.
+const MANAUZZI_DUCK_PROMPT_HOLD: float = 1.5
+var _manauzzi_duck_prompt_remaining: float = 0.0
 
 
 func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_scenario: bool = false) -> bool:
@@ -195,7 +268,16 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_sce
 	if target_actor == null:
 		return false
 	tactical_run = TacticalRunState.new()
-	if not tactical_run.begin(selected_actor.profile):
+	## The run timeout is derived from the source timeline's own duration so it
+	## can never collide with the record's endpoint. At the 1x default playback
+	## rate the historical and real clocks coincide, so a flat timeout equal to
+	## `duration_seconds` would cross in the same tick as the endpoint and give
+	## a divergent post-record run no room at all. See
+	## `TacticalRunState.derive_timeout_seconds`.
+	if not tactical_run.begin(
+		selected_actor.profile,
+		TacticalRunState.derive_timeout_seconds(_load_source_timeline())
+	):
 		tactical_run = null
 		return false
 	_last_logged_position = selected_actor.global_position
@@ -243,10 +325,57 @@ func start(parent: Node3D, actors: Array[Actor], selected: Actor, historical_sce
 	return true
 
 
+## Loads the source-labeled timeline the run is bound by.
+##
+## Used only to derive the run timeout from the record's real duration. The
+## director loads the same resource for its beats, so this reads no new state.
+func _load_source_timeline() -> TimelineData:
+	return load(HistoricalScenarioDirectorScript.DEFAULT_TIMELINE_PATH) as TimelineData
+
+
 func configure_player(controller: FirstPersonController) -> void:
 	_player_controller = controller
 	if _player_controller != null:
 		_player_controller.set_movement_locked(false)
+		_player_controller.egress_context_provider = _resolve_egress_context
+
+
+## Resolves the vehicle, seat and authored egress route for an actor.
+##
+## The controller cannot answer this itself: only the run knows which vehicle
+## node the selected actor is sitting in, and the roster is the authority on
+## which seat that actor occupies. Returns an empty route when no authored
+## route exists or when every authored route is blocked by the record, which
+## is what makes a pinned door refuse the player rather than let them walk
+## through their own car.
+func _resolve_egress_context(actor: Actor, local_direction: Vector3 = Vector3.ZERO) -> Dictionary:
+	var context: Dictionary = {"route": null, "spec": null, "vehicle": null, "world": null}
+	if actor == null or actor.profile == null:
+		return context
+	var occupant: SceneOccupant = CrashRoster.find_occupant(
+		CrashRoster.build_occupants(), actor.profile.actor_id
+	)
+	if occupant == null:
+		return context
+	var route: EgressAnchor = EgressRouteRegistry.select_route_for_direction(
+		occupant.vehicle_id, occupant.seat_id, local_direction
+	)
+	if route == null:
+		return context
+	var vehicle: Node3D = actor.get_parent().find_child(
+		occupant.vehicle_id, true, false
+	) as Node3D
+	if vehicle == null:
+		return context
+	var specs: Dictionary = CrashLayout.build_vehicle_specs()
+	var spec: CrashVehicleSpec = specs.get(occupant.vehicle_id) as CrashVehicleSpec
+	if spec == null:
+		return context
+	context["route"] = route
+	context["spec"] = spec
+	context["vehicle"] = vehicle
+	context["world"] = actor.get_world_3d()
+	return context
 
 
 func configure_screen_effects(effects: ScreenEffectsScript) -> void:
@@ -281,6 +410,9 @@ func clear_scene_objects() -> void:
 	_companion_platt = null
 	_suppression_target = null
 	post_record_phase = false
+	downed_phase = false
+	manauzzi_duck_prompt_visible = false
+	_manauzzi_duck_prompt_remaining = 0.0
 	_run_actors.clear()
 	player_shots_fired = 0
 	player_hits_landed = 0
@@ -317,6 +449,11 @@ func _process(delta: float) -> void:
 		_advance_post_record_actors(delta)
 	selected_actor.current_ammo = _weapon.ammo
 	_update_objective_marker()
+	if _manauzzi_duck_prompt_remaining > 0.0:
+		_manauzzi_duck_prompt_remaining = maxf(
+			_manauzzi_duck_prompt_remaining - delta, 0.0
+		)
+	manauzzi_duck_prompt_visible = _manauzzi_duck_prompt_remaining > 0.0
 	if post_record_phase \
 			or objective_phase in [ObjectivePhase.HOOD, ObjectivePhase.COVER, ObjectivePhase.ENGAGE]:
 		for controller: TacticalAIController in _ai_controllers:
@@ -331,11 +468,19 @@ func _process(delta: float) -> void:
 		)
 	if selected_actor.current_state == Actor.ActorState.INCAPACITATED \
 			or selected_actor.current_state == Actor.ActorState.DEAD:
-		_fail(
-			"%s was incapacitated and the modeled tactical run ended." % _actor_name(selected_actor),
-			TacticalRunState.RunOutcome.INCAPACITATED
-		)
-		return
+		## Death is always terminal. A documented temporary incapacitation is
+		## not: if the record supplies a recovery event that has not yet
+		## resolved, the actor is downed rather than finished, and the run
+		## continues toward the documented return to consciousness.
+		if selected_actor.current_state == Actor.ActorState.DEAD \
+				or not _has_pending_authored_recovery():
+			_fail(
+				"%s was incapacitated and the modeled tactical run ended." % _actor_name(selected_actor),
+				TacticalRunState.RunOutcome.INCAPACITATED
+			)
+			return
+		if not downed_phase:
+			_enter_downed_phase()
 	if tactical_run != null and tactical_run.advance(delta):
 		_fail(
 			"The tactical run reached its %.0f-second timeout." % tactical_run.timeout_seconds,
@@ -355,6 +500,8 @@ func record_movement(position: Vector3) -> void:
 func fire(camera: Camera3D) -> void:
 	if selected_actor == null or camera == null or is_complete:
 		return
+	if downed_phase:
+		return
 	if _weapon.weapon == null:
 		if _is_unarmed() and _is_disarmed_by_crash():
 			_record("SHOT DENIED: no weapon equipped. Your gun was lost in the crash (FBI-1); you are unarmed.")
@@ -368,13 +515,24 @@ func fire(camera: Camera3D) -> void:
 		_record("SHOT DENIED: weapon is reloading, cooling down, or malfunctioned.")
 		return
 	selected_actor.current_ammo = _weapon.ammo
+	## The shot ray is resolved BEFORE any visual recoil is triggered. The ray
+	## is derived from `camera.global_position` and
+	## `-camera.global_transform.basis.z`, and the recoil writes only the
+	## first-person presence node's own local transform (a CHILD of the camera),
+	## never the camera transform. Both orderings are therefore equivalent, and
+	## this ordering makes the decoupling explicit rather than incidental.
 	var origin: Vector3 = camera.global_position
 	SoundEffects.play_gunshot(origin, _weapon.weapon)
 	var direction: Vector3 = _weapon.apply_spread(-camera.global_transform.basis.z)
+	_last_player_shot_direction = direction
 	player_shots_fired += 1
 	var result: LiveShotResult = ShotResolver.resolve(
 		camera.get_world_3d(), origin, direction, _weapon.weapon, _player_exclusions()
 	)
+	## Every resolved shot kicks the viewmodel, whether it hit, was blocked, or
+	## missed. The kick is applied here, AFTER the ray has been read and the
+	## shot resolved, so it cannot influence either.
+	_trigger_first_person_recoil()
 	if result.hit_success:
 		player_hits_landed += 1
 		_apply_player_damage(result.target_actor, result.damage, result.hit_location)
@@ -391,18 +549,42 @@ func fire(camera: Camera3D) -> void:
 		_record("SHOT: MISS; ammo %d." % _weapon.ammo)
 
 
+## Triggers the recoverable visual recoil kick, if a first-person controller is
+## bound and its presentation is enabled.
+##
+## Presentation only, and called only AFTER the shot has been resolved. The
+## kick is applied to the first-person presence node, which is a child of the
+## camera and writes only its own local transform. The camera's global
+## transform -- the sole source of the shot ray -- is never written here, so a
+## shot fired with recoil enabled produces the same origin, direction and
+## impact as the same shot fired with recoil disabled.
+func _trigger_first_person_recoil() -> void:
+	if _player_controller == null or not is_instance_valid(_player_controller):
+		return
+	if not _player_controller.first_person_presence_enabled:
+		return
+	var presence: FirstPersonPresence = _player_controller.get_presence()
+	if presence == null:
+		return
+	presence.trigger_recoil(_weapon.weapon)
+
+
 func _apply_player_damage(actor: Actor, damage: float, hit_location: String) -> void:
 	if actor == null:
 		return
 	var actor_instance_id: int = actor.get_instance_id()
 	_pending_player_action_causes[actor_instance_id] = "player gunfire to %s" % hit_location
-	actor.take_damage(damage, hit_location)
+	# The impulse direction is presentation only: it selects the death fall's
+	# direction and is never read by any simulation value.
+	actor.take_damage(damage, hit_location, {}, _last_player_shot_direction)
 	_pending_player_action_causes.erase(actor_instance_id)
 
 
 func reload() -> void:
 	if selected_actor == null or _weapon.weapon == null:
 		_record("RELOAD DENIED: no weapon equipped.")
+		return
+	if downed_phase:
 		return
 	if _weapon.start_reload():
 		_record("RELOAD: %s (%.1fs)." % [_weapon_name(), _weapon.reload_remaining])
@@ -411,6 +593,8 @@ func reload() -> void:
 
 
 func request_vault() -> bool:
+	if downed_phase:
+		return false
 	if _vaulting or selected_actor == null or objective_phase != ObjectivePhase.HOOD:
 		return false
 	if selected_actor.global_position.distance_to(VAULT_START_POSITION) > 2.6:
@@ -475,6 +659,8 @@ func request_window_exit() -> bool:
 func get_status_text() -> String:
 	if selected_actor == null:
 		return "Tactical run unavailable."
+	if is_manauzzi_slice():
+		return _manauzzi_status_text()
 	var living_opponents: int = 0
 	for opponent: Actor in _objective_targets:
 		if opponent.current_state != Actor.ActorState.DEAD:
@@ -490,6 +676,31 @@ func get_status_text() -> String:
 		_objective_phase_name(), objective_message, loadout_label, living_opponents,
 		player_shots_fired, player_hits_landed, _opponent_shots_total(), _opponent_hits_total()
 	]
+
+
+## The Manauzzi slice's HUD line.
+##
+## Role-specific: it names this slice's objective and shows no Platt-flow
+## labels, no opponent counts, and no player volume, because Manauzzi never
+## fires and has no opposing target to neutralize.
+func _manauzzi_status_text() -> String:
+	var mode_label: String = "HISTORICAL SCENARIO" if historical_scenario_enabled else "MODELED TACTICAL RUN"
+	var loadout_label: String = "UNARMED - gun lost in the crash (FBI-1)" \
+		if _is_unarmed() and _is_disarmed_by_crash() else "UNARMED"
+	var status: String = "%s  |  %s  |  %s  |  %s" % [
+		mode_label,
+		MANAUZZI_OBJECTIVE_LABEL,
+		objective_message,
+		loadout_label,
+	]
+	if manauzzi_duck_prompt_visible:
+		status += "  |  %s" % MANAUZZI_DUCK_PROMPT
+	return status
+
+
+## The slice's one sourced briefing sentence.
+func get_briefing_text() -> String:
+	return MANAUZZI_BRIEFING if is_manauzzi_slice() else ""
 
 
 func get_historical_status_text() -> String:
@@ -602,6 +813,15 @@ func _prepare_mission() -> void:
 	is_complete = false
 	_vaulting = false
 	_random.seed = 1986
+	if is_manauzzi_slice() and manauzzi_objective_authoring_enabled:
+		## The Manauzzi slice's objective is SURVIVE AND REACH COVER. He never
+		## fires and has no opposing target to neutralize, so the generic
+		## engage objective and its Buick marker are not authored for him. The
+		## phase stays ENGAGE only as the pre-cover state carrier; the slice's
+		## own text, marker and completion test are what the player sees.
+		objective_phase = ObjectivePhase.ENGAGE
+		objective_message = MANAUZZI_OBJECTIVE_MESSAGE
+		return
 	if selected_actor.profile == null or selected_actor.profile.actor_id != PLATT_ACTOR_ID:
 		objective_phase = ObjectivePhase.ENGAGE
 		if historical_scenario_enabled:
@@ -638,6 +858,41 @@ func _is_unarmed() -> bool:
 ## every denied shot, so it must not rebuild the roster to answer.
 func _is_disarmed_by_crash() -> bool:
 	return _selected_disarmed_by_crash
+
+
+## Whether the selected role is the one this slice authors an objective for.
+func is_manauzzi_slice() -> bool:
+	return selected_actor != null \
+		and selected_actor.profile != null \
+		and selected_actor.profile.actor_id == MANAUZZI_ACTOR_ID
+
+
+## Whether a position satisfies the Manauzzi cover objective.
+##
+## Two conditions, both required. The radius alone is not sufficient and the
+## side alone is not sufficient: the radius bounds how far from the authored
+## endpoint the actor may be, and the side condition requires the actor to
+## actually be BEHIND the wall rather than beside it on the exposed side.
+##
+## The wall's west face is `WALL_POSITION.x - WALL_SIZE.x * 0.5`. The wall is
+## solid collision, so an actor standing on the exposed east side cannot bring
+## its centre closer than the wall's east face plus the agent body radius,
+## which is about 1.3 m from the endpoint. A 1.0 m radius is therefore
+## unsatisfiable from the east today, but only marginally so, and any later
+## radius increase would silently make the objective completable from the
+## exposed side. Stating the side explicitly keeps that from happening.
+func is_in_manauzzi_cover_zone(position: Vector3) -> bool:
+	if not manauzzi_cover_zone_enabled:
+		return false
+	var horizontal: Vector2 = Vector2(
+		position.x - MANAUZZI_COVER_POSITION.x,
+		position.z - MANAUZZI_COVER_POSITION.z
+	)
+	if horizontal.length() > MANAUZZI_COVER_RADIUS:
+		return false
+	var wall_west_face_x: float = CrashGeometry.WALL_POSITION.x \
+		- CrashGeometry.WALL_SIZE.x * 0.5
+	return position.x < wall_west_face_x
 
 
 func _prepare_companion_platt(actors: Array[Actor]) -> void:
@@ -731,6 +986,21 @@ func _on_historical_beat_resolved(event: TimelineEvent, result: String, detail: 
 	var confidence_marker: String = " [ESTIMATED TIME]" if event.timestamp_confidence == TimelineEvent.TimestampConfidence.LOW else ""
 	var dispute_marker: String = " [DISPUTED]" if event.disputed else ""
 	var source_marker: String = event.source_account if not event.source_account.is_empty() else "source not recorded"
+	## A documented firing beat that resolved at the player is incoming fire, so
+	## the duck prompt surfaces for the Manauzzi slice. This reads the beat
+	## result only; it writes no simulation value.
+	if result == "MODELED FIRE" and event.actor_id != "" \
+			and selected_actor != null and selected_actor.profile != null \
+			and _beat_targets_selected(event):
+		_raise_manauzzi_duck_prompt()
+	## Leave the downed window when the selected actor's documented recovery
+	## resolves. An APPLIED recovery restores input; a SKIPPED one means the
+	## documented return to consciousness cannot happen, so the run finalizes
+	## through the ordinary incapacitation path on the next tick.
+	if downed_phase and selected_actor != null \
+			and event.actor_id == selected_actor.profile.actor_id \
+			and bool(event.parameters.get("authored_recovery", false)):
+		_exit_downed_phase(result == "APPLIED")
 	if result in ["SKIPPED", "DIVERGED"]:
 		historical_divergence_detected.emit(
 			event.timestamp_seconds,
@@ -745,6 +1015,34 @@ func _on_historical_beat_resolved(event: TimelineEvent, result: String, detail: 
 		confidence_marker,
 		dispute_marker,
 	])
+
+## Whether a resolved firing beat's documented target pool includes the
+## selected actor.
+##
+## Read from the director's own beat configuration rather than from any
+## simulation value, so this can never influence a shot.
+func _beat_targets_selected(event: TimelineEvent) -> bool:
+	if selected_actor == null or selected_actor.profile == null:
+		return false
+	var config_value: Variant = HistoricalScenarioDirectorScript.FIRE_BEATS.get(
+		event.event_id
+	)
+	if not (config_value is Dictionary):
+		return false
+	var targets: Array = (config_value as Dictionary).get("targets", []) as Array
+	return targets.has(selected_actor.profile.actor_id)
+
+
+## Raises the duck prompt for the Manauzzi slice.
+##
+## Presentation only. It sets a hold timer and a visibility flag; no reader of
+## either feeds a simulation value, and input is never forced.
+func _raise_manauzzi_duck_prompt() -> void:
+	if not is_manauzzi_slice():
+		return
+	_manauzzi_duck_prompt_remaining = MANAUZZI_DUCK_PROMPT_HOLD
+	manauzzi_duck_prompt_visible = true
+
 
 func _on_historical_scenario_completed() -> void:
 	if is_complete or selected_actor == null:
@@ -801,6 +1099,14 @@ func _is_encounter_resolved() -> bool:
 		## unresolved escape at the endpoint means the player has not yet
 		## escaped and the run should continue.
 		return _is_selected_objective_met()
+	if is_manauzzi_slice():
+		## The Manauzzi slice's objective is reaching cover, which is the slice's
+		## own completion condition rather than a neutralize-and-survive one. An
+		## unresolved cover objective at the endpoint means the player has not
+		## yet reached cover, so the existing bounded post-record phase applies
+		## and the objective stays reachable. The run remains bound by the same
+		## derived timeout; this adds no new timeout.
+		return is_in_manauzzi_cover_zone(selected_actor.global_position)
 	return _is_selected_objective_met()
 
 
@@ -1041,6 +1347,20 @@ func _prepare_objective_marker() -> void:
 
 
 func _prepare_door_blocked_marker() -> void:
+	## The pinned driver door is the SUBJECT's. Its marker and the door-jam
+	## visual are Platt-flow labels about Matix's and Platt's exit, so they are
+	## not presented for the Manauzzi role, whose own driver side is clear and
+	## is not the pinned door. Suppression is scoped to this role only: the
+	## tactical mission verifier asserts this marker exists in a Grogan-selected
+	## run.
+	if is_manauzzi_slice():
+		if _door_blocked_marker != null:
+			_door_blocked_marker.queue_free()
+			_door_blocked_marker = null
+		if _door_jam_visual != null:
+			_door_jam_visual.queue_free()
+			_door_jam_visual = null
+		return
 	if _door_blocked_marker != null:
 		_door_blocked_marker.queue_free()
 	_door_blocked_marker = Label3D.new()
@@ -1112,6 +1432,11 @@ func _fire_suppression_round(actor: Actor, runtime: WeaponRuntime, player_side: 
 		if _suppression_target != null else (actor.global_position + actor.global_transform.basis.z * -8.0)
 	actor.trigger_fire_pose(suppression_aim)
 	_play_suppression_flash(actor)
+	## A suppression round aimed at the player is incoming fire, so the duck
+	## prompt surfaces for the Manauzzi slice. Presentation only.
+	if not player_side and _suppression_target != null \
+			and _suppression_target == selected_actor:
+		_raise_manauzzi_duck_prompt()
 
 
 ## Surfaces a blocked shot's impact at its resolver hit position. PRESENTATION
@@ -1189,6 +1514,17 @@ func _update_objective_marker() -> void:
 		return
 	var target_position: Vector3 = selected_actor.global_position if selected_actor != null else Vector3.ZERO
 	var marker_text: String = "OBJECTIVE"
+	if is_manauzzi_slice() and manauzzi_objective_authoring_enabled:
+		## The slice authors its own marker for this role, so no generic or
+		## Platt-specific label is ever presented to Manauzzi.
+		if objective_phase == ObjectivePhase.COMPLETE:
+			_objective_marker.text = "COVER REACHED"
+		elif objective_phase == ObjectivePhase.FAILED:
+			_objective_marker.text = "MISSION FAILED"
+		else:
+			_objective_marker.text = MANAUZZI_COVER_MARKER_TEXT
+		_objective_marker.global_position = MANAUZZI_COVER_POSITION + Vector3.UP * 2.6
+		return
 	match objective_phase:
 		ObjectivePhase.EXIT:
 			target_position = WINDOW_EXIT_POSITION
@@ -1247,6 +1583,9 @@ func _finish_window_exit() -> void:
 func _check_objective_progress() -> void:
 	if is_complete or selected_actor == null or selected_actor.profile == null:
 		return
+	if is_manauzzi_slice():
+		_check_manauzzi_cover_objective()
+		return
 	if selected_actor.profile.objective == ActorProfile.Objective.NEUTRALIZE_AND_SURVIVE:
 		_check_neutralize_and_survive_objective()
 		return
@@ -1273,7 +1612,34 @@ func _check_neutralize_and_survive_objective() -> void:
 	)
 
 
+## Completes the Manauzzi slice objective when he reaches the cover zone alive.
+##
+## Called from `_check_objective_progress`, which `_process` runs every frame,
+## so this is evaluated on the real clock. Finalizing here is the slice's win
+## condition: enter the cover zone alive.
+func _check_manauzzi_cover_objective() -> void:
+	if selected_actor.current_state == Actor.ActorState.INCAPACITATED \
+			or selected_actor.current_state == Actor.ActorState.DEAD:
+		return
+	if not is_in_manauzzi_cover_zone(selected_actor.global_position):
+		return
+	objective_phase = ObjectivePhase.COMPLETE
+	is_complete = true
+	objective_message = MANAUZZI_COMPLETE_MESSAGE
+	_record("OBJECTIVE COMPLETE: %s" % MANAUZZI_OBJECTIVE_LABEL)
+	_finalize_tactical_run(
+		TacticalRunState.RunOutcome.OBJECTIVE_MET,
+		true,
+		"The selected role reached cover behind the west wall alive."
+	)
+
+
 func _check_opponents_down() -> void:
+	## The "Platt is down" line is a Platt-flow label and is not presented for
+	## the Manauzzi role. The Manauzzi slice has its own objective and never
+	## reaches this branch through `_check_objective_progress`.
+	if is_manauzzi_slice():
+		return
 	if objective_phase != ObjectivePhase.ENGAGE or _objective_targets.is_empty():
 		return
 	for opponent: Actor in _objective_targets:
@@ -1290,11 +1656,13 @@ func _check_opponents_down() -> void:
 
 
 func _fail(
-		message: String,
-		outcome: TacticalRunState.RunOutcome = TacticalRunState.RunOutcome.FAILED
+	message: String,
+	outcome: TacticalRunState.RunOutcome = TacticalRunState.RunOutcome.FAILED
 ) -> void:
 	if is_complete or objective_phase == ObjectivePhase.FAILED:
 		return
+	if downed_phase:
+		_exit_downed_phase(false)
 	_cancel_player_traversal()
 	_cancel_companion_traversal()
 	if _historical_director != null:
@@ -1393,6 +1761,13 @@ func _player_exclusions() -> Array[RID]:
 
 
 func _objective_phase_name() -> String:
+	if is_manauzzi_slice():
+		match objective_phase:
+			ObjectivePhase.COMPLETE:
+				return "COVER REACHED"
+			ObjectivePhase.FAILED:
+				return "FAILED"
+		return "REACH COVER"
 	match objective_phase:
 		ObjectivePhase.EXIT:
 			return "WINDOW EXIT"
@@ -1461,3 +1836,56 @@ func _actor_name(actor: Actor) -> String:
 	if actor.profile != null and not actor.profile.display_name.is_empty():
 		return actor.profile.display_name
 	return actor.name
+## Whether the record supplies a recovery for the selected actor's current
+## incapacitation.
+##
+## Only a documented recovery keeps a run alive through an incapacitation.
+## An incapacitation with no recovery in the record -- or one whose recovery
+## has already been skipped -- remains terminal, exactly as before.
+func _has_pending_authored_recovery() -> bool:
+	if _historical_director == null or selected_actor == null:
+		return false
+	return _historical_director.has_pending_authored_recovery(selected_actor)
+
+
+## Enter the documented-unconsciousness window.
+##
+## The actor is incapacitated, so player agency is suspended: movement, fire,
+## and reload are refused for as long as the actor is down. The outcome is
+## authored from the record rather than produced by the player, so the message
+## says so.
+func _enter_downed_phase() -> void:
+	downed_phase = true
+	_cancel_player_traversal()
+	_set_player_input_enabled(false)
+	objective_message = DOWNED_MESSAGE
+	_record("DOWNED: %s" % DOWNED_MESSAGE)
+
+
+## Leave the documented-unconsciousness window.
+##
+## Called when the documented recovery is applied, or when the actor dies
+## while down. Input is restored only for an actor who actually recovered.
+func _exit_downed_phase(restored: bool) -> void:
+	if not downed_phase:
+		return
+	downed_phase = false
+	_set_player_input_enabled(true)
+	if restored:
+		objective_message = RECOVERED_MESSAGE
+		_record("RECOVERED: %s" % RECOVERED_MESSAGE)
+
+
+## Enable or disable the player's ability to act.
+##
+## Measured, not assumed: `FirstPersonController.move_actor`, `fire`, and
+## `reload` all ran freely while the selected actor was INCAPACITATED, so the
+## downed window has to refuse them explicitly.
+func _set_player_input_enabled(enabled: bool) -> void:
+	if _player_controller != null:
+		_player_controller.set_movement_locked(not enabled)
+
+
+## Whether player input is currently refused because the actor is down.
+func is_player_input_locked() -> bool:
+	return downed_phase

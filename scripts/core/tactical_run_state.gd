@@ -16,7 +16,46 @@ enum ObjectiveStatus {
 	FAILED,
 }
 
-const DEFAULT_TIMEOUT_SECONDS: float = 300.0
+## Headroom multiple applied to the source timeline's own duration.
+##
+## The run timeout is DERIVED from the record it plays, not hardcoded. The
+## previous constant was a flat 300.0 s, which was exactly equal to the
+## timeline's `duration_seconds`. At the former 6x playback rate that was
+## harmless, because the director reached the endpoint after 50 real seconds
+## and left 250 s of slack. At the 1x default the two clocks coincide, so the
+## endpoint and the timeout are crossed in the SAME `_process` call: the
+## director advances first (`TacticalShowcase._process`), and a divergent run
+## that enters the post-record phase at the endpoint would be finalized as
+## `TIMEOUT` on the very next tick with zero post-record room.
+##
+## A run that has not resolved by the record's endpoint continues past it
+## under counterfactual rules (`TacticalShowcase._enter_post_record_phase`).
+## That phase needs bounded room of its own, and the natural scale for "as
+## long as the record itself" is the record's duration. The timeout is
+## therefore `duration * TIMEOUT_HEADROOM_FACTOR`: the record's own length,
+## plus an equal stretch of post-record play.
+const TIMEOUT_HEADROOM_FACTOR: float = 2.0
+
+## Fallback used only when no timeline is available to derive from.
+##
+## A run with no source timeline has no record to scale against, so the factor
+## is applied to a nominal one-minute record. Production always supplies the
+## real timeline duration; see `TacticalShowcase.start`.
+const NOMINAL_TIMELINE_SECONDS: float = 60.0
+
+## Legacy flat default, retained for callers that pass no timeout and have no
+## timeline to derive one from.
+const DEFAULT_TIMEOUT_SECONDS: float = NOMINAL_TIMELINE_SECONDS * TIMEOUT_HEADROOM_FACTOR
+
+
+## The run timeout derived from a source timeline's duration.
+##
+## Returns `duration_seconds * TIMEOUT_HEADROOM_FACTOR` when a timeline with a
+## positive duration is supplied, and `DEFAULT_TIMEOUT_SECONDS` otherwise.
+static func derive_timeout_seconds(timeline: TimelineData) -> float:
+	if timeline != null and timeline.duration_seconds > 0.0:
+		return timeline.duration_seconds * TIMEOUT_HEADROOM_FACTOR
+	return DEFAULT_TIMEOUT_SECONDS
 
 var actor_id: String = ""
 var actor_name: String = ""

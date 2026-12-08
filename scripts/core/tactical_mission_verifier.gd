@@ -56,6 +56,8 @@ func _run() -> void:
 	await _test_documented_wound_survives_to_final_beat()
 	await _test_player_intervention_prevents_documented_wound()
 	await _test_player_casualty_requires_actual_hit()
+	await _test_matix_authored_recovery_survives_incapacitation()
+	await _test_non_authored_incapacitation_still_fails()
 	if _failures.is_empty():
 		print("VERIFY: PASS - tactical weapons, barriers, traversal, and mission flow are valid.")
 		get_tree().quit(0)
@@ -1717,19 +1719,33 @@ func _test_historical_scenario_director() -> void:
 	var platt_starting_ammo: int = platt.current_ammo
 	var director: Node = HistoricalScenarioDirectorScript.new()
 	mission_root.add_child(director)
-	_check(director.start(actors, hanlon, null, 6.0), "historical scenario director starts from the source timeline")
+	## PLAYBACK-RATE CORRECTION, not a behaviour change.
+	##
+	## The director's default rate is now 1x, so historical seconds and real
+	## seconds coincide. This test used to start at an explicit 6.0 and advance
+	## fixed REAL deltas, which landed on historical 0.0 / 3.0 / 24.72 / 41.64 /
+	## 41.706 / 64.086 -- the 13-round opening cadence's own boundaries from
+	## `shot_offsets_seconds`. Starting at the shipped 1x default with those same
+	## real deltas would land on historical 0.5 / 4.12 / 6.94 / 6.951 / 10.681
+	## and stop long before the cadence finishes, so the HISTORICAL TARGET is
+	## preserved instead: each advance below is the difference between the same
+	## two historical marks, which at 1x is also the real delta.
+	##
+	## The expected shot counts are untouched. Only the rate and the deltas that
+	## reach the same historical times changed.
+	_check(director.start(actors, hanlon, null, 1.0), "historical scenario director starts from the source timeline")
 	director.advance(0.0)
 	_check(platt_starting_ammo - platt.current_ammo == 1, "opening fire starts with one shot at the relative anchor")
 	_check(director.beat_log[0].get("result", "") == "FIRE SCHEDULED", "opening cadence is logged as modeled, not as historical shot timing")
-	director.advance(0.5)
+	director.advance(3.0)
 	_check(platt_starting_ammo - platt.current_ammo == 2, "opening shots use spaced beats rather than a same-tick burst")
-	director.advance(3.62)
+	director.advance(21.72)
 	_check(platt_starting_ammo - platt.current_ammo == 7, "first in-car string ends before the pause")
-	director.advance(2.82)
+	director.advance(16.92)
 	_check(platt_starting_ammo - platt.current_ammo == 7, "modeled pause holds fire between strings")
-	director.advance(0.011)
+	director.advance(0.066)
 	_check(platt_starting_ammo - platt.current_ammo == 8, "second string starts after a modeled pause")
-	director.advance(3.73)
+	director.advance(22.38)
 	_check(platt_starting_ammo - platt.current_ammo == 13, "all 13 reconstructed opening rounds resolve on the modeled cadence")
 	var opening_fire_beat: Dictionary = {}
 	for beat: Dictionary in director.beat_log:
@@ -1769,7 +1785,15 @@ func _test_historical_scenario_director() -> void:
 		),
 		"historical scenario applies Matix's slower modeled crawl pace"
 	)
-	director.advance(40.0)
+	## PLAYBACK-RATE CORRECTION, not a behaviour change.
+	##
+	## At the former 6x rate this advanced 40 real seconds = 240 historical
+	## seconds, carrying the director from historical 75.0 past the timeline's
+	## 300 s endpoint so the completion signal fired. At the 1x default the same
+	## real delta would reach only historical 115.0 and leave the director still
+	## running, so the HISTORICAL INTERVAL is preserved instead: 240 seconds is
+## now the real delta as well.
+	director.advance(240.0)
 	_check(not director.is_running, "historical scenario reaches the documented timeline endpoint")
 	_check(director.modeled_shots_fired >= 13, "modeled fire count remains visible across the encounter")
 	mission_root.queue_free()
@@ -2254,7 +2278,13 @@ func _test_player_intervention_prevents_documented_wound() -> void:
 
 	# Advance to just before Platt's documented later rifle shot, then let the
 	# player down him so Mireles's authored wound cannot be applied.
-	showcase._historical_director.advance(95.25 / 6.0)
+	## PLAYBACK-RATE CORRECTION, not a behaviour change.
+	##
+	## `95.25 / 6.0` was a 6x-to-historical back-conversion: it advanced 15.875
+	## real seconds to reach historical 95.25. At the 1x default the real delta
+	## and the historical target are the same number, so the division is gone
+	## and the intervention lands at the same historical instant as before.
+	showcase._historical_director.advance(95.25)
 	showcase._apply_player_damage(platt, 1000.0, "torso")
 	_check(platt.current_state == Actor.ActorState.DEAD, "the player downs Platt before the documented wound shot")
 	showcase._historical_director.advance(1000.0)
@@ -2369,6 +2399,150 @@ func _create_vehicle_at(parent: Node3D, vehicle_id: String, position: Vector3) -
 func _check(condition: bool, description: String) -> void:
 	if not condition:
 		_failures.append(description)
+
+
+## Selects Matix through `TacticalShowcase.start()` with the full roster and
+## drives the real `_process`, asserting that his documented temporary
+## incapacitation is survivable and that the documented recovery is applied.
+##
+## The record documents that Matix was knocked unconscious and later regained
+## consciousness. A player-controlled run must therefore not finalize at the
+## incapacitation, and the recovery beat must be APPLIED rather than
+## PLAYER-CONTROLLED.
+func _test_matix_authored_recovery_survives_incapacitation() -> void:
+	seed(1986)
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -22.0), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var manauzzi: Actor = _create_actor("richard_manauzzi", Vector3(6.35, 0.0, -22.1), mission_root)
+	var mcneill: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var mireles: Actor = _create_actor("edmundo_mireles", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var grogan: Actor = _create_actor("benjamin_grogan", Vector3(-3.25, 0.0, -15.45), mission_root)
+	var dove: Actor = _create_actor("jerry_dove", Vector3(-3.25, 0.0, -16.55), mission_root)
+	var hanlon: Actor = _create_actor("john_hanlon", Vector3(-8.2, 0.0, -20.5), mission_root)
+	var orrantia: Actor = _create_actor("gilbert_orrantia", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var risner: Actor = _create_actor("ronald_risner", Vector3(-8.45, 0.0, -21.5), mission_root)
+	var actors: Array[Actor] = [
+		platt, matix, manauzzi, mcneill, mireles, grogan, dove, hanlon, orrantia, risner,
+	]
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	var camera: Camera3D = Camera3D.new()
+	mission_root.add_child(camera)
+	var controller: FirstPersonController = FirstPersonController.new()
+	mission_root.add_child(controller)
+	controller.configure(matix, camera, Actor.STANDING_EYE_HEIGHT)
+	controller.set_active(true)
+	showcase.configure_player(controller)
+	showcase.configure_camera(camera)
+	_check(
+		showcase.start(mission_root, actors, matix, true),
+		"Matix-selected historical scenario starts with the full roster"
+	)
+	_check(showcase.selected_actor == matix, "Matix is the selected actor")
+	showcase.set_process(false)
+
+	var incapacitated_tick: int = -1
+	var recovered_tick: int = -1
+	var not_complete_while_down: bool = false
+	var input_locked_while_down: bool = false
+	var input_restored_after: bool = false
+	var downed_message_shown: bool = false
+	var fire_refused_while_down: bool = false
+	var tick: int = 0
+	while tick < 4000:
+		showcase._process(0.1)
+		tick += 1
+		if incapacitated_tick < 0 and matix.current_state == Actor.ActorState.INCAPACITATED:
+			incapacitated_tick = tick
+			not_complete_while_down = not showcase.is_complete
+			input_locked_while_down = controller.movement_locked
+			downed_message_shown = showcase.objective_message == TacticalShowcase.DOWNED_MESSAGE
+			var ammo_before: int = showcase._weapon.ammo
+			showcase.fire(camera)
+			fire_refused_while_down = showcase._weapon.ammo == ammo_before
+		if incapacitated_tick > 0 and recovered_tick < 0 \
+				and matix.current_state != Actor.ActorState.INCAPACITATED:
+			recovered_tick = tick
+			input_restored_after = not controller.movement_locked
+		if showcase.is_complete:
+			break
+
+	_check(incapacitated_tick > 0, "Matix-selected run reaches the authored incapacitation")
+	_check(not_complete_while_down, "run is NOT complete at the authored incapacitation")
+	_check(input_locked_while_down, "player input is disabled while the actor is down")
+	_check(fire_refused_while_down, "fire is refused while the actor is down")
+	_check(downed_message_shown, "downed objective message is presented while the actor is down")
+	_check(recovered_tick > incapacitated_tick, "Matix leaves INCAPACITATED after the authored recovery")
+	_check(input_restored_after, "player input is re-enabled after the documented recovery")
+
+	var recovery_result: String = ""
+	var incapacitation_result: String = ""
+	for beat: Dictionary in showcase._historical_director.beat_log:
+		if str(beat.get("event_id", "")) == "phase_2_matix_regains_consciousness":
+			recovery_result = str(beat.get("result", ""))
+		if str(beat.get("event_id", "")) == "phase_1_matix_incapacitated":
+			incapacitation_result = str(beat.get("result", ""))
+	_check(
+		recovery_result == "APPLIED",
+		"documented recovery beat is APPLIED for the selected actor (got '%s')" % recovery_result
+	)
+	_check(
+		incapacitation_result == "APPLIED",
+		"documented incapacitation beat is still APPLIED, not suppressed (got '%s')" % incapacitation_result
+	)
+	_check(
+		showcase.tactical_run.is_ended,
+		"Matix-selected run reaches a terminal result after the recovery"
+	)
+	print("VERIFY: MATIX RECOVERY - incapacitated_tick=%d; recovered_tick=%d; notCompleteWhileDown=%s; inputLockedWhileDown=%s; fireRefused=%s; inputRestored=%s; recoveryBeat=%s; outcome=%s" % [
+		incapacitated_tick,
+		recovered_tick,
+		str(not_complete_while_down),
+		str(input_locked_while_down),
+		str(fire_refused_while_down),
+		str(input_restored_after),
+		recovery_result,
+		showcase.tactical_run.get_outcome_name(),
+	])
+	mission_root.queue_free()
+	await get_tree().process_frame
+
+
+## An incapacitation with no documented recovery must still end the run.
+##
+## The downed window exists only for an incapacitation the record documents as
+## temporary. This guards against the exception being widened into a general
+## "incapacitation is survivable" rule.
+func _test_non_authored_incapacitation_still_fails() -> void:
+	var mission_root: Node3D = Node3D.new()
+	add_child(mission_root)
+	var selected: Actor = _create_actor("gordon_mcneill", Vector3(7.2, 0.0, -24.9), mission_root)
+	var platt: Actor = _create_actor("michael_platt", Vector3(10.0, 0.0, -21.5), mission_root)
+	var matix: Actor = _create_actor("william_matix", Vector3(9.18, 0.62, -22.45), mission_root)
+	var showcase: TacticalShowcase = TacticalShowcase.new()
+	mission_root.add_child(showcase)
+	await get_tree().process_frame
+	_check(
+		showcase.start(mission_root, [selected, platt, matix], selected, true),
+		"non-authored incapacitation guard mission starts"
+	)
+	showcase.set_process(false)
+	selected.set_actor_state(Actor.ActorState.INCAPACITATED)
+	showcase._process(0.0)
+	_check(
+		showcase.tactical_run.is_ended,
+		"non-authored incapacitation still ends the tactical run"
+	)
+	_check(
+		showcase.tactical_run.outcome == TacticalRunState.RunOutcome.INCAPACITATED,
+		"non-authored incapacitation still records the terminal INCAPACITATED outcome"
+	)
+	_check(not showcase.downed_phase, "no downed phase is entered without a documented recovery")
+	mission_root.queue_free()
+	await get_tree().process_frame
 
 
 func _find_log_index(log: Array[String], fragment: String) -> int:

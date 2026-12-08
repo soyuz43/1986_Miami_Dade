@@ -25,6 +25,17 @@ const HISTORICAL_OUTCOME_ACTOR_STATES: Dictionary = {
 }
 
 
+## The role whose slice objective is SURVIVE AND REACH COVER.
+##
+## Scoped by actor id rather than by a new `ActorProfile.Objective` value, for
+## the reason documented on `TacticalShowcase.MANAUZZI_ACTOR_ID`: the enum is
+## faction-gated through `has_valid_objective`, which required verifiers assert
+## for every roster profile.
+const MANAUZZI_ACTOR_ID: String = "richard_manauzzi"
+const MANAUZZI_OBJECTIVE_ID: String = "SURVIVE_AND_REACH_COVER"
+const MANAUZZI_OBJECTIVE_LABEL: String = "Survive and reach cover"
+
+
 static func has_actor_state_for_historical_outcome(status: String) -> bool:
 	return HISTORICAL_OUTCOME_ACTOR_STATES.has(status)
 
@@ -62,8 +73,8 @@ static func generate(
 			"name": profile.display_name,
 		},
 		"objective": {
-			"id": _objective_name(profile.objective),
-			"label": profile.get_objective_label(),
+			"id": _objective_id_for(profile),
+			"label": _objective_label_for(profile),
 			"status": run.get_objective_status_name(),
 		},
 		"player_outcome": {
@@ -153,6 +164,8 @@ static func _objective_comparison(
 		profile: ActorProfile,
 		timeline: TimelineData
 ) -> Dictionary:
+	if profile.actor_id == MANAUZZI_ACTOR_ID:
+		return _manauzzi_cover_comparison(run, timeline)
 	if profile.objective != ActorProfile.Objective.ESCAPE:
 		return {
 			"status": "UNDETERMINED",
@@ -238,9 +251,38 @@ static func _key_divergences(divergence_log: Array[Dictionary]) -> Array[Diction
 	return result
 
 
+## Compares the Manauzzi slice's cover objective against the sourced record.
+##
+## The FBI report documents that Manauzzi "exited his vehicle and took shelter
+## behind a wall on the west side of 82nd Avenue", which is the milestone this
+## objective measures. The report supplies no clock time for it, so no
+## timestamp is claimed.
+static func _manauzzi_cover_comparison(run: TacticalRunState, timeline: TimelineData) -> Dictionary:
+	var status: String = "MATCHED" \
+		if run.objective_status == TacticalRunState.ObjectiveStatus.SUCCEEDED \
+		else "DIVERGED"
+	var summary: String = (
+		"The FBI report documents Manauzzi taking shelter behind a wall on the "
+		+ "west side of 82nd Avenue; the player's objective %s."
+	) % ("was met" if status == "MATCHED" else "was not met")
+	if status == "DIVERGED":
+		summary += " The record supplies no clock time for reaching cover, so no timing comparison is made."
+	return {
+		"status": status,
+		"summary": summary,
+		"timestamp_seconds": -1.0,
+		"timestamp_confidence": "UNKNOWN",
+		"event_id": "fbi_1986_incident_report_manauzzi_cover",
+		"source_account": HISTORICAL_OUTCOME_SOURCE_ACCOUNT,
+		"source_reference": HISTORICAL_OUTCOME_SOURCE_REFERENCE,
+	}
+
+
 static func _player_outcome_summary(run: TacticalRunState, profile: ActorProfile) -> String:
 	match run.outcome:
 		TacticalRunState.RunOutcome.OBJECTIVE_MET:
+			if profile.actor_id == MANAUZZI_ACTOR_ID:
+				return "Reached cover behind the west wall alive at %.2f tactical seconds." % run.elapsed_seconds
 			if profile.objective == ActorProfile.Objective.ESCAPE:
 				return "Reached the Buick escape marker at %.2f tactical seconds; vehicle departure is not modeled." % run.elapsed_seconds
 			return "Neutralized the opposing participants and remained alive at %.2f tactical seconds." % run.elapsed_seconds
@@ -249,6 +291,8 @@ static func _player_outcome_summary(run: TacticalRunState, profile: ActorProfile
 				return "The selected actor was incapacitated at %.2f tactical seconds." % run.elapsed_seconds
 			return "The selected actor was killed at %.2f tactical seconds." % run.elapsed_seconds
 		TacticalRunState.RunOutcome.TIMEOUT:
+			if profile.actor_id == MANAUZZI_ACTOR_ID:
+				return "The run reached its %.2f-second timeout without cover being reached." % run.elapsed_seconds
 			return "The tactical run timed out at %.2f seconds." % run.elapsed_seconds
 		TacticalRunState.RunOutcome.TIMELINE_ENDED:
 			return "The separate tactical scenario reached its timeline endpoint at %.2f seconds." % run.elapsed_seconds
@@ -314,6 +358,24 @@ static func _objective_name(objective: ActorProfile.Objective) -> String:
 		ActorProfile.Objective.NEUTRALIZE_AND_SURVIVE:
 			return "NEUTRALIZE_AND_SURVIVE"
 	return "UNKNOWN"
+
+
+## The objective id this run is reported under.
+##
+## The Manauzzi slice authors its own objective for that role, so the report
+## names it rather than the roster's generic neutralize-and-survive value,
+## which would misdescribe a run whose player never fires.
+static func _objective_id_for(profile: ActorProfile) -> String:
+	if profile.actor_id == MANAUZZI_ACTOR_ID:
+		return MANAUZZI_OBJECTIVE_ID
+	return _objective_name(profile.objective)
+
+
+## The objective label this run is reported under. See `_objective_id_for`.
+static func _objective_label_for(profile: ActorProfile) -> String:
+	if profile.actor_id == MANAUZZI_ACTOR_ID:
+		return MANAUZZI_OBJECTIVE_LABEL
+	return profile.get_objective_label()
 
 
 static func _confidence_name(confidence: TimelineEvent.TimestampConfidence) -> String:

@@ -42,7 +42,8 @@ The crash sequence is a **keyframed animation**, not a physics simulation. The b
 - An overview-only historical baseline replay that leaves the canonical event log intact
 - A deterministic tactical reset to the cached gunfight opening state, with the canonical timeline paused
 - A Historical Scenario director that reuses the source timeline, applies supported non-player beats, models representative firing volleys, and logs player-controlled or skipped beats as divergences
-- Historical Scenario models Anderson's reconstructed 13-round in-car sequence as an uneven 7+6 volley across 64.08 timeline seconds; at the director's default 6x playback this yields 0.48-0.96-second shot gaps, a 2.83-second pause, and a 10.68-second volley, all explicitly modeled rather than sourced
+- Historical Scenario models Anderson's reconstructed 13-round in-car sequence as an uneven 7+6 volley across 64.08 timeline seconds; at the director's default 1x playback (historical seconds coincide with real seconds) this yields 2.88-5.76-second shot gaps, a 16.98-second pause, and a 64.08-second volley, all explicitly modeled rather than sourced
+- Manauzzi is playable as an unarmed, under-fire role whose objective is SURVIVE AND REACH COVER; see docs/SLICE_manauzzi.md
 - A restrained live divergence HUD that temporarily identifies historical beats altered during Historical Scenario play
 - One controllable participant, live opposing targets with raycast fire, reload, and collision-backed modeled cover that blocks AI hits without silencing AI fire
 - A suppressive-fire model in the tactical branch: both the player and the AI fire dispersed rounds in bursts, the AI keeps firing at a target's last known position while it is behind cover, and the HUD reports rounds fired and hits landed for each side

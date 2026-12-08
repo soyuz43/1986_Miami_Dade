@@ -35,6 +35,8 @@ const DOCUMENT_PATHS: Dictionary = {
 	"timeline": "res://data/timelines/miami_shootout_relative.tres",
 	"research": "res://docs/RESEARCH_timeline.md",
 	"gaps": "res://docs/KNOWN_FIDELITY_GAPS.md",
+	"animation": "res://docs/RESEARCH_animation_layers.md",
+	"slice": "res://docs/SLICE_manauzzi.md",
 }
 
 ## URLs withdrawn in this pass. These must not appear as live citations. The

@@ -757,12 +757,20 @@ func _update_labels() -> void:
 				help_label.text = "Overview camera  |  T try a tactical run  |  R replay this baseline  |  C inspect camera  |  %s" % COORDINATE_NOTE
 		RunMode.TACTICAL:
 			status_label.text = "MODELED TACTICAL RUN"
-			source_label.text = "MODELED TACTICAL BRANCH — not a historical replay. Matix drives; Platt's passenger-side exit is CORROBORATED, while the Cutlass roof/hood traversal is MODELED."
-			help_label.text = "WASD move  |  Shift sprint  |  Ctrl crouch  |  Q/E lean  |  F vault hood  |  Mouse look  |  Left click fire  |  R reload  |  B baseline  |  T restart  |  C overview  |  Esc release mouse"
+			if _tactical_showcase.is_manauzzi_slice():
+				source_label.text = _tactical_showcase.get_briefing_text()
+				help_label.text = "WASD move  |  Shift sprint  |  Ctrl crouch/duck  |  Q/E lean  |  Mouse look  |  B baseline  |  T restart  |  C overview  |  Esc release mouse"
+			else:
+				source_label.text = "MODELED TACTICAL BRANCH — not a historical replay. Matix drives; Platt's passenger-side exit is CORROBORATED, while the Cutlass roof/hood traversal is MODELED."
+				help_label.text = "WASD move  |  Shift sprint  |  Ctrl crouch  |  Q/E lean  |  F vault hood  |  Mouse look  |  Left click fire  |  R reload  |  B baseline  |  T restart  |  C overview  |  Esc release mouse"
 		RunMode.HISTORICAL_SCENARIO:
 			status_label.text = "HISTORICAL SCENARIO — EVIDENCE-GUIDED COUNTERFACTUAL"
-			source_label.text = "Source-labeled historical beats guide non-player actors. Your actions may diverge; the run records those divergences separately from the factual baseline."
-			help_label.text = "WASD move  |  Shift sprint  |  Ctrl crouch  |  Q/E lean  |  Mouse look  |  Left click fire  |  R reload  |  B baseline  |  H restart historical scenario  |  C overview  |  Esc release mouse"
+			if _tactical_showcase.is_manauzzi_slice():
+				source_label.text = _tactical_showcase.get_briefing_text()
+				help_label.text = "WASD move  |  Shift sprint  |  Ctrl crouch/duck  |  Q/E lean  |  Mouse look  |  B baseline  |  H restart historical scenario  |  C overview  |  Esc release mouse"
+			else:
+				source_label.text = "Source-labeled historical beats guide non-player actors. Your actions may diverge; the run records those divergences separately from the factual baseline."
+				help_label.text = "WASD move  |  Shift sprint  |  Ctrl crouch  |  Q/E lean  |  Mouse look  |  Left click fire  |  R reload  |  B baseline  |  H restart historical scenario  |  C overview  |  Esc release mouse"
 		_:
 			status_label.text = "Crash settled  |  Press R to replay  |  Press C for camera toggle"
 			source_label.text = "Blockout reconstruction - not a photographic reconstruction. %s" % SOURCE_NOTE

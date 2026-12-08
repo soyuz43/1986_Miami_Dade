@@ -86,7 +86,13 @@ func _run_intervention() -> Dictionary:
 	await get_tree().process_frame
 	showcase.start(mission_root, actors, orrantia, true)
 	showcase.set_process(false)
-	showcase._historical_director.advance(95.25 / 6.0)
+	## PLAYBACK-RATE CORRECTION, not a behaviour change.
+	##
+	## `95.25 / 6.0` was a 6x-to-historical back-conversion: it advanced 15.875
+	## real seconds to reach historical 95.25. At the 1x default the real delta
+	## and the historical target are the same number, so the division is gone
+	## and the intervention lands at the same historical instant as before.
+	showcase._historical_director.advance(95.25)
 	showcase._apply_player_damage(platt, 1000.0, "torso")
 	showcase._historical_director.advance(1000.0)
 	var out: Dictionary = {

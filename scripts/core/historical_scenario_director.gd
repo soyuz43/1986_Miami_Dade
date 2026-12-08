@@ -12,7 +12,20 @@ signal beat_resolved(event: TimelineEvent, result: String, detail: String)
 signal scenario_completed
 
 const DEFAULT_TIMELINE_PATH: String = "res://data/timelines/miami_shootout_relative.tres"
-const DEFAULT_TIMELINE_SPEED: float = 6.0
+## The default playback rate, in historical seconds per real second.
+##
+## 1x is the only default. Historical seconds and real seconds coincide, so
+## the player (moved by `FirstPersonController._process` on the real delta)
+## and the director (which advances the world in historical time) share one
+## clock. At the former 6x default the player was 6x too slow relative to the
+## world and NPCs appeared to cross ground at roughly 14 m/s; at 1x NPCs move
+## at their actual walking pace and the ~300 s run matches the Miami Herald's
+## account of a gunfight lasting more than five minutes.
+##
+## This is a playback-rate correction only. The historical schedule -- event
+## timestamps, shot offsets, route waypoints, bleed timers and ballistics -- is
+## unchanged; only the wall-clock duration of a run changes.
+const DEFAULT_TIMELINE_SPEED: float = 1.0
 const MODELED_PLAYER_DAMAGE_SCALE: float = 0.2
 const FIRE_BEATS: Dictionary = {
 	"phase_1_opening_fire": {
@@ -454,6 +467,9 @@ func _resolve_event(event: TimelineEvent) -> void:
 	if actor_id == _actor_id(selected_actor) and _is_authored_wound_event(event):
 		_resolve_authored_wound(event, actor)
 		return
+	if actor_id == _actor_id(selected_actor) and _is_authored_recovery_event(event):
+		_resolve_authored_recovery(event, actor)
+		return
 	if actor_id == _actor_id(selected_actor):
 		_emit_beats(event, "PLAYER-CONTROLLED", "Player remains responsible for this historical actor.")
 		return
@@ -839,7 +855,8 @@ func _fire_modeled_round(
 		result.target_actor.take_damage(
 			result.damage * damage_scale,
 			result.hit_location,
-			_authored_wound_for(result.target_actor, authored_wounds)
+			_authored_wound_for(result.target_actor, authored_wounds),
+			direction
 		)
 	return {"fired": true, "hit": result.hit_success}
 
@@ -1000,6 +1017,71 @@ func _resolve_state(event: TimelineEvent, actor: Actor) -> void:
 ## than the generic state path.
 func _is_authored_wound_event(event: TimelineEvent) -> bool:
 	return bool(event.parameters.get("authored_wound", false))
+
+
+## Reports whether an event carries a recovery the record documents.
+##
+## A recovery is not a wound. It is kept on its own flag rather than reusing
+## `authored_wound` so that the authored-wound path, which only ever moves an
+## actor into an injured or terminal state, cannot be reached by an event
+## whose purpose is to restore the actor to a non-injured state.
+func _is_authored_recovery_event(event: TimelineEvent) -> bool:
+	return bool(event.parameters.get("authored_recovery", false))
+
+
+## Applies a documented recovery to the selected actor.
+##
+## The record documents that this actor was incapacitated and later regained
+## consciousness. That outcome is authored from the record, not produced by
+## player agency, so it is applied to a selected actor rather than reported as
+## PLAYER-CONTROLLED.
+##
+## The recovery is applied only from the documented incapacitated state. An
+## actor who was never incapacitated -- because the player prevented the
+## documented attack -- has nothing to recover from, so the event is reported
+## as a divergence rather than forcing the actor into IDLE. A dead actor
+## cannot recover at all.
+func _resolve_authored_recovery(event: TimelineEvent, actor: Actor) -> void:
+	if actor.current_state == Actor.ActorState.DEAD:
+		divergence_count += 1
+		_emit_beats(event, "SKIPPED", "A dead actor cannot recover from the documented incapacitation.")
+		return
+	if actor.current_state != Actor.ActorState.INCAPACITATED:
+		divergence_count += 1
+		_emit_beats(
+			event,
+			"SKIPPED",
+			"The actor was never incapacitated, so the documented recovery does not apply."
+		)
+		return
+	var state_name: String = str(event.parameters.get("state", "IDLE")).to_upper()
+	if state_name != "IDLE":
+		divergence_count += 1
+		_emit_beats(event, "SKIPPED", "The documented recovery state is not recognized.")
+		return
+	_authored_terminal_actor_ids.erase(_actor_id(actor))
+	actor.set_actor_state(Actor.ActorState.IDLE)
+	_emit_beats(event, "APPLIED", "Documented recovery applied from the historical record.")
+
+
+## Reports whether the selected actor has a documented recovery still to come.
+##
+## The incapacitation event names its own recovery event, so a run can ask
+## whether the actor is waiting on a documented return to consciousness
+## without scanning the timeline for it.
+func has_pending_authored_recovery(actor: Actor) -> bool:
+	if actor == null or actor != selected_actor:
+		return false
+	if actor.current_state != Actor.ActorState.INCAPACITATED:
+		return false
+	for event: TimelineEvent in _events:
+		if event == null or event.actor_id != _actor_id(actor):
+			continue
+		if not _is_authored_recovery_event(event):
+			continue
+		if event.timestamp_seconds > historical_time:
+			return true
+	return false
 
 
 ## Applies a wound that the historical record documents.
