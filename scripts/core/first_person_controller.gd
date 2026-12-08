@@ -2,6 +2,7 @@ class_name FirstPersonController
 extends Node
 
 const ScreenEffectsScript = preload("res://scripts/effects/screen_effects.gd")
+const FirstPersonPresenceScript = preload("res://scripts/core/first_person_presence.gd")
 
 signal fire_requested
 signal actor_moved(position: Vector3)
@@ -42,6 +43,18 @@ var egress_context_provider: Callable = Callable()
 ## The last egress outcome, for HUD and verifier reporting.
 var last_egress_failure_reason: String = ""
 var _egress_transition: SeatedEgressTransition = SeatedEgressTransition.new()
+## First-person presence: third-person body hide, procedural viewmodel, and
+## the recoverable visual recoil kick.
+##
+## Owned by the controller because the controller is what decides when first
+## person is live. It is parented to the CAMERA so the recoil can only ever
+## write the presence node's own local transform, never the camera transform
+## `TacticalShowcase.fire` reads the shot ray from.
+var _presence: FirstPersonPresence = null
+## Presentation kill-switch for the first-person presence slice. The camera
+## transform and the shot ray are identical either way; only the visible
+## viewmodel and the hidden third-person body differ.
+var first_person_presence_enabled: bool = true
 
 var _yaw: float = 0.0
 var _pitch: float = 0.0
@@ -54,6 +67,25 @@ func _ready() -> void:
 	_movement_shape = CapsuleShape3D.new()
 	_movement_shape.radius = BODY_RADIUS
 	_movement_shape.height = BODY_HEIGHT
+	_ensure_presence()
+
+
+func _exit_tree() -> void:
+	set_mouse_captured(false)
+	_end_first_person_presence()
+
+
+func _ensure_presence() -> void:
+	if _presence != null:
+		return
+	_presence = FirstPersonPresenceScript.new()
+	_presence.name = "FirstPersonPresence"
+	_presence.visible = false
+	add_child(_presence)
+
+
+func get_presence() -> FirstPersonPresence:
+	return _presence
 
 
 func configure(player_actor: Node3D, player_camera: Camera3D, camera_height: float) -> void:
@@ -82,16 +114,63 @@ func set_active(value: bool) -> void:
 		_yaw = actor.rotation.y if actor != null else 0.0
 		_pitch = 0.0
 		_update_camera()
+		_begin_first_person_presence()
+	else:
+		_end_first_person_presence()
+
+
+## Applies first-person presence for the currently configured actor.
+##
+## Called whenever first person becomes live. Idempotent, so a re-activation
+## after an overview-camera toggle rebuilds the same state.
+func _begin_first_person_presence() -> void:
+	_ensure_presence()
+	if _presence == null:
+		return
+	if not first_person_presence_enabled:
+		_presence.visible = false
+		_presence.restore_actor_body()
+		return
+	if camera != null and _presence.get_parent() != camera:
+		if _presence.get_parent() != null:
+			_presence.get_parent().remove_child(_presence)
+		camera.add_child(_presence)
+	_presence.visible = true
+	_presence.reset_presentation()
+	_presence.hide_actor_body(actor)
+	if actor is Actor:
+		_presence.set_weapon((actor as Actor).current_weapon)
+	else:
+		_presence.set_weapon(null)
+
+
+## Ends first-person presence and restores the third-person body.
+##
+## The third-person replay and the overview camera both come through here, so
+## the selected actor's body is visible again in both.
+func _end_first_person_presence() -> void:
+	if _presence == null:
+		return
+	_presence.visible = false
+	_presence.reset_presentation()
+	_presence.restore_actor_body()
+
+
+## Sets whether first-person presence is applied at all.
+##
+## Presentation only. With it disabled the camera transform, the shot ray and
+## every simulation value are identical; the only difference is that the
+## third-person body stays visible and no viewmodel is drawn.
+func set_first_person_presence_enabled(value: bool) -> void:
+	first_person_presence_enabled = value
+	if active:
+		_begin_first_person_presence()
 
 
 func set_mouse_captured(captured: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
-
-
-func _exit_tree() -> void:
-	set_mouse_captured(false)
 
 
 func _process(delta: float) -> void:

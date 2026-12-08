@@ -189,8 +189,10 @@ presentation. The account describes the motion, not joint angles.
   (`tactical_showcase.gd` Tween on `global_position` vs
   `seated_egress_transition.gd` step-validated) remain divergent. Recorded as
   debt.
-- **No first-person viewmodel.** The first-person path renders a camera only;
-  recoil does not reach it. Deferred.
+- **No first-person viewmodel.** Superseded: `scripts/core/first_person_presence.gd`
+  now renders a procedural first-person viewmodel from these same graybox meshes.
+  It carries its own recoverable recoil kick, which is presentation only and never
+  writes the camera transform the shot ray is read from.
 - **`motor_degradation` does not affect accuracy, movement speed, reload, or
   any simulation value.** It drives presentation asymmetry only. The
   simulation-side effect is a separate deferred gap.

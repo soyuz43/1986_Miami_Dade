@@ -434,6 +434,12 @@ func fire(camera: Camera3D) -> void:
 		_record("SHOT DENIED: weapon is reloading, cooling down, or malfunctioned.")
 		return
 	selected_actor.current_ammo = _weapon.ammo
+	## The shot ray is resolved BEFORE any visual recoil is triggered. The ray
+	## is derived from `camera.global_position` and
+	## `-camera.global_transform.basis.z`, and the recoil writes only the
+	## first-person presence node's own local transform (a CHILD of the camera),
+	## never the camera transform. Both orderings are therefore equivalent, and
+	## this ordering makes the decoupling explicit rather than incidental.
 	var origin: Vector3 = camera.global_position
 	SoundEffects.play_gunshot(origin, _weapon.weapon)
 	var direction: Vector3 = _weapon.apply_spread(-camera.global_transform.basis.z)
@@ -442,6 +448,10 @@ func fire(camera: Camera3D) -> void:
 	var result: LiveShotResult = ShotResolver.resolve(
 		camera.get_world_3d(), origin, direction, _weapon.weapon, _player_exclusions()
 	)
+	## Every resolved shot kicks the viewmodel, whether it hit, was blocked, or
+	## missed. The kick is applied here, AFTER the ray has been read and the
+	## shot resolved, so it cannot influence either.
+	_trigger_first_person_recoil()
 	if result.hit_success:
 		player_hits_landed += 1
 		_apply_player_damage(result.target_actor, result.damage, result.hit_location)
@@ -456,6 +466,26 @@ func fire(camera: Camera3D) -> void:
 		_record("SHOT: %s Ammo %d." % [result.reason, _weapon.ammo])
 	else:
 		_record("SHOT: MISS; ammo %d." % _weapon.ammo)
+
+
+## Triggers the recoverable visual recoil kick, if a first-person controller is
+## bound and its presentation is enabled.
+##
+## Presentation only, and called only AFTER the shot has been resolved. The
+## kick is applied to the first-person presence node, which is a child of the
+## camera and writes only its own local transform. The camera's global
+## transform -- the sole source of the shot ray -- is never written here, so a
+## shot fired with recoil enabled produces the same origin, direction and
+## impact as the same shot fired with recoil disabled.
+func _trigger_first_person_recoil() -> void:
+	if _player_controller == null or not is_instance_valid(_player_controller):
+		return
+	if not _player_controller.first_person_presence_enabled:
+		return
+	var presence: FirstPersonPresence = _player_controller.get_presence()
+	if presence == null:
+		return
+	presence.trigger_recoil(_weapon.weapon)
 
 
 func _apply_player_damage(actor: Actor, damage: float, hit_location: String) -> void:

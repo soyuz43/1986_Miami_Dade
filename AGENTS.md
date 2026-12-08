@@ -72,6 +72,22 @@ appears in the retrieved text. It fails if its evidence store under `verificatio
 is missing, which is intended: the retrieved sources are local and gitignored, so they must be
 re-retrieved before the claims can be checked. It is a script, not a scene.
 
+The first-person presence verifier is also required. It asserts the NO-SIMULATION-EFFECT
+proof (the seeded idle scenario run with first-person presence enabled and disabled must
+produce byte-identical actor states, health, beat log and outcome), that two seeded runs
+are byte-identical, that the selected actor's third-person body is hidden in first person
+while its collision capsule survives and third-person replay restores the body, that the
+viewmodel's collision mask and layer are 0 and it never blocks a ray, that the visual
+recoil kick is recoverable, clamped and scaled per weapon class, that firing with recoil
+enabled produces the same shot ray and impact as with recoil disabled, and that Manauzzi
+presents as explicitly empty-handed with unchanged fire-denied feedback. It is a scene,
+not a script, and it needs its own process because it builds and frees the real crash
+blockout:
+
+```powershell
+& $godot --headless --path . res://scenes/first_person_presence_verifier.tscn
+```
+
 The Manauzzi impact verifier is also required. It asserts that the cover-impact feedback
 slice stays presentation-only, that its distance gates behave, that its material cue
 selection matches what the scene actually emits, and that the checks themselves can
@@ -215,6 +231,14 @@ because it builds and frees real character visuals:
 ```bash
 "$godot" --headless --path . res://scenes/animation_layer_verifier.tscn > verification/animation_layer.log 2>&1
 echo "animation_layer EXIT=$?"
+```
+
+The first-person presence verifier is required, and is a scene. It needs its own process
+because it builds and frees the real crash blockout:
+
+```bash
+"$godot" --headless --path . res://scenes/first_person_presence_verifier.tscn > verification/first_person_presence.log 2>&1
+echo "first_person_presence EXIT=$?"
 ```
 
 If you need live output, use a pipe and read `PIPESTATUS`, not `$?` — after a pipeline `$?` is

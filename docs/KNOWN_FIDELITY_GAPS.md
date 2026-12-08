@@ -662,12 +662,23 @@ the walking controller's own shape query and is deterministic. Every other actor
 a third mechanism, `Actor.move_along`/`_step_move`. Platt's Tween was explicitly out
 of scope and is untouched; reconciling the three would change his movement.
 
-**No first-person viewmodel — DEFERRED.** The first-person path renders a camera and
-nothing else: `FirstPersonController._update_camera` positions the camera from the
-actor's position and eye height and never references a mesh. `_recoil_impulse` lives
-entirely inside `CharacterVisual` and never reaches the camera; the only camera shake
-is impact-proximity driven. So in first person the player sees none of the pose
-system, including the recoil layer added here.
+**First-person viewmodel — IMPLEMENTED (presentation only).** Previously the
+first-person path rendered a camera and nothing else, so the player saw none of the
+pose system. `scripts/core/first_person_presence.gd` now builds a procedural viewmodel
+from the SAME graybox weapon/hand/limb meshes the third-person body uses (no new
+assets), hides the selected actor's third-person body while the first-person camera is
+live, and restores it for third-person replay and the overview camera.
+
+What remains true and deliberate:
+
+- The viewmodel is a static grip pose plus a recoverable kick. It is NOT driven by the
+  `CharacterVisual` pose stack, so a first-person player still does not see the
+  locomotion, wound, breath or impact-flinch layers. Those remain third-person only.
+- The body hide hides the visual MESH children of `VisualPivot` individually and never
+  the `AgentCollider` beneath it, so the actor keeps participating in shot resolution
+  and movement queries while its body is invisible.
+- The empty-handed presentation is explicit: both hands are drawn with no weapon mesh,
+  so an unarmed role is distinguishable from a missing viewmodel.
 
 **`motor_degradation` is presentation-only here — DEFERRED SIMULATION EFFECT.** It
 now drives visible asymmetry (limp, arm drop, weapon sway, reduced stride symmetry)
